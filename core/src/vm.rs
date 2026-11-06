@@ -50,6 +50,8 @@ pub enum DiskBus {
     Virtio,
     /// Werkt zonder extra drivers (b.v. Windows-installatie).
     Sata,
+    /// NVMe-SSD: snel én zonder extra drivers in Windows (ook op ARM).
+    Nvme,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +144,10 @@ pub struct VmConfig {
     /// Vrije notities van de gebruiker.
     #[serde(default)]
     pub notes: String,
+    /// Windows als guest. Op ARM heeft Windows een eenvoudige framebuffer
+    /// (ramfb) nodig om tijdens het opstarten beeld te tonen.
+    #[serde(default)]
+    pub windows_guest: bool,
 }
 
 impl VmConfig {

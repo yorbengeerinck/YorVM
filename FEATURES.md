@@ -22,6 +22,9 @@ Doel: alles wat VMware Workstation en VirtualBox kunnen, gratis, op elk platform
 |---|---|---|---|
 | Windows-, macOS- en Linux-host | ✅ | Windows/Linux (Fusion apart voor Mac) | ✅ Linux · 🧪 Windows/macOS |
 | Apple Silicon (ARM) host | beperkt | via Fusion | 🧪 (HVF) |
+| Windows op ARM (Snapdragon) host, native | ❌ | ❌ | 🧪 (WHPX, QEMU 11+) |
+| Linux op ARM host (Raspberry Pi, servers), native | ❌ | ❌ | 🧪 (KVM) |
+| Windows 11 ARM als guest | beperkt | via Fusion | 🧪 (NVMe, ramfb, TPM) |
 | Hardwareversnelling | ✅ | ✅ | ✅ KVM · 🧪 WHPX/HVF, met automatische terugval |
 | Andere CPU-architecturen emuleren (ARM op x86, RISC-V) | ❌ | ❌ | ✅ |
 | Snapshots (live en offline) | ✅ | ✅ | ✅ |

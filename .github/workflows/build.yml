@@ -1,7 +1,7 @@
 # Bouwt YorVM voor elk platform: één codebase, per OS een eigen native installer.
-#   Windows -> .msi + .exe (NSIS)
+#   Windows -> .msi + .exe (NSIS), voor x64 en ARM64
 #   macOS   -> .dmg (Apple Silicon en Intel apart)
-#   Linux   -> .deb + .AppImage + .rpm
+#   Linux   -> .deb + .AppImage + .rpm, voor x64 en ARM64
 # Officiële releases worden NIET hier gemaakt maar in release.yml (zonder cache).
 #
 # Snelheid:
@@ -71,6 +71,10 @@ jobs:
             args: "--target x86_64-apple-darwin"
           - os: ubuntu-22.04          # oudere glibc = draait op meer Linux-distributies
             args: ""
+          - os: windows-11-arm        # Snapdragon-laptops: native via WHPX (QEMU 11+)
+            args: ""
+          - os: ubuntu-22.04-arm      # Raspberry Pi 5, ARM-servers: native via KVM
+            args: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,10 +94,26 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
-      - name: QEMU meebundelen (Windows)
-        if: startsWith(matrix.os, 'windows')
+      - name: QEMU meebundelen (Windows x64)
+        if: matrix.os == 'windows-latest'
         shell: pwsh
         run: ./scripts/bundle-qemu-windows.ps1
+
+      # Windows ARM: QEMU 11 uit MSYS2 (CLANGARM64), de enige build met WHPX op ARM.
+      - name: MSYS2 met QEMU (Windows ARM)
+        if: matrix.os == 'windows-11-arm'
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: CLANGARM64
+          update: true
+          install: >-
+            mingw-w64-clang-aarch64-qemu
+            mingw-w64-clang-aarch64-qemu-image-util
+
+      - name: QEMU meebundelen (Windows ARM)
+        if: matrix.os == 'windows-11-arm'
+        shell: msys2 {0}
+        run: bash scripts/bundle-qemu-windows-arm.sh
 
       - name: QEMU meebundelen (macOS)
         if: startsWith(matrix.os, 'macos')
