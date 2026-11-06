@@ -3,7 +3,9 @@
 //! Alle logica zit hier; de desktop-app (Tauri) en de CLI zijn dunne schillen
 //! eromheen. Zo is er één codebase, met per platform een eigen native build.
 
+pub mod disk;
 pub mod host;
+pub mod import;
 pub mod launch;
 pub mod qemu;
 pub mod qmp;

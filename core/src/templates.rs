@@ -120,6 +120,11 @@ impl Template {
             uefi: self.uefi,
             secure_boot: self.secure_boot,
             tpm: self.tpm,
+            network: Default::default(),
+            port_forwards: Vec::new(),
+            clipboard: true,
+            cloned_from: None,
+            notes: String::new(),
         }
     }
 }

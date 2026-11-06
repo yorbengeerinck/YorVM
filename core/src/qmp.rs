@@ -76,12 +76,57 @@ impl Qmp {
 
     pub fn save_snapshot(&mut self, name: &str) -> Result<()> {
         check_name(name)?;
-        self.hmp(&format!("savevm {name}")).map(|_| ())
+        self.hmp_around_vdagent(&format!("savevm {name}"))
     }
 
     pub fn load_snapshot(&mut self, name: &str) -> Result<()> {
         check_name(name)?;
-        self.hmp(&format!("loadvm {name}")).map(|_| ())
+        self.hmp_around_vdagent(&format!("loadvm {name}"))?;
+        // Terugzetten loopt asynchroon af; wacht tot de VM weer normaal draait.
+        for _ in 0..250 {
+            if self.status()? != "restore-vm" {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Ok(())
+    }
+
+    /// QEMU's klembordkanaal (qemu-vdagent) blokkeert savevm/loadvm. Het kanaal
+    /// wordt daarom vooraf heel even losgekoppeld en daarna (ook bij een fout)
+    /// weer aangesloten. De guest merkt alleen dat het klembord kort wegvalt.
+    fn hmp_around_vdagent(&mut self, cmd: &str) -> Result<()> {
+        let was_running = self.status()? == "running";
+        let has_vdagent = self.execute("query-chardev", None)?.as_array()
+            .is_some_and(|a| a.iter().any(|c| c["label"] == "vdagent"));
+        if has_vdagent {
+            self.execute("device_del", Some(json!({ "id": "yorvm-vdport" })))?;
+            // device_del is asynchroon: wachten tot het kanaal vrij is.
+            let mut removed = false;
+            for _ in 0..100 {
+                if self.execute("chardev-remove", Some(json!({ "id": "vdagent" }))).is_ok() {
+                    removed = true;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            if !removed {
+                return Err(Error::Qmp("klembordkanaal kon niet tijdelijk losgekoppeld worden".into()));
+            }
+        }
+        let result = self.hmp(cmd).map(|_| ());
+        if has_vdagent {
+            self.execute("chardev-add", Some(json!({ "id": "vdagent", "backend": { "type": "qemu-vdagent", "data": { "clipboard": true } } })))?;
+            self.execute("device_add", Some(json!({
+                "driver": "virtserialport", "chardev": "vdagent", "name": "com.redhat.spice.0",
+                "id": "yorvm-vdport", "bus": "yorvm-vser.0"
+            })))?;
+        }
+        result?;
+        if was_running && self.status()? != "running" {
+            self.resume()?;
+        }
+        Ok(())
     }
 
     pub fn status(&mut self) -> Result<String> {
@@ -138,9 +183,12 @@ mod tests {
             let mut r = BufReader::new(s);
             writeln!(w, r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#).unwrap();
             let mut line = String::new();
-            for _ in 0..3 {
+            let mut saw_savevm = false;
+            loop {
                 line.clear();
-                r.read_line(&mut line).unwrap();
+                if r.read_line(&mut line).unwrap() == 0 {
+                    break;
+                }
                 let v: Value = serde_json::from_str(&line).unwrap();
                 match v["execute"].as_str().unwrap() {
                     "qmp_capabilities" => writeln!(w, r#"{{"return": {{}}}}"#).unwrap(),
@@ -148,17 +196,21 @@ mod tests {
                         writeln!(w, r#"{{"event": "RESUME", "timestamp": {{}}}}"#).unwrap();
                         writeln!(w, r#"{{"return": {{"status": "running", "running": true}}}}"#).unwrap();
                     }
+                    "query-chardev" => writeln!(w, r#"{{"return": []}}"#).unwrap(),
                     "human-monitor-command" => {
                         assert_eq!(v["arguments"]["command-line"], "savevm voor-update");
+                        saw_savevm = true;
                         writeln!(w, r#"{{"return": ""}}"#).unwrap();
                     }
                     other => panic!("onverwacht {other}"),
                 }
             }
+            assert!(saw_savevm);
         });
         let mut q = Qmp::connect(port).unwrap();
         assert_eq!(q.status().unwrap(), "running");
         q.save_snapshot("voor-update").unwrap();
+        drop(q);
         srv.join().unwrap();
     }
 

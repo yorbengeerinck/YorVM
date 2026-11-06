@@ -68,6 +68,39 @@ impl NicModel {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum NetMode {
+    /// NAT via QEMU user-netwerk: werkt overal, zonder admin-rechten.
+    #[default]
+    Nat,
+    /// Geen netwerk (volledig geïsoleerd).
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    Tcp,
+    Udp,
+}
+
+/// Poort op de host die doorgestuurd wordt naar een poort in de VM,
+/// b.v. host 2222 -> guest 22 voor SSH.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortForward {
+    pub protocol: Protocol,
+    pub host_port: u16,
+    pub guest_port: u16,
+    /// Alleen bereikbaar vanaf deze computer (127.0.0.1) of ook vanaf het netwerk.
+    #[serde(default)]
+    pub expose_to_lan: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VmConfig {
     pub id: String,
@@ -96,6 +129,19 @@ pub struct VmConfig {
     /// Virtuele TPM 2.0 (via swtpm). Nodig voor Windows 11.
     #[serde(default)]
     pub tpm: bool,
+    #[serde(default)]
+    pub network: NetMode,
+    #[serde(default)]
+    pub port_forwards: Vec<PortForward>,
+    /// Gedeeld klembord (vereist spice-vdagent in de guest).
+    #[serde(default = "yes")]
+    pub clipboard: bool,
+    /// Gekoppelde kloon: id van de VM waarvan deze kloon gemaakt is (informatief).
+    #[serde(default)]
+    pub cloned_from: Option<String>,
+    /// Vrije notities van de gebruiker.
+    #[serde(default)]
+    pub notes: String,
 }
 
 impl VmConfig {
@@ -120,6 +166,21 @@ impl VmConfig {
         }
         if self.secure_boot && (self.arch != Arch::X86_64 || !self.uses_uefi()) {
             return Err("Secure Boot vereist x86_64 met UEFI".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for pf in &self.port_forwards {
+            if pf.host_port == 0 || pf.guest_port == 0 {
+                return Err("poortnummers moeten tussen 1 en 65535 liggen".into());
+            }
+            if !seen.insert((pf.protocol, pf.host_port)) {
+                return Err(format!("hostpoort {} wordt dubbel gebruikt", pf.host_port));
+            }
+        }
+        if self.network == NetMode::None && !self.port_forwards.is_empty() {
+            return Err("port forwarding vereist netwerk (NAT)".into());
+        }
+        if self.extra_args.iter().any(|a| a == "-qmp" || a == "-vnc") {
+            return Err("-qmp en -vnc worden door YorVM zelf beheerd".into());
         }
         if self.arch != Arch::X86_64 && self.disk_bus == DiskBus::Sata {
             return Err("SATA is alleen beschikbaar voor x86_64; gebruik virtio".into());
