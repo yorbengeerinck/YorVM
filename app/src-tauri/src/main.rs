@@ -21,8 +21,25 @@ struct AppState {
 
 impl AppState {
     /// Ruim VM's op die gestopt zijn (afgesloten vanuit de guest, gecrasht, ...).
+    /// Stopte een VM omdat ze herstartte, dan wordt ze meteen opnieuw gestart
+    /// als vers QEMU-proces (zonder ISO, dus vanaf de schijf).
     fn reap(&self) {
-        self.running.lock().unwrap().retain(|_, v| v.alive());
+        let mut restart = Vec::new();
+        self.running.lock().unwrap().retain(|id, v| {
+            if v.alive() {
+                return true;
+            }
+            if v.wants_restart() {
+                restart.push((id.clone(), v.mode));
+            }
+            false
+        });
+        for (id, mode) in restart {
+            let Ok(vm) = self.store.get(&id) else { continue };
+            if let Ok(run) = launch::start(&self.store, &self.loc, &self.host, &vm, false, mode) {
+                self.running.lock().unwrap().insert(id, run);
+            }
+        }
     }
 
     fn qmp(&self, id: &str) -> Result<Option<Qmp>, String> {
@@ -148,11 +165,36 @@ fn stop_vm(s: State<AppState>, id: String, force: bool) -> Result<(), String> {
     if force { q.quit().map_err(err) } else { q.powerdown().map_err(err) }
 }
 
-/// Herstart de VM (zoals de resetknop van een pc).
+/// Herstart de VM (zoals de resetknop van een pc): QEMU sluit af en YorVM
+/// start meteen een vers proces. Werkt ook waar een reset binnen hetzelfde
+/// proces faalt (WHPX op Windows).
 #[tauri::command]
-fn reset_vm(s: State<AppState>, id: String) -> Result<(), String> {
-    let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
-    q.execute("system_reset", None).map(|_| ()).map_err(err)
+async fn reset_vm(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    blocking(app, move |s| {
+        let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+        q.reset().map_err(err)?;
+        // Wachten tot het oude proces weg is, dan meteen herstarten.
+        for _ in 0..100 {
+            let gone = s.running.lock().unwrap().get_mut(&id).is_none_or(|v| !v.alive());
+            if gone {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        s.reap();
+        if s.running.lock().unwrap().contains_key(&id) {
+            Ok(())
+        } else {
+            Err("herstarten mislukt; zie qemu.log in de map van de VM".into())
+        }
+    })
+    .await
+}
+
+/// Pad naar het QEMU-logbestand van een VM (voor probleemoplossing).
+#[tauri::command]
+fn log_path(s: State<AppState>, id: String) -> String {
+    s.store.vm_dir(&id).join("qemu.log").display().to_string()
 }
 
 #[tauri::command]
@@ -307,7 +349,7 @@ fn main() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             host_info, list_templates, list_vms, create_vm, start_vm, stop_vm,
-            pause_vm, reset_vm, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
+            pause_vm, reset_vm, log_path, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
             get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk
         ])
         .build(tauri::generate_context!())

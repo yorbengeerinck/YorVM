@@ -190,10 +190,22 @@ fn iso_boots_only_once_then_disk_after_reboot() {
     // Na de start staat de schijf (1) vóór de ISO (2) voor elke volgende boot
     assert_eq!(get(&mut q, "yorvm-disk"), 1);
     assert_eq!(get(&mut q, "yorvm-cd"), 2);
-    // Een reboot van de guest laat QEMU gewoon doordraaien
-    q.execute("system_reset", None).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    assert_eq!(q.status().unwrap(), "running");
-    q.quit().unwrap();
+    // Een reboot sluit QEMU af en markeert de VM om opnieuw te starten
+    q.reset().unwrap();
     r.qemu.wait().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(r.wants_restart(), "reboot moet een herstart aanvragen");
+    assert!(std::fs::read_to_string(&r.log).unwrap().contains("qemu-system-x86_64"));
+
+    // Herstart zoals de app dat doet: nu zonder ISO -> eerst de schijf
+    let mut r2 = launch::start(&store, &loc, &HostInfo::detect(), &vm, false, DisplayMode::Headless).unwrap();
+    let mut q2 = Qmp::connect(r2.info.qmp_port).unwrap();
+    assert_eq!(q2.status().unwrap(), "running");
+    assert_eq!(get(&mut q2, "yorvm-disk"), 1);
+    assert_eq!(get(&mut q2, "yorvm-cd"), 2);
+    // Gewoon afsluiten (quit) vraagt geen herstart
+    q2.quit().unwrap();
+    r2.qemu.wait().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(!r2.wants_restart());
 }
