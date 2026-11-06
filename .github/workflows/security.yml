@@ -1,0 +1,56 @@
+# Beveiligingscontrole van alle afhankelijkheden.
+# Draait bij elke push en pull request, én elke dag: een kwetsbaarheid die
+# morgen bekend wordt in een bibliotheek die we vandaag gebruiken, wordt zo
+# binnen 24 uur gemeld, ook als er niemand aan de code werkt.
+
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *" # elke dag om 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Kwetsbaarheden (RustSec), onveilige of onbekende bronnen, licenties
+      - uses: EmbarkStudios/cargo-deny-action@c3bbe7e4e3f7baeee1a3dd9aec0a3b2aded580fb # v2.1.1
+        with:
+          command: check advisories bans licenses sources
+
+  npm:
+    name: npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - working-directory: app
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=low
+          npm audit signatures
+
+  workflows:
+    name: Workflows (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Statische analyse van de GitHub-workflows zelf (o.a. injectie, te ruime rechten)
+      - run: pipx run zizmor --offline --min-severity medium .github/workflows

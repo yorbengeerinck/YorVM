@@ -1,0 +1,33 @@
+# Beveiliging
+
+## Een kwetsbaarheid melden
+
+Meld beveiligingsproblemen **niet** in een openbaar issue. Gebruik in plaats daarvan
+**Security → Report a vulnerability** op GitHub (privé melden). Je krijgt binnen
+7 dagen een reactie.
+
+## Hoe YorVM up-to-date en veilig blijft
+
+| Wat | Hoe |
+|---|---|
+| Rust-bibliotheken | `cargo-deny` controleert elke dag op bekende kwetsbaarheden (RustSec), onveilige bronnen en licenties. Dependabot opent automatisch update-PR's. |
+| JavaScript (noVNC, Tauri CLI) | `npm audit` elke dag en bij elke build; Dependabot houdt `package.json` bij. noVNC wordt bij elke build uit npm gekopieerd, niet met de hand. |
+| GitHub Actions | Vastgepind op exacte commits (geen verschuivende tags); Dependabot werkt ze bij; `zizmor` controleert de workflows zelf. |
+| QEMU (meegeleverd in de installers) | Wordt bij elke build opnieuw opgehaald uit Homebrew (macOS) en Chocolatey (Windows), dus elke release bevat de nieuwste QEMU. Linux gebruikt de QEMU van de distributie (bijgewerkt door de pakketbeheerder). |
+| Bouwomgeving | GitHub-runners met de nieuwste images; het `GITHUB_TOKEN` krijgt standaard alleen leesrechten. |
+
+## Bekende, geaccepteerde meldingen
+
+Zie `deny.toml`. Elke uitzondering staat erin met een reden. Op dit moment:
+
+- `RUSTSEC-2024-0370` (proc-macro-error, niet meer onderhouden) en `RUSTSEC-2024-0429` (glib 0.18):
+  komen binnen via de GTK3-bindings die Tauri op Linux gebruikt. Geen kwetsbaarheid in YorVM's
+  gebruik; verdwijnen zodra Tauri overstapt op GTK4.
+
+## Ontwerpkeuzes voor veiligheid in de app
+
+- Het VM-scherm (VNC) luistert alleen op `127.0.0.1`, met een willekeurig wachtwoord per start.
+- QMP (beheer van QEMU) luistert alleen op `127.0.0.1`.
+- Port forwarding is standaard alleen lokaal; blootstellen aan het netwerk is een bewuste keuze per regel.
+- Snapshotnamen en paden worden gevalideerd voordat ze naar QEMU gaan.
+- Geen telemetrie, geen account, geen netwerkverkeer naar YorVM-servers.

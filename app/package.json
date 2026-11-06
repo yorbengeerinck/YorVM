@@ -6,9 +6,14 @@
     "tauri": "tauri",
     "icons": "tauri icon app-icon.png -o src-tauri/icons",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "vendor": "node scripts/vendor.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"
-  }
+  },
+  "dependencies": {
+    "@novnc/novnc": "1.7.0"
+  },
+  "license": "GPL-3.0-or-later"
 }

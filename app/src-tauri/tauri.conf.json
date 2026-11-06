@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "identifier": "app.yorvm.desktop",
   "build": {
-    "frontendDist": "../ui"
+    "frontendDist": "../ui",
+    "beforeBuildCommand": "npm run vendor",
+    "beforeDevCommand": "npm run vendor"
   },
   "app": {
     "withGlobalTauri": true,
