@@ -3,3 +3,4 @@ app/node_modules/
 app/src-tauri/gen/
 *.qcow2
 qemu/
+app/ui/vendor/

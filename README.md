@@ -72,12 +72,12 @@ cargo run -p yorvm-core --bin yorvm-cli -- snapshot ubuntu create schoon
 
 ## Releases per platform
 
-Push een tag (bijvoorbeeld `git tag v0.1.0 && git push --tags`). GitHub Actions bouwt dan:
-- Windows: `.msi` en `.exe`
-- macOS: `.dmg` voor Apple Silicon en voor Intel
-- Linux: `.deb`, `.rpm` en `.AppImage`
+- **Elke push / pull request** (`build.yml`): tests + installers voor alle platformen, te downloaden onder *Actions → Artifacts*.
+- **Officiële release** (`release.yml`): push een versietag, b.v. `git tag v0.2.0 && git push origin v0.2.0`. De installers voor Windows (`.msi`, `.exe`), macOS (Apple Silicon + Intel `.dmg`) en Linux (`.deb`, `.rpm`, `.AppImage`) komen in één concept-release, die jij na controle publiceert.
 
-Alles komt in één concept-release, onder dezelfde naam.
+## Beveiliging en updates
+
+Zie **[SECURITY.md](SECURITY.md)**. Kort: elke dag een automatische controle van alle afhankelijkheden (`security.yml`), Dependabot voor automatische updates, alle GitHub Actions vastgepind op exacte versies, en officiële releases altijd zonder cache gebouwd.
 
 ## Wat al werkt
 
@@ -110,4 +110,5 @@ Volledig overzicht, vergelijking met VirtualBox/VMware en roadmap: **[FEATURES.m
 
 ## Licentie
 
-noVNC (in `app/ui/vendor/novnc`) valt onder MPL-2.0. QEMU valt onder GPLv2. Bundel je QEMU mee, dan moet je de broncode van die QEMU-versie beschikbaar stellen. YorVM zelf mag je een eigen licentie geven; GPLv3 of Apache-2.0 zijn logische keuzes.
+YorVM valt onder de **GNU General Public License v3.0 of later** (zie `LICENSE`).
+Meegeleverde onderdelen: QEMU (GPLv2), noVNC (MPL-2.0), Tauri (MIT/Apache-2.0).
