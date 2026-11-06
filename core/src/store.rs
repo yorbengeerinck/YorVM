@@ -71,12 +71,7 @@ impl Store {
     /// Nieuwe VM aanmaken: unieke id kiezen, config opslaan, schijf maken.
     pub fn create(&self, mut vm: VmConfig, locator: &QemuLocator) -> Result<VmConfig> {
         vm.validate().map_err(Error::Invalid)?;
-        let base = vm.id.clone();
-        let mut n = 2;
-        while self.vm_dir(&vm.id).exists() {
-            vm.id = format!("{base}-{n}");
-            n += 1;
-        }
+        vm.id = self.unique_id(&vm.name);
         self.save(&vm)?;
         if let Err(e) = crate::qemu::create_disk(locator, &self.disk_path(&vm.id), vm.disk_gb) {
             let _ = fs::remove_dir_all(self.vm_dir(&vm.id));
@@ -92,6 +87,150 @@ impl Store {
         }
         fs::remove_dir_all(dir)?;
         Ok(())
+    }
+
+    /// Verwijder een VM en ruim daarna ongebruikte basisschijven op.
+    pub fn delete_and_gc(&self, id: &str, locator: &QemuLocator) -> Result<()> {
+        self.delete(id)?;
+        // Opruimen is best-effort: bij twijfel blijft een basis liever staan.
+        let _ = self.gc_bases(locator);
+        Ok(())
+    }
+
+    fn bases_dir(&self) -> PathBuf {
+        self.root.join(".bases")
+    }
+
+    /// Instellingen wijzigen. Een grotere schijf wordt meteen vergroot;
+    /// verkleinen kan niet (dat zou data vernietigen).
+    pub fn update(&self, new: &VmConfig, locator: &QemuLocator) -> Result<VmConfig> {
+        let old = self.get(&new.id)?;
+        new.validate().map_err(Error::Invalid)?;
+        if new.arch != old.arch {
+            return Err(Error::Invalid("de architectuur van een bestaande VM kan niet veranderen".into()));
+        }
+        if new.disk_gb < old.disk_gb {
+            return Err(Error::Invalid("een schijf verkleinen kan niet; maak eventueel een nieuwe VM".into()));
+        }
+        if new.disk_gb > old.disk_gb {
+            crate::disk::resize(locator, &self.disk_path(&new.id), new.disk_gb)?;
+        }
+        let mut cfg = new.clone();
+        cfg.cloned_from = old.cloned_from; // niet door de gebruiker te wijzigen
+        self.save(&cfg)?;
+        Ok(cfg)
+    }
+
+    fn unique_id(&self, name: &str) -> String {
+        let base = crate::vm::slugify(name);
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.vm_dir(&id).exists() {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        id
+    }
+
+    /// Kloon een VM.
+    ///
+    /// - Volledig: zelfstandige kopie (los van het origineel).
+    /// - Gekoppeld: neemt bijna geen ruimte in. De huidige schijf van het origineel
+    ///   wordt een alleen-lezen basis in `.bases/`; origineel en kloon krijgen elk
+    ///   een eigen overlay erop. Zo kan geen van beide de ander beschadigen.
+    pub fn clone_vm(&self, id: &str, new_name: &str, linked: bool, locator: &QemuLocator) -> Result<VmConfig> {
+        let src = self.get(id)?;
+        let mut vm = src.clone();
+        vm.name = new_name.trim().to_string();
+        vm.id = self.unique_id(&vm.name);
+        vm.cloned_from = Some(src.id.clone());
+        vm.validate().map_err(Error::Invalid)?;
+
+        let src_disk = self.disk_path(id);
+        let new_dir = self.vm_dir(&vm.id);
+        fs::create_dir_all(&new_dir)?;
+        let result = (|| -> Result<()> {
+            if linked {
+                if !self.list_snapshots(id, locator)?.is_empty() {
+                    return Err(Error::Invalid(
+                        "een gekoppelde kloon kan niet van een VM met snapshots; maak een volledige kloon".into(),
+                    ));
+                }
+                fs::create_dir_all(self.bases_dir())?;
+                let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+                let base_name = format!("{id}-{stamp}.qcow2");
+                let base = self.bases_dir().join(&base_name);
+                fs::rename(&src_disk, &base)?;
+                let rel = format!("../.bases/{base_name}");
+                if let Err(e) = crate::disk::create_overlay(locator, &src_disk, &rel) {
+                    let _ = fs::rename(&base, &src_disk); // origineel herstellen
+                    return Err(e);
+                }
+                crate::disk::create_overlay(locator, &self.disk_path(&vm.id), &rel)?;
+                let mut perm = fs::metadata(&base)?.permissions();
+                perm.set_readonly(true);
+                fs::set_permissions(&base, perm)?;
+            } else {
+                crate::disk::convert(locator, &src_disk, &self.disk_path(&vm.id), crate::disk::ExportFormat::Qcow2)?;
+            }
+            // UEFI-instellingen meenemen; de TPM krijgt de kloon nieuw (eigen identiteit).
+            for f in ["efivars.fd", "efivars-secure.fd"] {
+                let p = self.vm_dir(id).join(f);
+                if p.is_file() {
+                    fs::copy(&p, new_dir.join(f))?;
+                }
+            }
+            self.save(&vm)
+        })();
+        if let Err(e) = result {
+            let _ = fs::remove_dir_all(&new_dir);
+            return Err(e);
+        }
+        Ok(vm)
+    }
+
+    /// Verwijder basisschijven die door geen enkele VM meer gebruikt worden.
+    pub fn gc_bases(&self, locator: &QemuLocator) -> Result<Vec<PathBuf>> {
+        let dir = self.bases_dir();
+        if !dir.is_dir() {
+            return Ok(vec![]);
+        }
+        let mut used = std::collections::HashSet::new();
+        for vm in self.list()? {
+            for f in crate::disk::backing_chain(locator, &self.disk_path(&vm.id))? {
+                used.insert(f);
+            }
+        }
+        let mut removed = Vec::new();
+        for e in fs::read_dir(&dir)? {
+            let p = fs::canonicalize(e?.path())?;
+            if !used.contains(&p) {
+                let mut perm = fs::metadata(&p)?.permissions();
+                #[allow(clippy::permissions_set_readonly_false)]
+                perm.set_readonly(false);
+                fs::set_permissions(&p, perm)?;
+                fs::remove_file(&p)?;
+                removed.push(p);
+            }
+        }
+        Ok(removed)
+    }
+
+    /// Exporteer de schijf naar een formaat van een andere hypervisor.
+    pub fn export_disk(&self, id: &str, dest: &Path, fmt: crate::disk::ExportFormat, locator: &QemuLocator) -> Result<()> {
+        if dest.exists() {
+            return Err(Error::Invalid(format!("{} bestaat al", dest.display())));
+        }
+        crate::disk::convert(locator, &self.disk_path(id), dest, fmt)
+    }
+
+    /// Zet een snapshot terug, maar maak eerst automatisch een vangnet-snapshot
+    /// van de huidige toestand. Geeft de naam van het vangnet terug.
+    pub fn apply_snapshot_safely(&self, id: &str, name: &str, locator: &QemuLocator) -> Result<String> {
+        let safety = safety_snapshot_name();
+        self.offline_snapshot(id, "create", &safety, locator)?;
+        self.offline_snapshot(id, "apply", name, locator)?;
+        Ok(safety)
     }
 
     /// Snapshots van een uitgeschakelde VM (leest de qcow2 via qemu-img).
@@ -124,6 +263,12 @@ impl Store {
         }
         Ok(())
     }
+}
+
+/// Naam voor een automatische vangnet-snapshot, b.v. "auto-1762425600".
+pub fn safety_snapshot_name() -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    format!("auto-{t}")
 }
 
 /// Parseert de tabel van `qemu-img snapshot -l`.

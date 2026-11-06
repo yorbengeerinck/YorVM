@@ -86,6 +86,7 @@ pub fn start(
     let mut opts = LaunchOptions::simple(qemu::free_port()?, Display::Headless);
     opts.boot_from_iso = boot_iso;
     opts.data_dir = loc.data_dir();
+    opts.clipboard = vm.clipboard && qemu::supports_chardev(loc, vm.arch, "qemu-vdagent");
 
     // --- Firmware ---
     let mut secure = false;

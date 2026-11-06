@@ -5,7 +5,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::host::{Accelerator, HostInfo, HostOs};
-use crate::vm::{Arch, DiskBus, VmConfig};
+use crate::vm::{Arch, DiskBus, NetMode, Protocol, VmConfig};
 use crate::{Error, Result};
 
 /// Waar QEMU staat. Volgorde: env-var `YORVM_QEMU_DIR`, de met de app
@@ -167,6 +167,8 @@ pub struct LaunchOptions {
     pub unattend_dir: Option<PathBuf>,
     /// `-L`-map voor meegebundelde QEMU.
     pub data_dir: Option<PathBuf>,
+    /// Klembord delen (alleen als QEMU qemu-vdagent ondersteunt).
+    pub clipboard: bool,
     /// Te gebruiken accelerator. `None` = QEMU laten kiezen uit de lijst
     /// (native, met TCG als vangnet).
     pub accel: Option<Accelerator>,
@@ -177,6 +179,7 @@ impl LaunchOptions {
         LaunchOptions {
             qmp_port, display, boot_from_iso: false, firmware: None, secure_boot: false,
             tpm_socket: None, unattend_dir: None, data_dir: None, accel: None,
+            clipboard: false,
         }
     }
 }
@@ -259,7 +262,28 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
 
     // Netwerk: user-mode NAT werkt overal zonder admin-rechten.
     push("-nic");
-    push(&format!("user,model={}", vm.nic.qemu_name()));
+    match vm.network {
+        NetMode::None => push("none"),
+        NetMode::Nat => {
+            let mut nic = format!("user,model={}", vm.nic.qemu_name());
+            for pf in &vm.port_forwards {
+                let proto = match pf.protocol { Protocol::Tcp => "tcp", Protocol::Udp => "udp" };
+                let bind = if pf.expose_to_lan { "" } else { "127.0.0.1" };
+                nic.push_str(&format!(",hostfwd={proto}:{bind}:{}-:{}", pf.host_port, pf.guest_port));
+            }
+            push(&nic);
+        }
+    }
+
+    // Gedeeld klembord via de SPICE-agent in de guest (werkt ook over VNC).
+    if opts.clipboard {
+        push("-chardev");
+        push("qemu-vdagent,id=vdagent,clipboard=on");
+        push("-device");
+        push("virtio-serial-pci,id=yorvm-vser");
+        push("-device");
+        push("virtserialport,chardev=vdagent,name=com.redhat.spice.0,id=yorvm-vdport");
+    }
 
     // Grafisch + invoer
     if vm.arch == Arch::X86_64 {
@@ -394,6 +418,16 @@ pub fn spawn_swtpm(swtpm: &Path, state_dir: &Path) -> Result<(Child, PathBuf)> {
     Ok((child, sock))
 }
 
+/// Ondersteunt deze QEMU een bepaald chardev-type (b.v. "qemu-vdagent")?
+pub fn supports_chardev(locator: &QemuLocator, arch: Arch, kind: &str) -> bool {
+    let Ok(bin) = locator.system(arch) else { return false };
+    background_cmd(bin)
+        .args(["-chardev", "help"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().any(|w| w == kind))
+        .unwrap_or(false)
+}
+
 /// Vraag het OS om een vrije TCP-poort.
 pub fn free_port() -> Result<u16> {
     let l = std::net::TcpListener::bind("127.0.0.1:0")?;
@@ -504,6 +538,27 @@ mod tests {
         assert!(a.contains("-cpu max"));
         assert!(a.contains("tpm-tis,tpmdev=tpm0"));
         assert!(a.contains("-display none -vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on"));
+    }
+
+    #[test]
+    fn port_forwards_and_clipboard() {
+        use crate::vm::{PortForward, Protocol};
+        let host = HostInfo::detect();
+        let mut vm = templates::find("linux-x86").unwrap().instantiate("Srv");
+        vm.port_forwards = vec![
+            PortForward { protocol: Protocol::Tcp, host_port: 2222, guest_port: 22, expose_to_lan: false },
+            PortForward { protocol: Protocol::Udp, host_port: 5353, guest_port: 53, expose_to_lan: true },
+        ];
+        let mut o = opts();
+        o.clipboard = true;
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=udp::5353-:53"));
+        assert!(a.contains("qemu-vdagent,id=vdagent,clipboard=on"));
+        vm.network = crate::vm::NetMode::None;
+        vm.port_forwards.clear();
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &opts()).join(" ");
+        assert!(a.contains("-nic none"));
+        assert!(!a.contains("vdagent"));
     }
 
     #[test]
