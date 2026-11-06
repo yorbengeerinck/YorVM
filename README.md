@@ -1,12 +1,12 @@
-# Kern
+# YorVM
 
 **Gratis virtuele machines op Windows, macOS en Linux.** Eén app, één naam, met per platform een eigen native versie.
 
-> "Kern" is een werknaam. Je wijzigt hem op twee plekken: `APP_NAME` in `core/src/lib.rs` en `productName`/`identifier` in `app/src-tauri/tauri.conf.json`.
+> **YorVM** = "your VMs". Jouw virtuele machines, jouw data, volledig aanpasbaar. Geen account, geen telemetrie, geen vendor lock-in: je VM's zijn gewone qcow2-bestanden die je overal mee naartoe kunt nemen.
 
 ## Hoe het werkt
 
-Kern is een type 2-hypervisor bovenop **QEMU**. Het zware werk (CPU-virtualisatie) doet de ingebouwde hypervisor van het besturingssysteem. Kern kiest per platform automatisch de juiste:
+YorVM is een type 2-hypervisor bovenop **QEMU**. Het zware werk (CPU-virtualisatie) doet de ingebouwde hypervisor van het besturingssysteem. YorVM kiest per platform automatisch de juiste:
 
 | Host | Accelerator | Venster |
 |---|---|---|
@@ -21,17 +21,17 @@ Een VM met dezelfde CPU-architectuur als de host draait op native snelheid. Ande
 ## Projectstructuur
 
 ```
-core/                 kern-core: alle logica, platformonafhankelijk (Rust)
+core/                 yorvm-core: alle logica, platformonafhankelijk (Rust)
   src/host.rs         host-OS/architectuur detecteren, accelerator kiezen
   src/vm.rs           VM-configuratie
   src/templates.rs    kant-en-klare sjablonen (Linux, Windows, BSD, ARM, RISC-V)
   src/qemu.rs         QEMU vinden, schijven maken, startcommando opbouwen
   src/qmp.rs          QMP-client: live snapshots, pauzeren, afsluiten
   src/store.rs        VM's opslaan + offline snapshots
-  src/bin/kern-cli.rs CLI om de kern zonder GUI te gebruiken
+  src/bin/yorvm-cli.rs CLI om de kern zonder GUI te gebruiken
   tests/qemu_smoke.rs end-to-end test met echte QEMU
 app/
-  src-tauri/          desktop-app (Tauri 2): dunne schil rond kern-core
+  src-tauri/          desktop-app (Tauri 2): dunne schil rond yorvm-core
   ui/                 interface (HTML/CSS/JS, geen bundler nodig)
   app-icon.png        bronlogo → `npm run icons` maakt alle formaten
 .github/workflows/    CI: per platform een installer (.msi, .dmg, .deb/.AppImage)
@@ -46,8 +46,8 @@ Vereisten: [Rust](https://rustup.rs), Node.js 20+, QEMU. Voor Windows 11-guests 
 - **Windows:** QEMU-installer van qemu.org; zet *Windows Hypervisor Platform* aan via "Windows-onderdelen in- of uitschakelen".
 
 ```bash
-# Kern testen
-cargo test -p kern-core
+# YorVM testen
+cargo test -p yorvm-core
 
 # App in ontwikkelmodus
 cd app
@@ -59,15 +59,15 @@ npm run dev
 npm run build
 ```
 
-Staat QEMU op een ongewone plek? Zet `KERN_QEMU_DIR` naar die map.
+Staat QEMU op een ongewone plek? Zet `YORVM_QEMU_DIR` naar die map.
 
 ### CLI
 
 ```bash
-cargo run -p kern-core --bin kern-cli -- templates
-cargo run -p kern-core --bin kern-cli -- create linux-x86 "Ubuntu" --iso ~/ubuntu.iso
-cargo run -p kern-core --bin kern-cli -- start ubuntu --iso
-cargo run -p kern-core --bin kern-cli -- snapshot ubuntu create schoon
+cargo run -p yorvm-core --bin yorvm-cli -- templates
+cargo run -p yorvm-core --bin yorvm-cli -- create linux-x86 "Ubuntu" --iso ~/ubuntu.iso
+cargo run -p yorvm-core --bin yorvm-cli -- start ubuntu --iso
+cargo run -p yorvm-core --bin yorvm-cli -- snapshot ubuntu create schoon
 ```
 
 ## Releases per platform
@@ -86,10 +86,10 @@ Alles komt in één concept-release, onder dezelfde naam.
 - Starten (vanaf schijf of ISO), pauzeren, hervatten, netjes afsluiten, geforceerd stoppen, Ctrl+Alt+Del
 - Snapshots: live (VM draait) en offline (VM uit), terugzetten en verwijderen
 - **Windows 11:** UEFI + Secure Boot (OVMF met Microsoft-sleutels) + TPM 2.0 via `swtpm`. Elke VM krijgt een eigen NVRAM en TPM-staat.
-  Is `swtpm` er niet (b.v. op Windows-hosts), dan koppelt Kern bij een installatie vanaf ISO een virtuele USB-stick met `autounattend.xml`, die de TPM-, Secure Boot- en RAM-controles van Windows Setup uitschakelt.
-- **Controle van de versnelling:** Kern start eerst met alleen de native accelerator (KVM/WHPX/HVF). Weigert QEMU die, dan start Kern opnieuw met emulatie en toont uitleg hoe je het oplost. De app laat dus altijd zien welke versnelling echt actief is.
+  Is `swtpm` er niet (b.v. op Windows-hosts), dan koppelt YorVM bij een installatie vanaf ISO een virtuele USB-stick met `autounattend.xml`, die de TPM-, Secure Boot- en RAM-controles van Windows Setup uitschakelt.
+- **Controle van de versnelling:** YorVM start eerst met alleen de native accelerator (KVM/WHPX/HVF). Weigert QEMU die, dan start YorVM opnieuw met emulatie en toont uitleg hoe je het oplost. De app laat dus altijd zien welke versnelling echt actief is.
 - **QEMU meegeleverd** in de Windows- en macOS-installers (`scripts/bundle-qemu-*.{ps1,sh}`, automatisch in CI). Linux-pakketten gebruiken de QEMU van de distributie.
-- Bij afsluiten van Kern worden draaiende VM's gestopt; geen achtergebleven processen
+- Bij afsluiten van YorVM worden draaiende VM's gestopt; geen achtergebleven processen
 - Geen zwarte consolevensters op Windows
 - Licht en donker thema volgen het OS
 
@@ -97,7 +97,7 @@ Alles komt in één concept-release, onder dezelfde naam.
 
 | Onderdeel | Status |
 |---|---|
-| Kern, CLI, snapshots, QMP | getest met echte QEMU 8.2 (Linux) |
+| YorVM, CLI, snapshots, QMP | getest met echte QEMU 8.2 (Linux) |
 | Windows 11-setup: Secure Boot + swtpm, bypass zonder swtpm | getest tot in de UEFI-firmware (Linux, TCG) |
 | Scherm in de app + toetsenbord | getest (Linux/WebKitGTK) |
 | Terugval van native accelerator naar TCG | getest (gesimuleerd: KVM gevraagd zonder /dev/kvm) |
@@ -117,4 +117,4 @@ Alles komt in één concept-release, onder dezelfde naam.
 
 ## Licentie
 
-noVNC (in `app/ui/vendor/novnc`) valt onder MPL-2.0. QEMU valt onder GPLv2. Bundel je QEMU mee, dan moet je de broncode van die QEMU-versie beschikbaar stellen. Kern zelf mag je een eigen licentie geven; GPLv3 of Apache-2.0 zijn logische keuzes.
+noVNC (in `app/ui/vendor/novnc`) valt onder MPL-2.0. QEMU valt onder GPLv2. Bundel je QEMU mee, dan moet je de broncode van die QEMU-versie beschikbaar stellen. YorVM zelf mag je een eigen licentie geven; GPLv3 of Apache-2.0 zijn logische keuzes.

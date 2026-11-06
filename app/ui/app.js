@@ -1,4 +1,4 @@
-// Kern UI – plain JavaScript (ES-module), geen bundler nodig.
+// YorVM UI – plain JavaScript (ES-module), geen bundler nodig.
 import RFB from './vendor/novnc/core/rfb.js';
 
 const T = window.__TAURI__;
@@ -30,7 +30,7 @@ async function call(cmd, args, okMsg) {
 }
 
 async function confirmBox(msg) {
-  if (T.dialog?.ask) return T.dialog.ask(msg, { title: 'Kern', kind: 'warning' });
+  if (T.dialog?.ask) return T.dialog.ask(msg, { title: 'YorVM', kind: 'warning' });
   return window.confirm(msg);
 }
 

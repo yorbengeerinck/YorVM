@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kern",
+  "productName": "YorVM",
   "version": "0.1.0",
-  "identifier": "app.kern.desktop",
+  "identifier": "app.yorvm.desktop",
   "build": {
     "frontendDist": "../ui"
   },
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Kern",
+        "title": "YorVM",
         "width": 1100,
         "height": 720,
         "minWidth": 820,

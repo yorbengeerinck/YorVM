@@ -8,7 +8,7 @@ use crate::host::{Accelerator, HostInfo, HostOs};
 use crate::vm::{Arch, DiskBus, VmConfig};
 use crate::{Error, Result};
 
-/// Waar QEMU staat. Volgorde: env-var `KERN_QEMU_DIR`, de met de app
+/// Waar QEMU staat. Volgorde: env-var `YORVM_QEMU_DIR`, de met de app
 /// meegebundelde QEMU, daarna gangbare installatiepaden en PATH.
 #[derive(Debug, Clone)]
 pub struct QemuLocator {
@@ -21,12 +21,12 @@ impl Default for QemuLocator {
     fn default() -> Self {
         let mut dirs = Vec::new();
         let mut bundled = None;
-        if let Ok(d) = std::env::var("KERN_QEMU_DIR") {
+        if let Ok(d) = std::env::var("YORVM_QEMU_DIR") {
             dirs.push(PathBuf::from(d));
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(parent) = exe.parent() {
-                // Windows: naast Kern.exe. macOS: Kern.app/Contents/Resources/qemu
+                // Windows: naast YorVM.exe. macOS: YorVM.app/Contents/Resources/qemu
                 for cand in [parent.join("qemu"), parent.join("../Resources/qemu")] {
                     if cand.join("share").is_dir() && bundled.is_none() {
                         bundled = Some(cand.clone());
@@ -143,7 +143,7 @@ impl QemuLocator {
 /// Hoe het beeld van de VM getoond wordt.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Display {
-    /// In de Kern-app via VNC-over-websocket (noVNC). Alleen op 127.0.0.1,
+    /// In de YorVM-app via VNC-over-websocket (noVNC). Alleen op 127.0.0.1,
     /// met wachtwoord dat na het starten via QMP gezet wordt.
     InApp { vnc_display: u16, ws_port: u16 },
     /// Eigen QEMU-venster: "cocoa", "gtk", "sdl".
