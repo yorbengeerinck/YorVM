@@ -144,6 +144,18 @@ impl Qmp {
         Ok(())
     }
 
+    /// Zet de ISO achteraan in de opstartvolgorde. QEMU past dat pas toe bij de
+    /// volgende (re)boot, dus de lopende start gaat nog wel vanaf de ISO.
+    /// Zo start een installatie na de eerste reboot vanaf de geïnstalleerde schijf
+    /// in plaats van opnieuw de installer.
+    pub fn boot_iso_only_once(&mut self) -> Result<()> {
+        self.execute(
+            "qom-set",
+            Some(json!({ "path": "/machine/peripheral/yorvm-cd", "property": "bootindex", "value": 2 })),
+        )
+        .map(|_| ())
+    }
+
     pub fn set_vnc_password(&mut self, password: &str) -> Result<()> {
         self.execute("set_password", Some(json!({ "protocol": "vnc", "password": password })))
             .map(|_| ())

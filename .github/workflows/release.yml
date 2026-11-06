@@ -91,6 +91,14 @@ jobs:
           npm audit --audit-level=moderate
           npm run icons
 
+      # Versienummer komt uit de tag (v0.1.1 -> 0.1.1); niets met de hand aanpassen.
+      - name: Versie uit tag
+        shell: bash
+        working-directory: app
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/set-version.mjs "$TAG"
+
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

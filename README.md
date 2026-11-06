@@ -73,7 +73,7 @@ cargo run -p yorvm-core --bin yorvm-cli -- snapshot ubuntu create schoon
 ## Releases per platform
 
 - **Elke push / pull request** (`build.yml`): tests + installers voor alle platformen, te downloaden onder *Actions → Artifacts*.
-- **Officiële release** (`release.yml`): push een versietag, b.v. `git tag v0.2.0 && git push origin v0.2.0`. De installers voor Windows (`.msi`, `.exe`), macOS (Apple Silicon + Intel `.dmg`) en Linux (`.deb`, `.rpm`, `.AppImage`) komen in één concept-release, die jij na controle publiceert.
+- **Officiële release** (`release.yml`): push een versietag, b.v. `git tag v0.2.0 && git push origin v0.2.0`. Het versienummer van de app en de installers wordt automatisch uit de tag gehaald; je hoeft niets met de hand aan te passen. De installers voor Windows (`.msi`, `.exe`), macOS (Apple Silicon + Intel `.dmg`) en Linux (`.deb`, `.rpm`, `.AppImage`) komen in één concept-release, die jij na controle publiceert.
 
 ## Beveiliging en updates
 
