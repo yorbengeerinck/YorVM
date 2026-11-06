@@ -199,6 +199,10 @@ fn attempt(
         }
     };
 
+    if opts.boot_from_iso {
+        q.boot_iso_only_once()?;
+    }
+
     let vnc = match opts.display {
         Display::InApp { ws_port, .. } => {
             q.set_vnc_password(&password)?;

@@ -161,3 +161,39 @@ fn falls_back_to_tcg_when_native_accel_is_refused() {
     Qmp::connect(r.info.qmp_port).unwrap().quit().unwrap();
     r.qemu.wait().unwrap();
 }
+
+/// "Starten vanaf ISO" = één keer: na een reboot moet de geïnstalleerde schijf
+/// voor de ISO komen, anders start de installer telkens opnieuw.
+#[test]
+fn iso_boots_only_once_then_disk_after_reboot() {
+    let loc = QemuLocator::default();
+    if !have_qemu(&loc) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::at(dir.path()).unwrap();
+    let iso = dir.path().join("install.iso");
+    std::fs::write(&iso, vec![0u8; 2 << 20]).unwrap();
+    let mut vm = templates::find("linux-x86").unwrap().instantiate("Herstart");
+    vm.memory_mb = 256;
+    vm.iso = Some(iso);
+    let vm = store.create(vm, &loc).unwrap();
+
+    let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, true, DisplayMode::Headless).unwrap();
+    let mut q = Qmp::connect(r.info.qmp_port).unwrap();
+    let get = |q: &mut Qmp, dev: &str| {
+        q.execute("qom-get", Some(serde_json::json!({ "path": format!("/machine/peripheral/{dev}"), "property": "bootindex" })))
+            .unwrap()
+            .as_i64()
+            .unwrap()
+    };
+    // Na de start staat de schijf (1) vóór de ISO (2) voor elke volgende boot
+    assert_eq!(get(&mut q, "yorvm-disk"), 1);
+    assert_eq!(get(&mut q, "yorvm-cd"), 2);
+    // Een reboot van de guest laat QEMU gewoon doordraaien
+    q.execute("system_reset", None).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(q.status().unwrap(), "running");
+    q.quit().unwrap();
+    r.qemu.wait().unwrap();
+}
