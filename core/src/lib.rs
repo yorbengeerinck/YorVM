@@ -1,0 +1,35 @@
+//! kern-core: de platformonafhankelijke kern van Kern.
+//!
+//! Alle logica zit hier; de desktop-app (Tauri) en de CLI zijn dunne schillen
+//! eromheen. Zo is er één codebase, met per platform een eigen native build.
+
+pub mod host;
+pub mod launch;
+pub mod qemu;
+pub mod qmp;
+pub mod store;
+pub mod templates;
+pub mod vm;
+
+/// Productnaam. Overal (mappen, installers, venstertitel) vanaf hier gebruikt.
+pub const APP_NAME: &str = "Kern";
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("QEMU-onderdeel niet gevonden: {0}. Installeer QEMU of zet KERN_QEMU_DIR.")]
+    QemuNotFound(String),
+    #[error("QEMU-fout: {0}")]
+    Qemu(String),
+    #[error("QMP-fout: {0}")]
+    Qmp(String),
+    #[error("VM niet gevonden: {0}")]
+    NotFound(String),
+    #[error("ongeldige invoer: {0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

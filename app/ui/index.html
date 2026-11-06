@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kern</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="logo"></span><span id="app-name">Kern</span></div>
+    <button id="btn-new" class="primary wide">+ Nieuwe VM</button>
+    <nav id="vm-list" class="vm-list"></nav>
+    <footer id="host-line" class="host-line"></footer>
+  </aside>
+
+  <main id="main">
+    <section id="empty" class="empty">
+      <h1>Welkom bij Kern</h1>
+      <p>Gratis virtuele machines op Windows, macOS en Linux.</p>
+      <p class="muted" id="empty-hint">Maak links je eerste VM aan.</p>
+      <div id="qemu-warning" class="warning hidden">
+        QEMU is niet gevonden. Installeer QEMU of zet <code>KERN_QEMU_DIR</code> naar de map met de QEMU-programma's.
+      </div>
+    </section>
+
+    <section id="detail" class="detail hidden">
+      <header class="detail-head">
+        <div>
+          <h1 id="d-name"></h1>
+          <div id="d-badges" class="badges"></div>
+        </div>
+        <div class="actions">
+          <label class="check"><input type="checkbox" id="d-window"> apart venster</label>
+          <button id="d-start" class="primary">▶ Starten</button>
+          <button id="d-start-iso">Starten vanaf ISO</button>
+          <button id="d-pause" class="hidden">⏸ Pauzeren</button>
+          <button id="d-resume" class="hidden">Hervatten</button>
+          <button id="d-stop" class="hidden">Afsluiten</button>
+          <button id="d-kill" class="danger hidden">Forceer stop</button>
+        </div>
+      </header>
+
+      <div id="accel-warning" class="warning hidden"></div>
+
+      <div id="screen-card" class="card screen-card hidden">
+        <div class="screen-bar">
+          <span id="screen-status" class="muted small">Verbinden…</span>
+          <span class="row">
+            <button id="s-cad" class="mini">Ctrl+Alt+Del</button>
+            <button id="s-full" class="mini">Volledig scherm</button>
+          </span>
+        </div>
+        <div id="screen" class="screen"></div>
+        <p class="muted small">Klik in het scherm om toetsenbord en muis aan de VM te geven.</p>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>Configuratie</h2>
+          <dl id="d-config"></dl>
+        </div>
+        <div class="card">
+          <h2>Snapshots</h2>
+          <form id="snap-form" class="row">
+            <input id="snap-name" placeholder="naam, b.v. voor-update" pattern="[A-Za-z0-9._\-]{1,64}" required>
+            <button class="primary">Maak snapshot</button>
+          </form>
+          <ul id="snap-list" class="snap-list"></ul>
+        </div>
+      </div>
+      <div class="danger-zone">
+        <button id="d-delete" class="danger">VM verwijderen</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="new-dialog">
+    <form id="new-form" method="dialog">
+      <h2>Nieuwe virtuele machine</h2>
+      <label>Naam <input id="n-name" required placeholder="Mijn Ubuntu"></label>
+      <label>Type <select id="n-template"></select></label>
+      <p id="n-note" class="muted small"></p>
+      <label>Installatie-ISO
+        <span class="row"><input id="n-iso" placeholder="pad naar .iso"><button type="button" id="n-browse">Bladeren…</button></span>
+      </label>
+      <div class="row three">
+        <label>CPU's <input id="n-cpus" type="number" min="1" max="256"></label>
+        <label>Geheugen (MB) <input id="n-mem" type="number" min="128" step="256"></label>
+        <label>Schijf (GB) <input id="n-disk" type="number" min="1"></label>
+      </div>
+      <p id="n-speed" class="small"></p>
+      <p id="n-error" class="error"></p>
+      <div class="row end">
+        <button type="button" id="n-cancel">Annuleren</button>
+        <button type="submit" class="primary" id="n-create">Aanmaken</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
