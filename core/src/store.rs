@@ -1,9 +1,9 @@
 //! Opslag van VM's op schijf: één map per VM met `vm.json` en `disk.qcow2`.
 //!
 //! Standaardlocaties:
-//! - Windows: %APPDATA%\Kern\vms
-//! - macOS:   ~/Library/Application Support/Kern/vms
-//! - Linux:   ~/.local/share/Kern/vms
+//! - Windows: %APPDATA%\YorVM\vms
+//! - macOS:   ~/Library/Application Support/YorVM/vms
+//! - Linux:   ~/.local/share/YorVM/vms
 
 use std::fs;
 use std::path::{Path, PathBuf};

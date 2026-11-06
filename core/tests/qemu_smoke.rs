@@ -5,13 +5,13 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 
-use kern_core::host::HostInfo;
-use kern_core::launch::{self, DisplayMode, TpmMode};
-use kern_core::qemu::QemuLocator;
-use kern_core::qmp::Qmp;
-use kern_core::store::Store;
-use kern_core::templates;
-use kern_core::vm::Arch;
+use yorvm_core::host::HostInfo;
+use yorvm_core::launch::{self, DisplayMode, TpmMode};
+use yorvm_core::qemu::QemuLocator;
+use yorvm_core::qmp::Qmp;
+use yorvm_core::store::Store;
+use yorvm_core::templates;
+use yorvm_core::vm::Arch;
 
 fn have_qemu(loc: &QemuLocator) -> bool {
     loc.system(Arch::X86_64).is_ok() && loc.img().is_ok()
@@ -141,14 +141,14 @@ fn windows11_without_swtpm_uses_setup_bypass() {
 }
 
 /// Simuleert een host die KVM verwacht maar niet krijgt (zoals WHPX dat uit
-/// staat op Windows): Kern moet terugvallen op TCG en dat melden.
+/// staat op Windows): YorVM moet terugvallen op TCG en dat melden.
 #[test]
 fn falls_back_to_tcg_when_native_accel_is_refused() {
     let loc = QemuLocator::default();
     if !have_qemu(&loc) || Path::new("/dev/kvm").exists() {
         return;
     }
-    use kern_core::host::{Accelerator, HostOs};
+    use yorvm_core::host::{Accelerator, HostOs};
     let host = HostInfo { os: HostOs::Linux, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Kvm) };
     let dir = tempfile::tempdir().unwrap();
     let store = Store::at(dir.path()).unwrap();

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Verzamelt QEMU (+ swtpm) voor de macOS-app van Kern en maakt het verplaatsbaar.
-# Resultaat: app/src-tauri/qemu/{bin,lib,share}  -> Kern.app/Contents/Resources/qemu
+# Verzamelt QEMU (+ swtpm) voor de macOS-app van YorVM en maakt het verplaatsbaar.
+# Resultaat: app/src-tauri/qemu/{bin,lib,share}  -> YorVM.app/Contents/Resources/qemu
 #
 # Gebruik:  bash scripts/bundle-qemu-macos.sh
 # Optioneel: APPLE_SIGNING_IDENTITY="Developer ID Application: ..." voor echte signing;
@@ -43,7 +43,7 @@ Broncode: https://www.qemu.org/download/#source
 EOF
 
 # Signeren: dylibs gewoon, binaries met het hypervisor-entitlement.
-# Zonder dit entitlement weigert macOS Hypervisor.framework en valt Kern terug op emulatie.
+# Zonder dit entitlement weigert macOS Hypervisor.framework en valt YorVM terug op emulatie.
 for l in "$DEST"/lib/*.dylib; do
   codesign --force --timestamp=none -s "$IDENTITY" "$l"
 done

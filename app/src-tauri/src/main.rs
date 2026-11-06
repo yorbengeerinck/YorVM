@@ -1,14 +1,14 @@
 // Geen extra consolevenster op Windows in release-builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! Kern desktop-app: een dunne Tauri-schil rond kern-core.
+//! YorVM desktop-app: een dunne Tauri-schil rond yorvm-core.
 //! Elke functie hieronder is een "command" die de UI (ui/app.js) aanroept.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use kern_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo};
-use kern_core::{host::HostInfo, qemu, qmp::Qmp, store::Store, templates, vm::VmConfig};
+use yorvm_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo};
+use yorvm_core::{host::HostInfo, qemu, qmp::Qmp, store::Store, templates, vm::VmConfig};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
@@ -54,7 +54,7 @@ struct HostView {
 fn host_info(s: State<AppState>) -> HostView {
     HostView {
         info: s.host.clone(),
-        app_name: kern_core::APP_NAME,
+        app_name: yorvm_core::APP_NAME,
         qemu_found: s.loc.img().is_ok(),
         qemu_bundled: s.loc.bundled.is_some(),
         swtpm_found: s.loc.swtpm().is_some(),
@@ -182,7 +182,7 @@ fn snapshot(s: State<AppState>, id: String, action: String, name: String) -> Res
             "create" => q.save_snapshot(&name).map_err(err),
             "apply" => q.load_snapshot(&name).map_err(err),
             "delete" => {
-                kern_core::qmp::check_name(&name).map_err(err)?;
+                yorvm_core::qmp::check_name(&name).map_err(err)?;
                 q.hmp(&format!("delvm {name}")).map(|_| ()).map_err(err)
             }
             _ => Err("onbekende actie".into()),
@@ -215,10 +215,10 @@ fn main() {
             pause_vm, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm
         ])
         .build(tauri::generate_context!())
-        .expect("Kern kon niet starten");
+        .expect("YorVM kon niet starten");
 
     app.run(|handle, event| {
-        // Bij afsluiten van Kern: draaiende VM's hard stoppen, zodat er geen
+        // Bij afsluiten van YorVM: draaiende VM's hard stoppen, zodat er geen
         // onzichtbare QEMU-processen achterblijven.
         if let tauri::RunEvent::Exit = event {
             let s = handle.state::<AppState>();

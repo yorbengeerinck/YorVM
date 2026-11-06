@@ -1,4 +1,4 @@
-//! kern-core: de platformonafhankelijke kern van Kern.
+//! yorvm-core: de platformonafhankelijke kern van YorVM.
 //!
 //! Alle logica zit hier; de desktop-app (Tauri) en de CLI zijn dunne schillen
 //! eromheen. Zo is er één codebase, met per platform een eigen native build.
@@ -12,11 +12,11 @@ pub mod templates;
 pub mod vm;
 
 /// Productnaam. Overal (mappen, installers, venstertitel) vanaf hier gebruikt.
-pub const APP_NAME: &str = "Kern";
+pub const APP_NAME: &str = "YorVM";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("QEMU-onderdeel niet gevonden: {0}. Installeer QEMU of zet KERN_QEMU_DIR.")]
+    #[error("QEMU-onderdeel niet gevonden: {0}. Installeer QEMU of zet YORVM_QEMU_DIR.")]
     QemuNotFound(String),
     #[error("QEMU-fout: {0}")]
     Qemu(String),

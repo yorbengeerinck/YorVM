@@ -1,15 +1,15 @@
-//! Eenvoudige CLI bovenop kern-core. Handig om de kern te testen zonder GUI.
+//! Eenvoudige CLI bovenop yorvm-core. Handig om de kern te testen zonder GUI.
 //!
-//!   kern-cli host
-//!   kern-cli templates
-//!   kern-cli create <template> <naam> [--iso pad]
-//!   kern-cli list
-//!   kern-cli args <id>            (toon het QEMU-commando)
-//!   kern-cli start <id> [--iso] [--headless]
-//!   kern-cli snapshot <id> <create|apply|delete|list> [naam]
-//!   kern-cli delete <id>
+//!   yorvm-cli host
+//!   yorvm-cli templates
+//!   yorvm-cli create <template> <naam> [--iso pad]
+//!   yorvm-cli list
+//!   yorvm-cli args <id>            (toon het QEMU-commando)
+//!   yorvm-cli start <id> [--iso] [--headless]
+//!   yorvm-cli snapshot <id> <create|apply|delete|list> [naam]
+//!   yorvm-cli delete <id>
 
-use kern_core::{host::HostInfo, launch, qemu, store::Store, templates, Result};
+use yorvm_core::{host::HostInfo, launch, qemu, store::Store, templates, Result};
 
 fn main() {
     if let Err(e) = run() {
@@ -26,7 +26,7 @@ fn run() -> Result<()> {
 
     let host = HostInfo::detect();
     let loc = qemu::QemuLocator::default();
-    let store = match std::env::var("KERN_HOME") {
+    let store = match std::env::var("YORVM_HOME") {
         Ok(d) => Store::at(d)?,
         Err(_) => Store::default_location()?,
     };
@@ -40,7 +40,7 @@ fn run() -> Result<()> {
         }
         "create" => {
             let t = templates::find(&pos(1))
-                .ok_or_else(|| kern_core::Error::Invalid(format!("onbekend template {}", pos(1))))?;
+                .ok_or_else(|| yorvm_core::Error::Invalid(format!("onbekend template {}", pos(1))))?;
             let mut vm = t.instantiate(&pos(2));
             vm.iso = opt("--iso").map(Into::into);
             let vm = store.create(vm, &loc)?;
@@ -85,7 +85,7 @@ fn run() -> Result<()> {
             }
         }
         "delete" => store.delete(&pos(1))?,
-        _ => println!("gebruik: kern-cli <host|templates|create|list|args|start|snapshot|delete> ..."),
+        _ => println!("gebruik: yorvm-cli <host|templates|create|list|args|start|snapshot|delete> ..."),
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
-# Verzamelt QEMU voor de Windows-installer van Kern.
+# Verzamelt QEMU voor de Windows-installer van YorVM.
 # Resultaat: app/src-tauri/qemu/  (wordt door tauri.windows.conf.json meegebundeld
-# en komt na installatie naast Kern.exe terecht).
+# en komt na installatie naast YorVM.exe terecht).
 #
 # Gebruik:  pwsh scripts/bundle-qemu-windows.ps1
 # Vereist:  QEMU geïnstalleerd (doet het script zelf via Chocolatey als het ontbreekt)
@@ -18,7 +18,7 @@ if (-not (Test-Path "$src\qemu-img.exe")) {
 if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
 New-Item -ItemType Directory -Path $dest | Out-Null
 
-# Alleen de emulators die Kern gebruikt (scheelt honderden MB).
+# Alleen de emulators die YorVM gebruikt (scheelt honderden MB).
 $keep = @("qemu-system-x86_64.exe", "qemu-system-aarch64.exe", "qemu-system-riscv64.exe", "qemu-img.exe")
 foreach ($f in $keep) {
     Copy-Item (Join-Path $src $f) $dest
