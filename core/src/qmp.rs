@@ -42,6 +42,17 @@ impl Qmp {
         }
     }
 
+    /// Wacht op het volgende asynchrone event (b.v. SHUTDOWN). Blokkeert.
+    pub fn next_event(&mut self) -> Result<Value> {
+        self.reader.get_ref().set_read_timeout(None)?;
+        loop {
+            let msg = self.read_message()?;
+            if msg.get("event").is_some() {
+                return Ok(msg);
+            }
+        }
+    }
+
     /// Voer een QMP-commando uit en geef `return` terug. Events worden overgeslagen.
     pub fn execute(&mut self, cmd: &str, args: Option<Value>) -> Result<Value> {
         let mut msg = json!({ "execute": cmd });
@@ -159,6 +170,16 @@ impl Qmp {
     pub fn set_vnc_password(&mut self, password: &str) -> Result<()> {
         self.execute("set_password", Some(json!({ "protocol": "vnc", "password": password })))
             .map(|_| ())
+    }
+
+    /// Herstart de VM. Met `-action reboot=shutdown` sluit QEMU daarbij meteen
+    /// af, dus een verbroken verbinding is hier verwacht en geen fout.
+    pub fn reset(&mut self) -> Result<()> {
+        match self.execute("system_reset", None) {
+            Ok(_) | Err(Error::Io(_)) => Ok(()),
+            Err(Error::Qmp(m)) if m.contains("gesloten") => Ok(()),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn pause(&mut self) -> Result<()> {

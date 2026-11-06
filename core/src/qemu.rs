@@ -169,6 +169,10 @@ pub struct LaunchOptions {
     pub data_dir: Option<PathBuf>,
     /// Klembord delen (alleen als QEMU qemu-vdagent ondersteunt).
     pub clipboard: bool,
+    /// Tweede QMP-poort, alleen voor gebeurtenissen (b.v. "guest wil herstarten").
+    /// Is die gezet, dan sluit QEMU af bij een reboot en start YorVM een nieuw
+    /// proces: robuuster dan een reset binnen hetzelfde proces (WHPX!).
+    pub events_port: Option<u16>,
     /// Te gebruiken accelerator. `None` = QEMU laten kiezen uit de lijst
     /// (native, met TCG als vangnet).
     pub accel: Option<Accelerator>,
@@ -180,6 +184,7 @@ impl LaunchOptions {
             qmp_port, display, boot_from_iso: false, firmware: None, secure_boot: false,
             tpm_socket: None, unattend_dir: None, data_dir: None, accel: None,
             clipboard: false,
+            events_port: None,
         }
     }
 }
@@ -339,6 +344,13 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
 
     push("-qmp");
     push(&format!("tcp:127.0.0.1:{},server=on,wait=off", opts.qmp_port));
+    if let Some(ev) = opts.events_port {
+        push("-qmp");
+        push(&format!("tcp:127.0.0.1:{ev},server=on,wait=off"));
+        // Reboot = afsluiten; YorVM start daarna een vers proces.
+        push("-action");
+        push("reboot=shutdown");
+    }
 
     a.extend(vm.extra_args.iter().cloned());
     a
@@ -376,14 +388,34 @@ pub fn background_cmd(program: impl AsRef<std::ffi::OsStr>) -> Command {
     c
 }
 
-pub fn spawn(locator: &QemuLocator, arch: Arch, args: &[String]) -> Result<Child> {
-    let child = background(&mut Command::new(locator.system(arch)?))
+/// Start QEMU. Alle uitvoer gaat naar `log` (qemu.log in de VM-map).
+///
+/// Belangrijk: de uitvoer wordt continu weggeschreven. Een volle, ongelezen
+/// pipe laat QEMU anders vastlopen zodra het veel waarschuwingen schrijft
+/// (op Windows is die buffer maar enkele KB).
+pub fn spawn(locator: &QemuLocator, arch: Arch, args: &[String], log: &Path) -> Result<Child> {
+    let mut file = std::fs::File::create(log)?;
+    use std::io::Write;
+    let _ = writeln!(file, "# {} {}", arch.qemu_binary(), args.join(" "));
+    let mut child = background(&mut Command::new(locator.system(arch)?))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()?;
+    if let Some(mut err) = child.stderr.take() {
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut err, &mut file);
+        });
+    }
     Ok(child)
+}
+
+/// Laatste regels van een logbestand (voor foutmeldingen).
+pub fn log_tail(log: &Path, lines: usize) -> String {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let all: Vec<&str> = text.lines().filter(|l| !l.starts_with("# ")).collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
 }
 
 /// Start swtpm voor een VM. Stopt vanzelf (`--terminate`) zodra QEMU de
@@ -559,6 +591,16 @@ mod tests {
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &opts()).join(" ");
         assert!(a.contains("-nic none"));
         assert!(!a.contains("vdagent"));
+    }
+
+    #[test]
+    fn events_port_makes_reboot_a_shutdown() {
+        let host = HostInfo::detect();
+        let vm = templates::find("linux-x86").unwrap().instantiate("R");
+        let mut o = opts();
+        o.events_port = Some(5000);
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-qmp tcp:127.0.0.1:5000,server=on,wait=off -action reboot=shutdown"));
     }
 
     #[test]

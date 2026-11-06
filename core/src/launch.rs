@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -57,9 +59,21 @@ pub struct RunningVm {
     pub qemu: Child,
     pub swtpm: Option<Child>,
     pub info: RuntimeInfo,
+    /// Hoe het scherm getoond wordt (nodig om na een reboot opnieuw te starten).
+    pub mode: DisplayMode,
+    /// Gezet als de guest (of de Herstarten-knop) om een reboot vroeg. QEMU
+    /// sluit dan af; de app start de VM daarna als nieuw proces.
+    pub restart_requested: Arc<AtomicBool>,
+    /// Logbestand van QEMU.
+    pub log: PathBuf,
 }
 
 impl RunningVm {
+    /// Moet deze (gestopte) VM opnieuw gestart worden omdat het een reboot was?
+    pub fn wants_restart(&self) -> bool {
+        self.restart_requested.load(Ordering::SeqCst)
+    }
+
     /// Is QEMU nog actief? Ruimt swtpm op als QEMU gestopt is.
     pub fn alive(&mut self) -> bool {
         let alive = matches!(self.qemu.try_wait(), Ok(None));
@@ -168,8 +182,10 @@ fn attempt(
         DisplayMode::Headless => Display::Headless,
     };
 
+    opts.events_port = Some(qemu::free_port()?);
+    let log = dir.join("qemu.log");
     let args = qemu::build_args(vm, &store.disk_path(&vm.id), host, &opts);
-    let mut child = match qemu::spawn(loc, vm.arch, &args) {
+    let mut child = match qemu::spawn(loc, vm.arch, &args, &log) {
         Ok(c) => c,
         Err(e) => {
             kill(&mut swtpm_child);
@@ -180,13 +196,9 @@ fn attempt(
     let start = Instant::now();
     let mut q = loop {
         if let Ok(Some(status)) = child.try_wait() {
-            let mut msg = String::new();
-            if let Some(mut e) = child.stderr.take() {
-                use std::io::Read;
-                let _ = e.read_to_string(&mut msg);
-            }
+            std::thread::sleep(Duration::from_millis(100)); // log laten wegschrijven
             kill(&mut swtpm_child);
-            return Err(Error::Qemu(format!("QEMU stopte meteen ({status}): {}", msg.trim())));
+            return Err(Error::Qemu(format!("QEMU stopte meteen ({status}): {}", qemu::log_tail(&log, 5).trim())));
         }
         match Qmp::connect(opts.qmp_port) {
             Ok(q) => break q,
@@ -211,7 +223,27 @@ fn attempt(
         _ => None,
     };
 
+    // Luister naar gebeurtenissen: vraagt de guest om een reboot, onthoud dat.
+    let restart_requested = Arc::new(AtomicBool::new(false));
+    if let Some(ev_port) = opts.events_port {
+        // Eerst verbinden (hier, synchroon), zodat geen enkele reboot gemist wordt.
+        let mut ev = Qmp::connect(ev_port)?;
+        let flag = restart_requested.clone();
+        std::thread::spawn(move || {
+            while let Ok(msg) = ev.next_event() {
+                if msg["event"] == "SHUTDOWN"
+                    && msg["data"]["reason"].as_str().is_some_and(|r| r.contains("reset"))
+                {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            }
+        });
+    }
+
     Ok(RunningVm {
+        mode,
+        restart_requested,
+        log,
         qemu: child,
         swtpm: swtpm_child,
         info: RuntimeInfo {

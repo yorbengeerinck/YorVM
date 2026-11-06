@@ -136,6 +136,7 @@ function renderDetail(forceSnaps = false) {
     ['Klembord', vm.clipboard ? 'gedeeld' : 'uit'],
     ['ISO', vm.iso ?? '–'],
     ['Notities', vm.notes || '–'],
+    ['QEMU-log', `${host.data_dir}/${vm.id}/qemu.log`],
   ];
   $('d-config').innerHTML = rows.map(([k]) => `<dt>${k}</dt><dd></dd>`).join('');
   $('d-config').querySelectorAll('dd').forEach((dd, i) => (dd.textContent = rows[i][1]));
