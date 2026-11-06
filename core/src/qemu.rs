@@ -240,8 +240,8 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     push(&format!("file={},format=qcow2,if=none,id=disk0", disk.display()));
     push("-device");
     match vm.disk_bus {
-        DiskBus::Virtio => push("virtio-blk-pci,drive=disk0,bootindex=1"),
-        DiskBus::Sata => push("ide-hd,drive=disk0,bus=ide.0,bootindex=1"),
+        DiskBus::Virtio => push("virtio-blk-pci,drive=disk0,id=yorvm-disk,bootindex=1"),
+        DiskBus::Sata => push("ide-hd,drive=disk0,bus=ide.0,id=yorvm-disk,bootindex=1"),
     }
 
     // Installatie-ISO
@@ -251,12 +251,12 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         let idx = if opts.boot_from_iso { 0 } else { 2 };
         if vm.arch == Arch::X86_64 {
             push("-device");
-            push(&format!("ide-cd,drive=cd0,bus=ide.1,bootindex={idx}"));
+            push(&format!("ide-cd,drive=cd0,bus=ide.1,id=yorvm-cd,bootindex={idx}"));
         } else {
             push("-device");
             push("virtio-scsi-pci,id=scsi0");
             push("-device");
-            push(&format!("scsi-cd,drive=cd0,bus=scsi0.0,bootindex={idx}"));
+            push(&format!("scsi-cd,drive=cd0,bus=scsi0.0,id=yorvm-cd,bootindex={idx}"));
         }
     }
 
@@ -492,7 +492,7 @@ mod tests {
         let a = build_args(&vm, Path::new("/tmp/d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("-accel kvm -cpu host"));
         assert!(a.contains("virtio-blk-pci"));
-        assert!(a.contains("ide-cd,drive=cd0,bus=ide.1,bootindex=0"));
+        assert!(a.contains("ide-cd,drive=cd0,bus=ide.1,id=yorvm-cd,bootindex=0"));
         assert!(a.contains("tcp:127.0.0.1:4444"));
     }
 

@@ -148,6 +148,13 @@ fn stop_vm(s: State<AppState>, id: String, force: bool) -> Result<(), String> {
     if force { q.quit().map_err(err) } else { q.powerdown().map_err(err) }
 }
 
+/// Herstart de VM (zoals de resetknop van een pc).
+#[tauri::command]
+fn reset_vm(s: State<AppState>, id: String) -> Result<(), String> {
+    let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+    q.execute("system_reset", None).map(|_| ()).map_err(err)
+}
+
 #[tauri::command]
 fn pause_vm(s: State<AppState>, id: String, pause: bool) -> Result<(), String> {
     let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
@@ -300,7 +307,7 @@ fn main() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             host_info, list_templates, list_vms, create_vm, start_vm, stop_vm,
-            pause_vm, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
+            pause_vm, reset_vm, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
             get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk
         ])
         .build(tauri::generate_context!())
