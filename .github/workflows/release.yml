@@ -3,7 +3,10 @@
 #   Windows -> .msi + .exe (NSIS)
 #   macOS   -> .dmg (Apple Silicon en Intel apart)
 #   Linux   -> .deb + .AppImage + .rpm
-# De installers komen in een concept-release; jij publiceert die na controle.
+# De installers komen eerst in een concept-release (draft). Pas als ALLE builds
+# geslaagd zijn, publiceert de job "publish" die automatisch, met de tekst uit
+# .github/release-notes/<tag>.md als die bestaat. Faalt er één build, dan blijft
+# het een draft en verschijnt er niets half.
 #
 # Bewust ZONDER cache: een cache kan gevuld zijn door een pull request en zo
 # gemanipuleerde code in een officiële installer smokkelen (cache poisoning).
@@ -108,3 +111,23 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "YorVM ${{ github.ref_name }}"
           releaseDraft: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # nodig om de draft te publiceren
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Release publiceren
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes=".github/release-notes/$TAG.md"
+          if [ -f "$notes" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
