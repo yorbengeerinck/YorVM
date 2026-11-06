@@ -112,7 +112,7 @@ function renderDetail(forceSnaps = false) {
   const r = vm.running;
   $('d-start').classList.toggle('hidden', r);
   $('d-start-iso').classList.toggle('hidden', r || !vm.iso);
-  for (const id of ['d-stop', 'd-kill']) $(id).classList.toggle('hidden', !r);
+  for (const id of ['d-stop', 'd-kill', 'd-reset']) $(id).classList.toggle('hidden', !r);
   $('d-pause').classList.toggle('hidden', !r || vm.paused);
   $('d-resume').classList.toggle('hidden', !r || !vm.paused);
   $('d-delete').disabled = r;
@@ -194,6 +194,11 @@ $('d-start').onclick = act(() => startVm(false));
 $('d-start-iso').onclick = act(() => startVm(true));
 $('d-pause').onclick = act(() => call('pause_vm', { id: selected, pause: true }, 'Gepauzeerd'));
 $('d-resume').onclick = act(() => call('pause_vm', { id: selected, pause: false }, 'Hervat'));
+$('d-reset').onclick = act(async () => {
+  if (await confirmBox('VM herstarten? Niet-opgeslagen werk in de VM gaat verloren.')) {
+    await call('reset_vm', { id: selected }, 'VM wordt herstart');
+  }
+});
 $('d-stop').onclick = act(() => call('stop_vm', { id: selected, force: false }, 'Afsluitsignaal verstuurd'));
 $('d-kill').onclick = act(async () => {
   if (await confirmBox('VM hard uitschakelen? Dit is als de stekker eruit trekken.')) {
