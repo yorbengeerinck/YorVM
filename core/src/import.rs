@@ -79,7 +79,7 @@ fn family_from(hint: &str) -> GuestFamily {
 /// `scratch` is een map waar een .ova uitgepakt mag worden.
 pub fn inspect(path: &Path, scratch: &Path) -> Result<ImportPlan> {
     if !path.is_file() {
-        return Err(Error::NotFound(path.display().to_string()));
+        return Err(Error::Invalid(format!("bestand niet gevonden: {}", path.display())));
     }
     match ext(path).as_str() {
         "ova" => {
@@ -114,7 +114,7 @@ pub fn inspect(path: &Path, scratch: &Path) -> Result<ImportPlan> {
 pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -> Result<VmConfig> {
     let src = plan.disks.first().ok_or_else(|| Error::Invalid("de bron bevat geen schijf".into()))?;
     if !src.is_file() {
-        return Err(Error::NotFound(format!("schijf {}", src.display())));
+        return Err(Error::Invalid(format!("schijfbestand niet gevonden: {}", src.display())));
     }
     let tpl = match plan.family {
         GuestFamily::Windows => "windows10",

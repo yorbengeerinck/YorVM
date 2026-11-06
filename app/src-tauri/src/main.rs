@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use yorvm_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo};
-use yorvm_core::{host::HostInfo, qemu, qmp::Qmp, store::Store, templates, vm::VmConfig};
+use yorvm_core::{disk, host::HostInfo, import, qemu, qmp::Qmp, store::Store, templates, vm::VmConfig};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
@@ -180,24 +180,112 @@ fn snapshot(s: State<AppState>, id: String, action: String, name: String) -> Res
     match s.qmp(&id)? {
         Some(mut q) => match action.as_str() {
             "create" => q.save_snapshot(&name).map_err(err),
-            "apply" => q.load_snapshot(&name).map_err(err),
+            "apply" => {
+                // Vangnet: eerst de huidige toestand bewaren
+                q.save_snapshot(&yorvm_core::store::safety_snapshot_name()).map_err(err)?;
+                q.load_snapshot(&name).map_err(err)
+            }
             "delete" => {
                 yorvm_core::qmp::check_name(&name).map_err(err)?;
                 q.hmp(&format!("delvm {name}")).map(|_| ()).map_err(err)
             }
             _ => Err("onbekende actie".into()),
         },
+        None if action == "apply" => s.store.apply_snapshot_safely(&id, &name, &s.loc).map(|_| ()).map_err(err),
         None => s.store.offline_snapshot(&id, &action, &name, &s.loc).map_err(err),
     }
 }
 
 #[tauri::command]
 fn delete_vm(s: State<AppState>, id: String) -> Result<(), String> {
+    ensure_stopped(&s, &id)?;
+    s.store.delete_and_gc(&id, &s.loc).map_err(err)
+}
+
+fn ensure_stopped(s: &AppState, id: &str) -> Result<(), String> {
     s.reap();
-    if s.running.lock().unwrap().contains_key(&id) {
+    if s.running.lock().unwrap().contains_key(id) {
         return Err("stop de VM eerst".into());
     }
-    s.store.delete(&id).map_err(err)
+    Ok(())
+}
+
+/// Voer zwaar werk (schijven omzetten) uit buiten de UI-thread.
+async fn blocking<T: Send + 'static>(
+    app: tauri::AppHandle,
+    f: impl FnOnce(&AppState) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<AppState>())).await.map_err(err)?
+}
+
+#[tauri::command]
+fn get_vm(s: State<AppState>, id: String) -> Result<VmConfig, String> {
+    s.store.get(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn update_vm(app: tauri::AppHandle, config: VmConfig) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &config.id)?;
+        s.store.update(&config, &s.loc).map_err(err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clone_vm(app: tauri::AppHandle, id: String, name: String, linked: bool) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &id)?;
+        s.store.clone_vm(&id, &name, linked, &s.loc).map_err(err)
+    })
+    .await
+}
+
+fn scratch_dir(s: &AppState) -> std::path::PathBuf {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    s.store.root().join(".import-tmp").join(t.to_string())
+}
+
+#[tauri::command]
+async fn inspect_import(app: tauri::AppHandle, path: String) -> Result<import::ImportPlan, String> {
+    blocking(app, move |s| {
+        let scratch = scratch_dir(s);
+        let plan = import::inspect(std::path::Path::new(&path), &scratch).map_err(err);
+        let _ = std::fs::remove_dir_all(&scratch);
+        plan
+    })
+    .await
+}
+
+#[tauri::command]
+async fn import_vm(app: tauri::AppHandle, path: String, name: String) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        let scratch = scratch_dir(s);
+        let result = import::inspect(std::path::Path::new(&path), &scratch)
+            .and_then(|plan| import::import(&plan, &name, &s.store, &s.loc))
+            .map_err(err);
+        let _ = std::fs::remove_dir_all(&scratch);
+        result
+    })
+    .await
+}
+
+#[tauri::command]
+async fn export_vm(app: tauri::AppHandle, id: String, format: disk::ExportFormat, dest: String) -> Result<(), String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &id)?;
+        s.store.export_disk(&id, std::path::Path::new(&dest), format, &s.loc).map_err(err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn check_disk(app: tauri::AppHandle, id: String, repair: bool) -> Result<disk::CheckReport, String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &id)?;
+        disk::check(&s.loc, &s.store.disk_path(&id), repair).map_err(err)
+    })
+    .await
 }
 
 fn main() {
@@ -212,7 +300,8 @@ fn main() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             host_info, list_templates, list_vms, create_vm, start_vm, stop_vm,
-            pause_vm, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm
+            pause_vm, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
+            get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");

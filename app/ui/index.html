@@ -10,6 +10,7 @@
   <aside class="sidebar">
     <div class="brand"><span class="logo"></span><span id="app-name">YorVM</span></div>
     <button id="btn-new" class="primary wide">+ Nieuwe VM</button>
+    <button id="btn-import" class="wide">Importeren…</button>
     <nav id="vm-list" class="vm-list"></nav>
     <footer id="host-line" class="host-line"></footer>
   </aside>
@@ -17,8 +18,8 @@
   <main id="main">
     <section id="empty" class="empty">
       <h1>Welkom bij YorVM</h1>
-      <p>Gratis virtuele machines op Windows, macOS en Linux.</p>
-      <p class="muted" id="empty-hint">Maak links je eerste VM aan.</p>
+      <p>Jouw virtuele machines. Jouw data. Op Windows, macOS en Linux.</p>
+      <p class="muted" id="empty-hint">Maak links je eerste VM aan, of importeer er een uit VirtualBox of VMware.</p>
       <div id="qemu-warning" class="warning hidden">
         QEMU is niet gevonden. Installeer QEMU of zet <code>YORVM_QEMU_DIR</code> naar de map met de QEMU-programma's.
       </div>
@@ -41,17 +42,33 @@
         </div>
       </header>
 
+      <div id="tools" class="tools">
+        <button id="t-settings">⚙ Instellingen</button>
+        <button id="t-clone">⧉ Klonen</button>
+        <button id="t-export">⇪ Exporteren</button>
+        <button id="t-check">✓ Schijf controleren</button>
+        <span id="tools-hint" class="muted small hidden">Stop de VM om deze acties te gebruiken.</span>
+      </div>
+
       <div id="accel-warning" class="warning hidden"></div>
 
       <div id="screen-card" class="card screen-card hidden">
         <div class="screen-bar">
           <span id="screen-status" class="muted small">Verbinden…</span>
           <span class="row">
+            <button id="s-clip" class="mini">Klembord</button>
             <button id="s-cad" class="mini">Ctrl+Alt+Del</button>
             <button id="s-full" class="mini">Volledig scherm</button>
           </span>
         </div>
         <div id="screen" class="screen"></div>
+        <div id="clip-panel" class="clip-panel hidden">
+          <textarea id="clip-text" rows="3" placeholder="Tekst van/naar de VM. Wat je in de VM kopieert verschijnt hier (vereist spice-vdagent in de VM)."></textarea>
+          <div class="row end">
+            <button id="clip-copy" class="mini">Kopieer naar mijn computer</button>
+            <button id="clip-send" class="mini primary">Stuur naar VM</button>
+          </div>
+        </div>
         <p class="muted small">Klik in het scherm om toetsenbord en muis aan de VM te geven.</p>
       </div>
 
@@ -66,6 +83,7 @@
             <input id="snap-name" placeholder="naam, b.v. voor-update" pattern="[A-Za-z0-9._\-]{1,64}" required>
             <button class="primary">Maak snapshot</button>
           </form>
+          <p class="muted small">Terugzetten maakt automatisch eerst een vangnet-snapshot (auto-…).</p>
           <ul id="snap-list" class="snap-list"></ul>
         </div>
       </div>
@@ -75,6 +93,7 @@
     </section>
   </main>
 
+  <!-- Nieuwe VM -->
   <dialog id="new-dialog">
     <form id="new-form" method="dialog">
       <h2>Nieuwe virtuele machine</h2>
@@ -86,18 +105,132 @@
       </label>
       <div class="row three">
         <label>CPU's <input id="n-cpus" type="number" min="1" max="256"></label>
-        <label>Geheugen (MB) <input id="n-mem" type="number" min="128" step="256"></label>
+        <label>Geheugen (MB) <input id="n-mem" type="number" min="128" step="1"></label>
         <label>Schijf (GB) <input id="n-disk" type="number" min="1"></label>
       </div>
       <p id="n-speed" class="small"></p>
       <p id="n-error" class="error"></p>
       <div class="row end">
-        <button type="button" id="n-cancel">Annuleren</button>
+        <button type="button" class="cancel">Annuleren</button>
         <button type="submit" class="primary" id="n-create">Aanmaken</button>
       </div>
     </form>
   </dialog>
 
+  <!-- Instellingen -->
+  <dialog id="set-dialog" class="wide-dialog">
+    <form id="set-form" method="dialog">
+      <h2>Instellingen</h2>
+      <div class="tabs" id="set-tabs">
+        <button type="button" data-tab="algemeen" class="active">Algemeen</button>
+        <button type="button" data-tab="hardware">Hardware</button>
+        <button type="button" data-tab="netwerk">Netwerk</button>
+        <button type="button" data-tab="geavanceerd">Geavanceerd</button>
+      </div>
+      <div class="tab" data-tab="algemeen">
+        <label>Naam <input id="s-name" required></label>
+        <label>Installatie-ISO
+          <span class="row"><input id="s-iso" placeholder="geen"><button type="button" id="s-browse">Bladeren…</button></span>
+        </label>
+        <label class="check"><input type="checkbox" id="s-clipboard"> Gedeeld klembord</label>
+        <label>Notities <textarea id="s-notes" rows="3"></textarea></label>
+      </div>
+      <div class="tab hidden" data-tab="hardware">
+        <div class="row three">
+          <label>CPU's <input id="s-cpus" type="number" min="1" max="256"></label>
+          <label>Geheugen (MB) <input id="s-mem" type="number" min="128" step="1"></label>
+          <label>Schijf (GB) <input id="s-disk" type="number" min="1"></label>
+        </div>
+        <p class="muted small">Een schijf kan groter gemaakt worden, niet kleiner. Vergroot daarna de partitie in de VM.</p>
+        <div class="row three">
+          <label>Schijfbus <select id="s-bus"><option value="virtio">virtio (snelst)</option><option value="sata">SATA (zonder drivers)</option></select></label>
+          <label>Netwerkkaart <select id="s-nic"><option value="virtio">virtio (snelst)</option><option value="e1000">Intel e1000</option></select></label>
+          <label>Firmware <select id="s-fw"><option value="bios">BIOS</option><option value="uefi">UEFI</option><option value="uefi-sb">UEFI + Secure Boot</option></select></label>
+        </div>
+        <label class="check"><input type="checkbox" id="s-tpm"> Virtuele TPM 2.0</label>
+      </div>
+      <div class="tab hidden" data-tab="netwerk">
+        <label>Netwerk <select id="s-net"><option value="nat">NAT (internet via deze computer)</option><option value="none">Geen netwerk (geïsoleerd)</option></select></label>
+        <h3>Port forwarding</h3>
+        <p class="muted small">Maak een dienst in de VM bereikbaar, b.v. hostpoort 2222 → VM-poort 22 voor SSH.</p>
+        <table class="pf-table">
+          <thead><tr><th>Protocol</th><th>Hostpoort</th><th>VM-poort</th><th>Ook vanaf netwerk</th><th></th></tr></thead>
+          <tbody id="pf-rows"></tbody>
+        </table>
+        <button type="button" id="pf-add" class="mini">+ Regel toevoegen</button>
+      </div>
+      <div class="tab hidden" data-tab="geavanceerd">
+        <label>Extra QEMU-argumenten (één per regel)
+          <textarea id="s-extra" rows="6" class="mono" placeholder="-device&#10;intel-hda"></textarea>
+        </label>
+        <p class="muted small">Volledige controle: alles wat QEMU kan, kan YorVM. Je bent zelf verantwoordelijk voor deze argumenten.</p>
+      </div>
+      <p id="s-error" class="error"></p>
+      <div class="row end">
+        <button type="button" class="cancel">Annuleren</button>
+        <button type="submit" class="primary" id="s-save">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Klonen -->
+  <dialog id="clone-dialog">
+    <form id="clone-form" method="dialog">
+      <h2>VM klonen</h2>
+      <label>Naam van de kloon <input id="c-name" required></label>
+      <label class="radio"><input type="radio" name="c-type" value="full" checked>
+        <span><b>Volledige kloon</b><br><span class="muted small">Zelfstandige kopie. Neemt evenveel ruimte in als het origineel.</span></span></label>
+      <label class="radio"><input type="radio" name="c-type" value="linked">
+        <span><b>Gekoppelde kloon</b><br><span class="muted small">Klaar in een seconde en neemt bijna geen ruimte in. Deelt een alleen-lezen basis met het origineel.</span></span></label>
+      <p id="c-error" class="error"></p>
+      <div class="row end">
+        <button type="button" class="cancel">Annuleren</button>
+        <button type="submit" class="primary" id="c-go">Klonen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Importeren -->
+  <dialog id="import-dialog">
+    <form id="import-form" method="dialog">
+      <h2>VM importeren</h2>
+      <p class="muted small" id="i-source"></p>
+      <dl id="i-plan"></dl>
+      <ul id="i-warnings" class="warnings"></ul>
+      <label>Naam in YorVM <input id="i-name" required></label>
+      <p class="muted small">Het origineel wordt niet aangepast; YorVM maakt een eigen kopie.</p>
+      <p id="i-error" class="error"></p>
+      <div class="row end">
+        <button type="button" class="cancel">Annuleren</button>
+        <button type="submit" class="primary" id="i-go">Importeren</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Exporteren -->
+  <dialog id="export-dialog">
+    <form id="export-form" method="dialog">
+      <h2>Schijf exporteren</h2>
+      <p class="muted small">Je data is van jou: neem deze VM mee naar elke andere hypervisor.</p>
+      <label>Formaat
+        <select id="e-format">
+          <option value="vmdk">VMDK — VMware Workstation, Fusion, ESXi</option>
+          <option value="vdi">VDI — VirtualBox</option>
+          <option value="vhdx">VHDX — Hyper-V</option>
+          <option value="vhd">VHD — Azure, oudere Hyper-V</option>
+          <option value="qcow2">QCOW2 — QEMU/KVM, Proxmox, UTM</option>
+          <option value="raw">RAW — ruwe image (dd)</option>
+        </select>
+      </label>
+      <p id="e-error" class="error"></p>
+      <div class="row end">
+        <button type="button" class="cancel">Annuleren</button>
+        <button type="submit" class="primary" id="e-go">Kies locatie en exporteer…</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="busy" class="busy hidden"><div class="busy-box"><span class="spinner"></span><span id="busy-text">Bezig…</span></div></div>
   <div id="toast" class="toast hidden"></div>
   <script type="module" src="app.js"></script>
 </body>

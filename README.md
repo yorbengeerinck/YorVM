@@ -81,39 +81,32 @@ Alles komt in één concept-release, onder dezelfde naam.
 
 ## Wat al werkt
 
-- VM's aanmaken vanuit sjablonen, met eigen CPU, geheugen en schijfgrootte
-- **Scherm in de app** (noVNC via QEMU's VNC-websocket, alleen op 127.0.0.1, met een willekeurig wachtwoord per start). Een apart QEMU-venster kan ook nog ("apart venster").
-- Starten (vanaf schijf of ISO), pauzeren, hervatten, netjes afsluiten, geforceerd stoppen, Ctrl+Alt+Del
-- Snapshots: live (VM draait) en offline (VM uit), terugzetten en verwijderen
-- **Windows 11:** UEFI + Secure Boot (OVMF met Microsoft-sleutels) + TPM 2.0 via `swtpm`. Elke VM krijgt een eigen NVRAM en TPM-staat.
-  Is `swtpm` er niet (b.v. op Windows-hosts), dan koppelt YorVM bij een installatie vanaf ISO een virtuele USB-stick met `autounattend.xml`, die de TPM-, Secure Boot- en RAM-controles van Windows Setup uitschakelt.
-- **Controle van de versnelling:** YorVM start eerst met alleen de native accelerator (KVM/WHPX/HVF). Weigert QEMU die, dan start YorVM opnieuw met emulatie en toont uitleg hoe je het oplost. De app laat dus altijd zien welke versnelling echt actief is.
-- **QEMU meegeleverd** in de Windows- en macOS-installers (`scripts/bundle-qemu-*.{ps1,sh}`, automatisch in CI). Linux-pakketten gebruiken de QEMU van de distributie.
-- Bij afsluiten van YorVM worden draaiende VM's gestopt; geen achtergebleven processen
-- Geen zwarte consolevensters op Windows
-- Licht en donker thema volgen het OS
+Volledig overzicht, vergelijking met VirtualBox/VMware en roadmap: **[FEATURES.md](FEATURES.md)**.
+
+- VM's aanmaken vanuit sjablonen; **alle instellingen achteraf wijzigen** (CPU, geheugen, schijf vergroten, ISO, firmware, TPM, netwerk, eigen QEMU-argumenten)
+- **Importeren** uit VirtualBox (`.vbox`), VMware (`.vmx`), OVA/OVF en losse schijven (`.vdi`, `.vmdk`, `.vhd(x)`, `.qcow2`, `.img`); het origineel blijft onaangeroerd
+- **Exporteren** naar VMDK, VDI, VHDX, VHD, QCOW2 en RAW: je data is nooit opgesloten
+- **Klonen**: volledig of gekoppeld (gedeelde alleen-lezen basis, wordt automatisch opgeruimd)
+- **Snapshots**: live en offline; terugzetten maakt eerst automatisch een vangnet-snapshot
+- **Schijf controleren en herstellen**
+- **Netwerk**: NAT met port forwarding (TCP/UDP, lokaal of ook vanaf het netwerk), of volledig uit
+- **Gedeeld klembord** (spice-vdagent in de guest), werkt samen met live snapshots
+- **Scherm in de app** (noVNC, alleen 127.0.0.1, willekeurig wachtwoord per start) of een apart venster
+- **Windows 11**: UEFI + Secure Boot + TPM 2.0 via swtpm; zonder swtpm worden de setup-controles overgeslagen
+- **Versnelling**: eerst native (KVM/WHPX/HVF), anders automatisch emulatie met uitleg
+- **QEMU meegeleverd** in de Windows- en macOS-installers
+- Geen account, geen telemetrie, open formaten
 
 ## Getest vs. nog niet getest
 
 | Onderdeel | Status |
 |---|---|
-| YorVM, CLI, snapshots, QMP | getest met echte QEMU 8.2 (Linux) |
-| Windows 11-setup: Secure Boot + swtpm, bypass zonder swtpm | getest tot in de UEFI-firmware (Linux, TCG) |
-| Scherm in de app + toetsenbord | getest (Linux/WebKitGTK) |
-| Terugval van native accelerator naar TCG | getest (gesimuleerd: KVM gevraagd zonder /dev/kvm) |
-| WHPX op Windows, HVF op macOS | **nog niet getest** – vereist echte hardware |
-| Bundel-scripts voor Windows/macOS, signing | **nog niet getest** – draaien voor het eerst in CI |
-| Volledige Windows 11-installatie met echte ISO | **nog niet getest** |
-
-## Roadmap
-
-1. Bovenstaande "nog niet getest"-punten verifiëren op een Windows-pc en een Mac.
-2. virtio-win-drivers automatisch toevoegen voor snellere Windows-guests.
-3. Gedeelde mappen (virtiofs/9p) en klembord delen (spice-vdagent).
-4. Bridged netwerk en port forwarding via de UI.
-5. Echte code signing (Windows Authenticode, Apple Developer ID + notarisatie).
-6. Automatische updates via de Tauri-updater.
-7. Geluid (VNC heeft geen audio; overstappen op SPICE of een audio-websocket).
+| Kern, CLI, import/export, klonen, snapshots, schijfcontrole, port forwarding | getest met echte QEMU 8.2 (25 automatische tests) |
+| Volledige app-flow (instellingen, import, klonen, live snapshot, scherm, klembordpaneel) | getest in de app (Linux/WebKitGTK) |
+| Windows 11: Secure Boot + swtpm, bypass zonder swtpm | getest tot in de UEFI-firmware |
+| Klembord met een echte guest (spice-vdagent) | **nog niet getest**: kanaal werkt, guest-kant niet geverifieerd |
+| WHPX op Windows, HVF op macOS | **nog niet getest**: vereist echte hardware |
+| Bundel-scripts Windows/macOS, signing | **nog niet getest**: draaien voor het eerst in CI |
 
 ## Licentie
 
