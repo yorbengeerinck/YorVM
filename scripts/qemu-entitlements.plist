@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hypervisor.framework gebruiken (HVF-versnelling) -->
+    <key>com.apple.security.hypervisor</key>
+    <true/>
+    <!-- Meegebundelde Homebrew-dylibs laden onder de hardened runtime -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

@@ -1,0 +1,135 @@
+//! Kant-en-klare VM-sjablonen, zodat gebruikers niet hoeven te weten wat
+//! "virtio" of "q35" betekent.
+
+use serde::Serialize;
+
+use crate::vm::{slugify, Arch, DiskBus, NicModel, VmConfig};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Template {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub arch: Arch,
+    pub cpus: u32,
+    pub memory_mb: u32,
+    pub disk_gb: u32,
+    pub disk_bus: DiskBus,
+    pub nic: NicModel,
+    pub note: &'static str,
+    pub uefi: bool,
+    pub secure_boot: bool,
+    pub tpm: bool,
+}
+
+pub fn all() -> Vec<Template> {
+    vec![
+        Template {
+            key: "linux-x86",
+            label: "Linux (x86_64)",
+            arch: Arch::X86_64,
+            cpus: 2,
+            memory_mb: 4096,
+            disk_gb: 32,
+            disk_bus: DiskBus::Virtio,
+            nic: NicModel::Virtio,
+            note: "Ubuntu, Fedora, Debian, Arch, ...",
+            uefi: false, secure_boot: false, tpm: false,
+        },
+        Template {
+            key: "linux-arm",
+            label: "Linux (ARM64)",
+            arch: Arch::Aarch64,
+            cpus: 2,
+            memory_mb: 4096,
+            disk_gb: 32,
+            disk_bus: DiskBus::Virtio,
+            nic: NicModel::Virtio,
+            note: "Native snelheid op Apple Silicon en ARM-laptops",
+            uefi: true, secure_boot: false, tpm: false,
+        },
+        Template {
+            key: "windows11",
+            label: "Windows 11 (x86_64)",
+            arch: Arch::X86_64,
+            cpus: 4,
+            memory_mb: 8192,
+            disk_gb: 80,
+            disk_bus: DiskBus::Sata,
+            nic: NicModel::E1000,
+            note: "UEFI + Secure Boot + TPM 2.0. Zonder swtpm worden de controles automatisch overgeslagen.",
+            uefi: true, secure_boot: true, tpm: true,
+        },
+        Template {
+            key: "windows10",
+            label: "Windows 10 (x86_64)",
+            arch: Arch::X86_64,
+            cpus: 4,
+            memory_mb: 4096,
+            disk_gb: 64,
+            disk_bus: DiskBus::Sata,
+            nic: NicModel::E1000,
+            note: "SATA + e1000: installeert zonder extra drivers",
+            uefi: false, secure_boot: false, tpm: false,
+        },
+        Template {
+            key: "bsd-x86",
+            label: "FreeBSD / OpenBSD (x86_64)",
+            arch: Arch::X86_64,
+            cpus: 2,
+            memory_mb: 2048,
+            disk_gb: 20,
+            disk_bus: DiskBus::Virtio,
+            nic: NicModel::Virtio,
+            note: "",
+            uefi: false, secure_boot: false, tpm: false,
+        },
+        Template {
+            key: "riscv",
+            label: "RISC-V (experimenteel)",
+            arch: Arch::Riscv64,
+            cpus: 2,
+            memory_mb: 2048,
+            disk_gb: 16,
+            disk_bus: DiskBus::Virtio,
+            nic: NicModel::Virtio,
+            note: "Altijd via emulatie, dus trager",
+            uefi: true, secure_boot: false, tpm: false,
+        },
+    ]
+}
+
+pub fn find(key: &str) -> Option<Template> {
+    all().into_iter().find(|t| t.key == key)
+}
+
+impl Template {
+    pub fn instantiate(&self, name: &str) -> VmConfig {
+        VmConfig {
+            id: slugify(name),
+            name: name.to_string(),
+            arch: self.arch,
+            cpus: self.cpus,
+            memory_mb: self.memory_mb,
+            disk_gb: self.disk_gb,
+            disk_bus: self.disk_bus,
+            nic: self.nic,
+            iso: None,
+            firmware: None,
+            template: Some(self.key.to_string()),
+            extra_args: Vec::new(),
+            uefi: self.uefi,
+            secure_boot: self.secure_boot,
+            tpm: self.tpm,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn all_templates_are_valid() {
+        for t in super::all() {
+            t.instantiate("test").validate().unwrap();
+        }
+    }
+}

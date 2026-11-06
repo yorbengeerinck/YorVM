@@ -1,0 +1,91 @@
+//! Eenvoudige CLI bovenop kern-core. Handig om de kern te testen zonder GUI.
+//!
+//!   kern-cli host
+//!   kern-cli templates
+//!   kern-cli create <template> <naam> [--iso pad]
+//!   kern-cli list
+//!   kern-cli args <id>            (toon het QEMU-commando)
+//!   kern-cli start <id> [--iso] [--headless]
+//!   kern-cli snapshot <id> <create|apply|delete|list> [naam]
+//!   kern-cli delete <id>
+
+use kern_core::{host::HostInfo, launch, qemu, store::Store, templates, Result};
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("fout: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let flag = |f: &str| args.iter().any(|a| a == f);
+    let opt = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
+    let pos = |i: usize| args.get(i).cloned().unwrap_or_default();
+
+    let host = HostInfo::detect();
+    let loc = qemu::QemuLocator::default();
+    let store = match std::env::var("KERN_HOME") {
+        Ok(d) => Store::at(d)?,
+        Err(_) => Store::default_location()?,
+    };
+
+    match pos(0).as_str() {
+        "host" => println!("{}", serde_json::to_string_pretty(&host)?),
+        "templates" => {
+            for t in templates::all() {
+                println!("{:<12} {:<28} {}", t.key, t.label, t.note);
+            }
+        }
+        "create" => {
+            let t = templates::find(&pos(1))
+                .ok_or_else(|| kern_core::Error::Invalid(format!("onbekend template {}", pos(1))))?;
+            let mut vm = t.instantiate(&pos(2));
+            vm.iso = opt("--iso").map(Into::into);
+            let vm = store.create(vm, &loc)?;
+            println!("aangemaakt: {} ({})", vm.name, vm.id);
+        }
+        "list" => {
+            for vm in store.list()? {
+                let speed = if host.is_native(vm.arch) { "native" } else { "emulatie" };
+                println!("{:<20} {:<24} {:?} {} CPU {} MB [{speed}]", vm.id, vm.name, vm.arch, vm.cpus, vm.memory_mb);
+            }
+        }
+        "args" => {
+            let vm = store.get(&pos(1))?;
+            let mut opts = qemu::LaunchOptions::simple(4444, qemu::Display::Window(host.default_display().into()));
+            opts.boot_from_iso = flag("--iso");
+            if vm.uses_uefi() {
+                if let Some(fw) = loc.uefi(vm.arch, vm.secure_boot) {
+                    opts.secure_boot = fw.secure;
+                    opts.firmware = Some((fw.code, store.vm_dir(&vm.id).join("efivars.fd")));
+                }
+            }
+            let a = qemu::build_args(&vm, &store.disk_path(&vm.id), &host, &opts);
+            println!("{} {}", vm.arch.qemu_binary(), a.join(" "));
+        }
+        "start" => {
+            let vm = store.get(&pos(1))?;
+            let mode = if flag("--headless") { launch::DisplayMode::Headless } else { launch::DisplayMode::Window };
+            let mut r = launch::start(&store, &loc, &host, &vm, flag("--iso"), mode)?;
+            println!("gestart: {}", serde_json::to_string_pretty(&r.info)?);
+            if r.info.accel_fallback {
+                eprintln!("let op: geen hardwareversnelling. {}", launch::accel_help(&host));
+            }
+            let status = r.qemu.wait()?;
+            r.alive();
+            println!("VM gestopt: {status}");
+        }
+        "snapshot" => {
+            let id = pos(1);
+            match pos(2).as_str() {
+                "list" => store.list_snapshots(&id, &loc)?.iter().for_each(|s| println!("{s}")),
+                action => store.offline_snapshot(&id, action, &pos(3), &loc)?,
+            }
+        }
+        "delete" => store.delete(&pos(1))?,
+        _ => println!("gebruik: kern-cli <host|templates|create|list|args|start|snapshot|delete> ..."),
+    }
+    Ok(())
+}

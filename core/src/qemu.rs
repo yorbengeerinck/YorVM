@@ -1,0 +1,515 @@
+//! QEMU vinden, schijven maken en het juiste startcommando opbouwen.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::host::{Accelerator, HostInfo, HostOs};
+use crate::vm::{Arch, DiskBus, VmConfig};
+use crate::{Error, Result};
+
+/// Waar QEMU staat. Volgorde: env-var `KERN_QEMU_DIR`, de met de app
+/// meegebundelde QEMU, daarna gangbare installatiepaden en PATH.
+#[derive(Debug, Clone)]
+pub struct QemuLocator {
+    pub search_dirs: Vec<PathBuf>,
+    /// Map van een meegebundelde QEMU (bevat `share/` met firmware en keymaps).
+    pub bundled: Option<PathBuf>,
+}
+
+impl Default for QemuLocator {
+    fn default() -> Self {
+        let mut dirs = Vec::new();
+        let mut bundled = None;
+        if let Ok(d) = std::env::var("KERN_QEMU_DIR") {
+            dirs.push(PathBuf::from(d));
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(parent) = exe.parent() {
+                // Windows: naast Kern.exe. macOS: Kern.app/Contents/Resources/qemu
+                for cand in [parent.join("qemu"), parent.join("../Resources/qemu")] {
+                    if cand.join("share").is_dir() && bundled.is_none() {
+                        bundled = Some(cand.clone());
+                    }
+                    dirs.push(cand.join("bin"));
+                    dirs.push(cand);
+                }
+            }
+        }
+        if cfg!(windows) {
+            dirs.push(PathBuf::from(r"C:\Program Files\qemu"));
+        } else if cfg!(target_os = "macos") {
+            dirs.push(PathBuf::from("/opt/homebrew/bin"));
+            dirs.push(PathBuf::from("/usr/local/bin"));
+        } else {
+            dirs.push(PathBuf::from("/usr/bin"));
+            dirs.push(PathBuf::from("/usr/local/bin"));
+        }
+        if let Some(path) = std::env::var_os("PATH") {
+            dirs.extend(std::env::split_paths(&path));
+        }
+        QemuLocator { search_dirs: dirs, bundled }
+    }
+}
+
+/// UEFI-firmware: alleen-lezen code + een sjabloon voor de NVRAM-variabelen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Firmware {
+    pub code: PathBuf,
+    pub vars_template: PathBuf,
+    /// Secure Boot-firmware (vereist SMM).
+    pub secure: bool,
+}
+
+impl QemuLocator {
+    pub fn find(&self, program: &str) -> Option<PathBuf> {
+        let file = if cfg!(windows) { format!("{program}.exe") } else { program.to_string() };
+        self.search_dirs.iter().map(|d| d.join(&file)).find(|p| p.is_file())
+    }
+
+    pub fn system(&self, arch: Arch) -> Result<PathBuf> {
+        self.find(arch.qemu_binary())
+            .ok_or_else(|| Error::QemuNotFound(arch.qemu_binary().into()))
+    }
+
+    pub fn img(&self) -> Result<PathBuf> {
+        self.find("qemu-img").ok_or_else(|| Error::QemuNotFound("qemu-img".into()))
+    }
+
+    pub fn swtpm(&self) -> Option<PathBuf> {
+        self.find("swtpm")
+    }
+
+    /// Data-map voor `-L` (alleen bij een meegebundelde QEMU nodig).
+    pub fn data_dir(&self) -> Option<PathBuf> {
+        self.bundled.as_ref().map(|b| b.join("share")).filter(|p| p.is_dir())
+    }
+
+    fn firmware_roots(&self) -> Vec<PathBuf> {
+        let mut roots: Vec<PathBuf> = Vec::new();
+        if let Some(d) = self.data_dir() {
+            roots.push(d);
+        }
+        for d in &self.search_dirs {
+            roots.push(d.join("share"));
+            roots.push(d.join("../share/qemu"));
+        }
+        roots.extend(
+            ["/usr/share/OVMF", "/usr/share/qemu", "/usr/share/AAVMF", "/usr/share/edk2/ovmf",
+             "/usr/share/qemu-efi-aarch64", "/opt/homebrew/share/qemu", "/usr/local/share/qemu"]
+                .iter()
+                .map(PathBuf::from),
+        );
+        roots
+    }
+
+    /// Zoek een passend (code, vars)-paar. Bij `secure` eerst firmware met
+    /// vooraf ingeschreven Microsoft-sleutels (Secure Boot meteen actief).
+    pub fn uefi(&self, arch: Arch, secure: bool) -> Option<Firmware> {
+        let pairs: &[(&str, &str)] = match (arch, secure) {
+            (Arch::X86_64, true) => &[
+                ("OVMF_CODE_4M.secboot.fd", "OVMF_VARS_4M.ms.fd"),
+                ("OVMF_CODE.secboot.fd", "OVMF_VARS.ms.fd"),
+                ("OVMF_CODE.secboot.fd", "OVMF_VARS.secboot.fd"),
+                ("edk2-x86_64-secure-code.fd", "edk2-i386-vars.fd"),
+            ],
+            (Arch::X86_64, false) => &[
+                ("OVMF_CODE_4M.fd", "OVMF_VARS_4M.fd"),
+                ("OVMF_CODE.fd", "OVMF_VARS.fd"),
+                ("edk2-x86_64-code.fd", "edk2-i386-vars.fd"),
+            ],
+            (Arch::Aarch64, _) => &[
+                ("edk2-aarch64-code.fd", "edk2-arm-vars.fd"),
+                ("AAVMF_CODE.fd", "AAVMF_VARS.fd"),
+            ],
+            (Arch::Riscv64, _) => &[
+                ("edk2-riscv-code.fd", "edk2-riscv-vars.fd"),
+                ("RISCV_VIRT_CODE.fd", "RISCV_VIRT_VARS.fd"),
+            ],
+        };
+        let roots = self.firmware_roots();
+        for (code, vars) in pairs {
+            for r in &roots {
+                let (c, v) = (r.join(code), r.join(vars));
+                if c.is_file() && v.is_file() {
+                    return Some(Firmware { code: c, vars_template: v, secure: secure && arch == Arch::X86_64 });
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Hoe het beeld van de VM getoond wordt.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Display {
+    /// In de Kern-app via VNC-over-websocket (noVNC). Alleen op 127.0.0.1,
+    /// met wachtwoord dat na het starten via QMP gezet wordt.
+    InApp { vnc_display: u16, ws_port: u16 },
+    /// Eigen QEMU-venster: "cocoa", "gtk", "sdl".
+    Window(String),
+    /// Geen beeld.
+    Headless,
+}
+
+/// Opties die per start verschillen (niet opgeslagen in de VM-config).
+#[derive(Debug, Clone)]
+pub struct LaunchOptions {
+    pub qmp_port: u16,
+    pub display: Display,
+    pub boot_from_iso: bool,
+    /// UEFI: (code, persoonlijke kopie van de vars).
+    pub firmware: Option<(PathBuf, PathBuf)>,
+    pub secure_boot: bool,
+    /// Socket van een draaiende swtpm.
+    pub tpm_socket: Option<PathBuf>,
+    /// Map met autounattend.xml (Windows 11-controles overslaan zonder TPM).
+    pub unattend_dir: Option<PathBuf>,
+    /// `-L`-map voor meegebundelde QEMU.
+    pub data_dir: Option<PathBuf>,
+    /// Te gebruiken accelerator. `None` = QEMU laten kiezen uit de lijst
+    /// (native, met TCG als vangnet).
+    pub accel: Option<Accelerator>,
+}
+
+impl LaunchOptions {
+    pub fn simple(qmp_port: u16, display: Display) -> Self {
+        LaunchOptions {
+            qmp_port, display, boot_from_iso: false, firmware: None, secure_boot: false,
+            tpm_socket: None, unattend_dir: None, data_dir: None, accel: None,
+        }
+    }
+}
+
+/// Bouwt de QEMU-argumenten. Puur (geen I/O), dus goed testbaar.
+pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOptions) -> Vec<String> {
+    let mut a: Vec<String> = Vec::new();
+    let mut push = |s: &str| a.push(s.to_string());
+
+    if let Some(d) = &opts.data_dir {
+        push("-L");
+        push(&d.display().to_string());
+    }
+
+    push("-name");
+    push(&vm.name);
+
+    push("-machine");
+    if opts.secure_boot {
+        push(&format!("{},smm=on", vm.arch.machine()));
+        push("-global");
+        push("driver=cfi.pflash01,property=secure,value=on");
+    } else {
+        push(vm.arch.machine());
+    }
+
+    let accels = match opts.accel {
+        Some(a) => vec![a],
+        None => host.accelerators_for(vm.arch),
+    };
+    for accel in &accels {
+        push("-accel");
+        push(accel.qemu_name());
+    }
+
+    // "host" geeft de beste prestaties, maar werkt niet onder TCG. WHPX
+    // ondersteunt "host" niet betrouwbaar, dus daar "max".
+    let cpu_host = host.is_native(vm.arch)
+        && host.os != HostOs::Windows
+        && !accels.contains(&Accelerator::Tcg);
+    push("-cpu");
+    push(if cpu_host { "host" } else { "max" });
+
+    push("-smp");
+    push(&vm.cpus.to_string());
+    push("-m");
+    push(&vm.memory_mb.to_string());
+
+    if let Some((code, vars)) = &opts.firmware {
+        push("-drive");
+        push(&format!("if=pflash,format=raw,unit=0,readonly=on,file={}", code.display()));
+        push("-drive");
+        push(&format!("if=pflash,format=raw,unit=1,file={}", vars.display()));
+    }
+
+    // Hoofdschijf
+    push("-drive");
+    push(&format!("file={},format=qcow2,if=none,id=disk0", disk.display()));
+    push("-device");
+    match vm.disk_bus {
+        DiskBus::Virtio => push("virtio-blk-pci,drive=disk0,bootindex=1"),
+        DiskBus::Sata => push("ide-hd,drive=disk0,bus=ide.0,bootindex=1"),
+    }
+
+    // Installatie-ISO
+    if let Some(iso) = &vm.iso {
+        push("-drive");
+        push(&format!("file={},media=cdrom,if=none,id=cd0,readonly=on", iso.display()));
+        let idx = if opts.boot_from_iso { 0 } else { 2 };
+        if vm.arch == Arch::X86_64 {
+            push("-device");
+            push(&format!("ide-cd,drive=cd0,bus=ide.1,bootindex={idx}"));
+        } else {
+            push("-device");
+            push("virtio-scsi-pci,id=scsi0");
+            push("-device");
+            push(&format!("scsi-cd,drive=cd0,bus=scsi0.0,bootindex={idx}"));
+        }
+    }
+
+    // Netwerk: user-mode NAT werkt overal zonder admin-rechten.
+    push("-nic");
+    push(&format!("user,model={}", vm.nic.qemu_name()));
+
+    // Grafisch + invoer
+    if vm.arch == Arch::X86_64 {
+        push("-vga");
+        push("virtio");
+    } else {
+        push("-device");
+        push("virtio-gpu-pci");
+        push("-device");
+        push("qemu-xhci");
+        push("-device");
+        push("usb-kbd");
+    }
+    push("-device");
+    push("usb-ehci,id=ehci");
+    push("-device");
+    push("usb-tablet,bus=ehci.0");
+
+    // TPM 2.0
+    if let Some(sock) = &opts.tpm_socket {
+        push("-chardev");
+        push(&format!("socket,id=chrtpm,path={}", sock.display()));
+        push("-tpmdev");
+        push("emulator,id=tpm0,chardev=chrtpm");
+        push("-device");
+        push(if vm.arch == Arch::X86_64 { "tpm-tis,tpmdev=tpm0" } else { "tpm-tis-device,tpmdev=tpm0" });
+    }
+
+    // Antwoordbestand als virtuele USB-stick (alleen-lezen FAT van een map).
+    if let Some(dir) = &opts.unattend_dir {
+        push("-drive");
+        push(&format!("file=fat:ro:{},format=raw,if=none,id=unattend,readonly=on", dir.display()));
+        push("-device");
+        push("usb-storage,drive=unattend,bus=ehci.0,removable=on");
+    }
+
+    match &opts.display {
+        Display::InApp { vnc_display, ws_port } => {
+            push("-display");
+            push("none");
+            push("-vnc");
+            push(&format!("127.0.0.1:{vnc_display},websocket=127.0.0.1:{ws_port},password=on"));
+        }
+        Display::Window(w) => {
+            push("-display");
+            push(w);
+        }
+        Display::Headless => {
+            push("-display");
+            push("none");
+        }
+    }
+
+    push("-qmp");
+    push(&format!("tcp:127.0.0.1:{},server=on,wait=off", opts.qmp_port));
+
+    a.extend(vm.extra_args.iter().cloned());
+    a
+}
+
+/// Maak een nieuwe qcow2-schijf (groeit dynamisch, neemt dus weinig ruimte in).
+pub fn create_disk(locator: &QemuLocator, path: &Path, size_gb: u32) -> Result<()> {
+    let status = background(&mut Command::new(locator.img()?))
+        .args(["create", "-f", "qcow2"])
+        .arg(path)
+        .arg(format!("{size_gb}G"))
+        .stdout(Stdio::null())
+        .status()?;
+    if !status.success() {
+        return Err(Error::Qemu(format!("qemu-img create faalde ({status})")));
+    }
+    Ok(())
+}
+
+/// Op Windows geen zwart consolevenster openen voor achtergrondprocessen.
+fn background(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// `Command` zonder consolevenster (Windows).
+pub fn background_cmd(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut c = Command::new(program);
+    background(&mut c);
+    c
+}
+
+pub fn spawn(locator: &QemuLocator, arch: Arch, args: &[String]) -> Result<Child> {
+    let child = background(&mut Command::new(locator.system(arch)?))
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    Ok(child)
+}
+
+/// Start swtpm voor een VM. Stopt vanzelf (`--terminate`) zodra QEMU de
+/// verbinding sluit. De TPM-staat blijft bewaard in `state_dir`.
+pub fn spawn_swtpm(swtpm: &Path, state_dir: &Path) -> Result<(Child, PathBuf)> {
+    std::fs::create_dir_all(state_dir)?;
+    let sock = state_dir.join("swtpm.sock");
+    let _ = std::fs::remove_file(&sock);
+    let mut child = background(&mut Command::new(swtpm))
+        .arg("socket")
+        .arg("--tpm2")
+        .arg("--tpmstate")
+        .arg(format!("dir={}", state_dir.display()))
+        .arg("--ctrl")
+        .arg(format!("type=unixio,path={}", sock.display()))
+        .arg("--terminate")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let start = Instant::now();
+    while !sock.exists() {
+        if let Ok(Some(st)) = child.try_wait() {
+            return Err(Error::Qemu(format!("swtpm stopte meteen ({st})")));
+        }
+        if start.elapsed() > Duration::from_secs(5) {
+            let _ = child.kill();
+            return Err(Error::Qemu("swtpm-socket verscheen niet".into()));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok((child, sock))
+}
+
+/// Vraag het OS om een vrije TCP-poort.
+pub fn free_port() -> Result<u16> {
+    let l = std::net::TcpListener::bind("127.0.0.1:0")?;
+    Ok(l.local_addr()?.port())
+}
+
+/// Vrij VNC-displaynummer (poort 5900 + n).
+pub fn free_vnc_display() -> Result<u16> {
+    (10..200u16)
+        .find(|n| std::net::TcpListener::bind(("127.0.0.1", 5900 + n)).is_ok())
+        .ok_or_else(|| Error::Qemu("geen vrije VNC-poort".into()))
+}
+
+/// Willekeurig VNC-wachtwoord (VNC gebruikt max. 8 tekens).
+pub fn random_password() -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    const CHARS: &[u8] = b"abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let mut h = RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+    let mut x = h.finish();
+    (0..8).map(|_| { let c = CHARS[(x % CHARS.len() as u64) as usize] as char; x /= CHARS.len() as u64; c }).collect()
+}
+
+/// Antwoordbestand dat bij de Windows 11-installatie de TPM-, Secure Boot- en
+/// RAM-controles uitschakelt. Alleen gebruikt als er geen swtpm is.
+pub const WIN11_BYPASS_UNATTEND: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="windowsPE">
+    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add"><Order>1</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassTPMCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add"><Order>2</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassSecureBootCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add"><Order>3</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassRAMCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+  </settings>
+</unattend>
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::templates;
+
+    fn opts() -> LaunchOptions {
+        let mut o = LaunchOptions::simple(4444, Display::Headless);
+        o.boot_from_iso = true;
+        o
+    }
+
+    #[test]
+    fn linux_kvm_args() {
+        let host = HostInfo { os: HostOs::Linux, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Kvm) };
+        let mut vm = templates::find("linux-x86").unwrap().instantiate("Test");
+        vm.iso = Some("/tmp/ubuntu.iso".into());
+        let a = build_args(&vm, Path::new("/tmp/d.qcow2"), &host, &opts()).join(" ");
+        assert!(a.contains("-accel kvm -accel tcg"));
+        assert!(a.contains("-cpu max")); // TCG als vangnet -> geen "host"
+        let mut o = opts();
+        o.accel = Some(Accelerator::Kvm);
+        let a = build_args(&vm, Path::new("/tmp/d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-accel kvm -cpu host"));
+        assert!(a.contains("virtio-blk-pci"));
+        assert!(a.contains("ide-cd,drive=cd0,bus=ide.1,bootindex=0"));
+        assert!(a.contains("tcp:127.0.0.1:4444"));
+    }
+
+    #[test]
+    fn x86_guest_on_apple_silicon_is_emulated() {
+        let host = HostInfo { os: HostOs::MacOs, arch: Some(Arch::Aarch64), native_accel: Some(Accelerator::Hvf) };
+        let vm = templates::find("windows10").unwrap().instantiate("Win");
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &opts()).join(" ");
+        assert!(a.contains("-accel tcg"));
+        assert!(!a.contains("hvf"));
+        assert!(a.contains("-cpu max"));
+        assert!(a.contains("e1000"));
+    }
+
+    #[test]
+    fn arm_guest_on_apple_silicon_uses_hvf_and_uefi() {
+        let host = HostInfo { os: HostOs::MacOs, arch: Some(Arch::Aarch64), native_accel: Some(Accelerator::Hvf) };
+        let mut vm = templates::find("linux-arm").unwrap().instantiate("Arm");
+        vm.iso = Some("a.iso".into());
+        let mut o = opts();
+        o.firmware = Some(("/fw/code.fd".into(), "/vm/vars.fd".into()));
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-machine virt"));
+        assert!(a.contains("-accel hvf -accel tcg"));
+        assert!(a.contains("unit=0,readonly=on,file=/fw/code.fd"));
+        assert!(a.contains("unit=1,file=/vm/vars.fd"));
+        assert!(a.contains("scsi-cd"));
+    }
+
+    #[test]
+    fn windows11_secure_boot_tpm_and_in_app_display() {
+        let host = HostInfo { os: HostOs::Windows, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Whpx) };
+        let vm = templates::find("windows11").unwrap().instantiate("Win11");
+        let mut o = opts();
+        o.secure_boot = true;
+        o.firmware = Some(("code.fd".into(), "vars.fd".into()));
+        o.tpm_socket = Some("/vm/tpm/swtpm.sock".into());
+        o.display = Display::InApp { vnc_display: 12, ws_port: 6080 };
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-machine q35,smm=on"));
+        assert!(a.contains("property=secure,value=on"));
+        assert!(a.contains("-accel whpx -accel tcg"));
+        assert!(a.contains("-cpu max"));
+        assert!(a.contains("tpm-tis,tpmdev=tpm0"));
+        assert!(a.contains("-display none -vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on"));
+    }
+
+    #[test]
+    fn password_is_8_chars() {
+        let p = random_password();
+        assert_eq!(p.len(), 8);
+        assert_ne!(p, random_password());
+    }
+}
