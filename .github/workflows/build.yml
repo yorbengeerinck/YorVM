@@ -4,6 +4,11 @@
 #   Linux   -> .deb + .AppImage + .rpm
 # Officiële releases worden NIET hier gemaakt maar in release.yml (zonder cache).
 #
+# Snelheid:
+# - Bij een pull request draaien alleen de snelle tests (test-core); de zware
+#   builds voor alle platformen draaien pas na de merge op main.
+# - Een push met alleen documentatie (.md) slaat de builds over.
+#
 # Beveiliging:
 # - Elke action is vastgepind op een exacte commit (SHA); Dependabot werkt die bij.
 # - Het GITHUB_TOKEN krijgt standaard alleen leesrechten.
@@ -13,6 +18,9 @@ name: build
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "LICENSE"]
+  # Geen paths-ignore bij pull_request: test-core is een verplichte check en
+  # moet altijd draaien, anders blijft een PR geblokkeerd.
   pull_request:
   workflow_dispatch:
 
@@ -42,6 +50,8 @@ jobs:
 
   build:
     needs: test-core
+    # Zware platformbuilds niet bij pull requests (zie bovenaan).
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
