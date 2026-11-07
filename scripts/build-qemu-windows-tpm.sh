@@ -54,20 +54,24 @@ if [ ! -d "$REC/.git" ]; then
   git clone --quiet --filter=blob:none --no-checkout https://github.com/msys2/MINGW-packages.git "$REC"
 fi
 git -C "$REC" sparse-checkout set mingw-w64-qemu
+# reset --hard: ook een recept dat een vorige poging aanpaste, komt terug in de originele staat.
 git -C "$REC" checkout --quiet "$MINGW_PACKAGES_COMMIT"
+git -C "$REC" reset --hard --quiet "$MINGW_PACKAGES_COMMIT"
 Q="$REC/mingw-w64-qemu"
 cp "$ROOT"/patches/qemu/*.patch "$Q/"
 python3 - "$Q/PKGBUILD" "$ROOT"/patches/qemu/*.patch <<'PY'
 import sys, os, re
 pkgbuild, patches = sys.argv[1], [os.path.basename(p) for p in sys.argv[2:]]
-s = open(pkgbuild).read()
+# newline="\n": Python in MSYS2 is een Windows-programma en zou anders CRLF
+# schrijven, wat makepkg weigert.
+s = open(pkgbuild, newline="\n").read()
 if "YorVM" not in s:
     s = s.replace("pkgrel=1", "pkgrel=1  # YorVM: TPM-patch", 1)
     s = re.sub(r"source=\(", "source=(\n  " + " ".join(patches), s, count=1)
     s = re.sub(r"sha256sums=\(", "sha256sums=(" + " ".join(["'SKIP'"] * len(patches)) + "\n            ", s, count=1)
     s = s.replace("  #apply_patch_with_msg whpx.$I.patch",
                   "  #apply_patch_with_msg whpx.$I.patch\n  apply_patch_with_msg " + " ".join(patches), 1)
-    open(pkgbuild, "w").write(s)
+    open(pkgbuild, "w", newline="\n").write(s)
 PY
 (cd "$Q" && MINGW_ARCH="${MSYSTEM,,}" makepkg-mingw --syncdeps --noconfirm --skippgpcheck --force --cleanbuild)
 pacman -U --noconfirm "$Q"/"$P"-qemu-[0-9]*.pkg.tar.zst "$Q"/"$P"-qemu-common-*.pkg.tar.zst "$Q"/"$P"-qemu-image-util-*.pkg.tar.zst
