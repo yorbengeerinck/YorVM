@@ -31,6 +31,12 @@ helemaal geen TPM. YorVM vult dat zelf in.
 3. **libtpms voor Windows** (`patches/libtpms/0001-mingw.patch`). Kleine
    aanpassingen zodat libtpms 0.10.2 met MinGW bouwt (x64 en ARM64).
 
+4. **TCG op Windows x64** (`patches/qemu/0002-win64-tcg-longjmp.patch`). Geen
+   TPM-patch, maar nodig in dezelfde build: op Windows 11 build 26300 crasht
+   elke QEMU (ook het officiële MSYS2-pakket) met 0xC0000409 in
+   `ucrtbase!longjmp` zodra TCG draait. De patch geeft x64 een eigen
+   setjmp/longjmp zonder stack-afwikkeling, zoals QEMU op ARM al doet.
+
 YorVM kiest vanzelf: op Windows yorvm-tpm (als de meegeleverde QEMU TPM
 kent), elders swtpm met yorvm-tpm als terugval. `YORVM_TPM=yorvm` dwingt
 yorvm-tpm af, voor tests.
