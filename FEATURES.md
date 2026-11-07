@@ -1,4 +1,4 @@
-# YorVM – functies en roadmap
+# YorVM: functies en roadmap
 
 Doel: alles wat VMware Workstation en VirtualBox kunnen, gratis, op elk platform, en de dingen waar hun gebruikers al jaren over klagen écht oplossen.
 
@@ -32,8 +32,8 @@ Doel: alles wat VMware Workstation en VirtualBox kunnen, gratis, op elk platform
 | Volledige klonen | ✅ | ✅ | ✅ |
 | Gekoppelde klonen | ✅ | ✅ | ✅ |
 | Import OVA/OVF | ✅ | ✅ | ✅ |
-| Import VirtualBox-machine (.vbox) | – | ❌ | ✅ |
-| Import VMware-machine (.vmx) | ❌ | – | ✅ |
+| Import VirtualBox-machine (.vbox) | n.v.t. | ❌ | ✅ |
+| Import VMware-machine (.vmx) | ❌ | n.v.t. | ✅ |
 | Export naar VMDK/VDI/VHDX/VHD/QCOW2/RAW | gedeeltelijk | gedeeltelijk | ✅ alles |
 | Schijf vergroten | ✅ (CLI) | ✅ | ✅ in de app |
 | Schijf controleren en herstellen | ❌ | ❌ | ✅ |

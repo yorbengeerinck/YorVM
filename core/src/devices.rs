@@ -224,7 +224,7 @@ fn macos_vmnet() -> BridgeInfo {
                 let kind = if name.contains("bridged") { "bridged" } else { "gedeeld (NAT via macOS)" };
                 options.push(BridgeOption {
                     value: e.path().display().to_string(),
-                    label: format!("{name} — {kind}"),
+                    label: format!("{name} ({kind})"),
                     ready: true,
                 });
             }

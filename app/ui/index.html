@@ -128,7 +128,7 @@
       <p id="n-speed" class="small"></p>
       <label>Netwerk <select id="n-net"></select></label>
       <details id="n-auto-box">
-        <summary><b>Automatisch installeren</b> <span class="muted small">— zonder klikken, zoals Easy Install</span></summary>
+        <summary><b>Automatisch installeren</b> <span class="muted small">(zonder klikken, zoals Easy Install)</span></summary>
         <p id="n-auto-detect" class="muted small"></p>
         <label class="check big"><input type="checkbox" id="n-auto"> Installeer het besturingssysteem automatisch</label>
         <div id="n-auto-fields" class="hidden">
@@ -148,7 +148,7 @@
         </div>
       </details>
       <details>
-        <summary><b>Versleutelen</b> <span class="muted small">— schijf beveiligd met een wachtwoord (AES-256)</span></summary>
+        <summary><b>Versleutelen</b> <span class="muted small">(schijf beveiligd met een wachtwoord, AES-256)</span></summary>
         <label class="check big"><input type="checkbox" id="n-crypt"> Versleutel de schijf van deze VM</label>
         <div id="n-crypt-fields" class="row hidden">
           <label>Wachtwoord <input id="n-cpass" type="password" autocomplete="new-password"></label>
@@ -289,12 +289,12 @@
       <p class="muted small">Je data is van jou: neem deze VM mee naar elke andere hypervisor.</p>
       <label>Formaat
         <select id="e-format">
-          <option value="vmdk">VMDK — VMware Workstation, Fusion, ESXi</option>
-          <option value="vdi">VDI — VirtualBox</option>
-          <option value="vhdx">VHDX — Hyper-V</option>
-          <option value="vhd">VHD — Azure, oudere Hyper-V</option>
-          <option value="qcow2">QCOW2 — QEMU/KVM, Proxmox, UTM</option>
-          <option value="raw">RAW — ruwe image (dd)</option>
+          <option value="vmdk">VMDK: VMware Workstation, Fusion, ESXi</option>
+          <option value="vdi">VDI: VirtualBox</option>
+          <option value="vhdx">VHDX: Hyper-V</option>
+          <option value="vhd">VHD: Azure, oudere Hyper-V</option>
+          <option value="qcow2">QCOW2: QEMU/KVM, Proxmox, UTM</option>
+          <option value="raw">RAW: ruwe image (dd)</option>
         </select>
       </label>
       <p id="e-error" class="error"></p>
@@ -344,9 +344,9 @@
         <label>Naam <input id="ne-name" required></label>
         <label>Type
           <select id="ne-kind">
-            <option value="nat">NAT — VM's samen, met internet</option>
-            <option value="host-only">Host-only — VM's samen, zonder internet</option>
-            <option value="segment">Segment — alleen een kabel, geen DHCP</option>
+            <option value="nat">NAT: VM's samen, met internet</option>
+            <option value="host-only">Host-only: VM's samen, zonder internet</option>
+            <option value="segment">Segment: alleen een kabel, geen DHCP</option>
           </select>
         </label>
         <div class="row">

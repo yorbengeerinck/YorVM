@@ -1,4 +1,4 @@
-// YorVM UI – plain JavaScript (ES-module), geen bundler nodig.
+// YorVM UI: plain JavaScript (ES-module), geen bundler nodig.
 import RFB from './vendor/novnc/core/rfb.js';
 
 const T = window.__TAURI__;
@@ -190,14 +190,14 @@ function renderDetail(forceSnaps = false) {
     ['Schijf', `${vm.disk_gb} GB (${vm.disk_bus})`],
     ['Firmware', fw + (vm.tpm ? ' + TPM' : '')],
     ['Netwerk', [vm.network, ...vm.extra_nics].map(netLabel).join(' + ') + ` (${vm.nic})`],
-    ['Poorten', pf || '–'],
-    ['USB', vm.usb_devices.map((d) => d.name || `${hex4(d.vendor_id)}:${hex4(d.product_id)}`).join(', ') || '–'],
-    ['Gedeelde mappen', vm.shares.map((x) => x.name + (x.read_only ? ' (alleen-lezen)' : '')).join(', ') || '–'],
+    ['Poorten', pf || '-'],
+    ['USB', vm.usb_devices.map((d) => d.name || `${hex4(d.vendor_id)}:${hex4(d.product_id)}`).join(', ') || '-'],
+    ['Gedeelde mappen', vm.shares.map((x) => x.name + (x.read_only ? ' (alleen-lezen)' : '')).join(', ') || '-'],
     ['Geluid', vm.sound ? (rt ? (rt.audio ? `aan (${rt.audio})` : 'aan, maar geen geluidssysteem gevonden') : 'aan') : 'uit'],
     ['Klembord', vm.clipboard ? 'gedeeld' : 'uit'],
     ['Versleuteling', vm.encrypted ? 'AES-256 (LUKS)' : 'uit'],
-    ['ISO', vm.iso ?? '–'],
-    ['Notities', vm.notes || '–'],
+    ['ISO', vm.iso ?? '-'],
+    ['Notities', vm.notes || '-'],
     ['QEMU-log', `${host.data_dir}/${vm.id}/qemu.log`],
   ];
   $('d-config').innerHTML = rows.map(([k]) => `<dt>${k}</dt><dd></dd>`).join('');
@@ -325,7 +325,7 @@ $('btn-new').onclick = async () => {
   $('n-error').textContent = '';
   await loadNets();
   $('n-net').innerHTML = '<option value="nat">NAT (internet via deze computer)</option>'
-    + yornets.map((n) => `<option value="yornet:${esc(n.id)}">${esc(n.name)} — ${esc(n.subnet)}/${n.prefix}</option>`).join('')
+    + yornets.map((n) => `<option value="yornet:${esc(n.id)}">${esc(n.name)} (${esc(n.subnet)}/${n.prefix})</option>`).join('')
     + '<option value="none">Geen netwerk</option>';
   $('n-auto-fields').classList.add('hidden');
   $('n-crypt-fields').classList.add('hidden');
@@ -722,7 +722,7 @@ function nicOptions() {
   return [
     ['nat', 'NAT (internet via deze computer)'],
     ['none', 'Niet aangesloten'],
-    ...yornets.map((n) => [`yornet:${n.id}`, `${n.name} — ${n.subnet}/${n.prefix}`]),
+    ...yornets.map((n) => [`yornet:${n.id}`, `${n.name} (${n.subnet}/${n.prefix})`]),
     ...bridges.options.map((b) => [`bridged:${b.value}`, `Bridged: ${b.label}${b.ready ? '' : ' (nog niet klaar, zie uitleg)'}`]),
   ];
 }
@@ -858,7 +858,7 @@ function fillNetDevices(n) {
   for (const vm of vms) [vm.network, ...vm.extra_nics].forEach((m, i) => { byMac[vm.mac_addresses?.[i] ?? ''] = vm.name; });
   const items = [];
   if (n.used_by.length) items.push(`Ingesteld bij: ${n.used_by.join(', ')}`);
-  for (const [mac, ip] of macs) items.push(`${ip} — ${mac}${byMac[mac] ? ` (${byMac[mac]})` : ''}`);
+  for (const [mac, ip] of macs) items.push(`${ip}: ${mac}${byMac[mac] ? ` (${byMac[mac]})` : ''}`);
   if (!items.length) items.push(n.status.running ? 'Nog geen apparaten gezien.' : 'Het netwerk start zodra een VM erop start.');
   $('ne-devices').replaceChildren(...items.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
 }
