@@ -1,0 +1,279 @@
+YorVM: TPM voor QEMU op Windows-hosts.
+
+QEMU kon op Windows geen TPM gebruiken: de build zet TPM daar uit, en de
+emulator-backend geeft het commandokanaal door als bestandsdescriptor over
+een Unix-socket (CMD_SET_DATAFD, SCM_RIGHTS), wat Windows niet kent.
+
+Deze patch voegt aan `-tpmdev emulator` de optie `data-addr=host:port` toe:
+QEMU verbindt dan zelf met het commandokanaal van de software-TPM via een
+gewone socket. Het controlekanaal kan elke stream-chardev zijn (ook TCP).
+Zonder `data-addr` verandert er niets (POSIX, swtpm zoals voorheen).
+
+- meson.build: TPM niet meer uitsluiten op Windows (passthrough blijft via
+  Kconfig alleen Linux).
+- tpm_emulator.c: data-addr, versieproef via het QIOChannel, SET_DATAFD
+  alleen vereist zonder data-addr; op Windows is data-addr verplicht.
+- qapi/tpm.json, qemu-options.hx: optie beschreven.
+
+Getest (Linux, QEMU master 11.1.50 en past op 11.1.3) met yorvm-tpm en
+OVMF: TPM2_Startup, PCR_Extend, snapshot-save/-load (state blobs).
+
+diff --git a/backends/tpm/tpm_emulator.c b/backends/tpm/tpm_emulator.c
+index 0c9e32f..1c18d8e 100644
+--- a/backends/tpm/tpm_emulator.c
++++ b/backends/tpm/tpm_emulator.c
+@@ -307,20 +307,23 @@ static int tpm_emulator_check_caps(TPMEmulator *tpm_emu)
+     switch (tpm_emu->tpm_version) {
+     case TPM_VERSION_1_2:
+         caps = PTM_CAP_INIT | PTM_CAP_SHUTDOWN | PTM_CAP_GET_TPMESTABLISHED |
+-               PTM_CAP_SET_LOCALITY | PTM_CAP_SET_DATAFD | PTM_CAP_STOP |
+-               PTM_CAP_SET_BUFFERSIZE;
++               PTM_CAP_SET_LOCALITY | PTM_CAP_STOP | PTM_CAP_SET_BUFFERSIZE;
+         tpm = "1.2";
+         break;
+     case TPM_VERSION_2_0:
+         caps = PTM_CAP_INIT | PTM_CAP_SHUTDOWN | PTM_CAP_GET_TPMESTABLISHED |
+                PTM_CAP_SET_LOCALITY | PTM_CAP_RESET_TPMESTABLISHED |
+-               PTM_CAP_SET_DATAFD | PTM_CAP_STOP | PTM_CAP_SET_BUFFERSIZE;
++               PTM_CAP_STOP | PTM_CAP_SET_BUFFERSIZE;
+         tpm = "2";
+         break;
+     case TPM_VERSION_UNSPEC:
+         error_report("tpm-emulator: TPM version has not been set");
+         return -1;
+     }
++    /* The file descriptor is only passed without data-addr. */
++    if (!tpm_emu->options->data_addr) {
++        caps |= PTM_CAP_SET_DATAFD;
++    }
+ 
+     if (!TPM_EMULATOR_IMPLEMENTS_ALL_CAPS(tpm_emu, caps)) {
+         error_report("tpm-emulator: TPM does not implement minimum set of "
+@@ -616,6 +619,82 @@ static int tpm_emulator_block_migration(TPMEmulator *tpm_emu)
+     return 0;
+ }
+ 
++/*
++ * Connect the TPM command channel over a socket address (data-addr)
++ * instead of passing a file descriptor to the emulator.  This works with
++ * any stream chardev for the control channel and on hosts without
++ * SCM_RIGHTS, such as Windows.
++ */
++static int tpm_emulator_connect_data(TPMEmulator *tpm_emu, const char *addr)
++{
++    Error *err = NULL;
++    SocketAddress *saddr = socket_parse(addr, &err);
++    QIOChannelSocket *sioc;
++
++    if (!saddr) {
++        error_prepend(&err, "tpm-emulator: invalid data-addr '%s': ", addr);
++        error_report_err(err);
++        return -1;
++    }
++
++    sioc = qio_channel_socket_new();
++    if (qio_channel_socket_connect_sync(sioc, saddr, &err) < 0) {
++        error_prepend(&err, "tpm-emulator: cannot connect to '%s': ", addr);
++        error_report_err(err);
++        object_unref(OBJECT(sioc));
++        qapi_free_SocketAddress(saddr);
++        return -1;
++    }
++    qapi_free_SocketAddress(saddr);
++    qio_channel_set_delay(QIO_CHANNEL(sioc), false);
++    tpm_emu->data_ioc = QIO_CHANNEL(sioc);
++
++    return 0;
++}
++
++/*
++ * Same probe as tpm_util_test_tpmdev(), but through the QIOChannel, so that
++ * it also works for sockets that are not plain file descriptors (Windows).
++ */
++static int tpm_emulator_probe_version(TPMEmulator *tpm_emu)
++{
++    const struct tpm_req_hdr req2 = {
++        .tag = cpu_to_be16(TPM2_ST_NO_SESSIONS),
++        .len = cpu_to_be32(sizeof(req2)),
++        .ordinal = cpu_to_be32(TPM2_CC_ReadClock),
++    };
++    const struct tpm_req_hdr req1 = {
++        .tag = cpu_to_be16(TPM_TAG_RQU_COMMAND),
++        .len = cpu_to_be32(sizeof(req1)),
++        .ordinal = cpu_to_be32(TPM_ORD_GetTicks),
++    };
++    uint8_t out[1024];
++    Error *err = NULL;
++
++    if (!tpm_emulator_unix_tx_bufs(tpm_emu, (const uint8_t *)&req2,
++                                   sizeof(req2), out, sizeof(out),
++                                   NULL, &err) &&
++        tpm_cmd_get_tag(out) == TPM2_ST_NO_SESSIONS) {
++        tpm_emu->tpm_version = TPM_VERSION_2_0;
++        return 0;
++    }
++    error_free(err);
++    err = NULL;
++
++    if (!tpm_emulator_unix_tx_bufs(tpm_emu, (const uint8_t *)&req1,
++                                   sizeof(req1), out, sizeof(out),
++                                   NULL, &err) &&
++        tpm_cmd_get_tag(out) == TPM_TAG_RSP_COMMAND) {
++        tpm_emu->tpm_version = TPM_VERSION_1_2;
++        return 0;
++    }
++    error_free(err);
++
++    tpm_emu->tpm_version = TPM_VERSION_UNSPEC;
++    return 1;
++}
++
++#ifndef _WIN32
+ static int tpm_emulator_prepare_data_fd(TPMEmulator *tpm_emu)
+ {
+     ptm_res res;
+@@ -651,6 +730,7 @@ err_exit:
+     close(fds[1]);
+     return -1;
+ }
++#endif
+ 
+ static int tpm_emulator_handle_device_opts(TPMEmulator *tpm_emu, QemuOpts *opts)
+ {
+@@ -679,18 +759,37 @@ static int tpm_emulator_handle_device_opts(TPMEmulator *tpm_emu, QemuOpts *opts)
+ 
+     tpm_emu->options->chardev = g_strdup(value);
+ 
+-    if (tpm_emulator_prepare_data_fd(tpm_emu) < 0) {
++    value = qemu_opt_get(opts, "data-addr");
++    if (value) {
++        tpm_emu->options->data_addr = g_strdup(value);
++        if (tpm_emulator_connect_data(tpm_emu, value) < 0) {
++            goto err;
++        }
++        if (tpm_emulator_probe_version(tpm_emu)) {
++            error_report("'%s' is not emulating TPM device.", value);
++            goto err;
++        }
++    } else {
++#ifdef _WIN32
++        error_report("tpm-emulator: parameter 'data-addr' is required on "
++                     "this host");
+         goto err;
+-    }
++#else
++        if (tpm_emulator_prepare_data_fd(tpm_emu) < 0) {
++            goto err;
++        }
+ 
+-    /* FIXME: tpm_util_test_tpmdev() accepts only on socket fd, as it also used
+-     * by passthrough driver, which not yet using GIOChannel.
+-     */
+-    if (tpm_util_test_tpmdev(QIO_CHANNEL_SOCKET(tpm_emu->data_ioc)->fd,
+-                             &tpm_emu->tpm_version)) {
+-        error_report("'%s' is not emulating TPM device.",
+-                      tpm_emu->options->chardev);
+-        goto err;
++        /*
++         * FIXME: tpm_util_test_tpmdev() accepts only on socket fd, as it
++         * also used by passthrough driver, which not yet using GIOChannel.
++         */
++        if (tpm_util_test_tpmdev(QIO_CHANNEL_SOCKET(tpm_emu->data_ioc)->fd,
++                                 &tpm_emu->tpm_version)) {
++            error_report("'%s' is not emulating TPM device.",
++                          tpm_emu->options->chardev);
++            goto err;
++        }
++#endif
+     }
+ 
+     switch (tpm_emu->tpm_version) {
+@@ -747,6 +846,11 @@ static const QemuOptDesc tpm_emulator_cmdline_opts[] = {
+         .type = QEMU_OPT_STRING,
+         .help = "Character device to use for out-of-band control messages",
+     },
++    {
++        .name = "data-addr",
++        .type = QEMU_OPT_STRING,
++        .help = "Socket address (host:port) of the TPM command channel",
++    },
+     { /* end of list */ },
+ };
+ 
+diff --git a/meson.build b/meson.build
+index d7bcb58..e528506 100644
+--- a/meson.build
++++ b/meson.build
+@@ -222,8 +222,9 @@ vfio_user_server_allowed = get_option('vfio_user_server') \
+   .require(host_os == 'linux', error_message: 'vfio-user server is supported only on Linux') \
+   .allowed()
+ 
++# On Windows only the emulator backend with a TCP data channel ('data-addr')
++# is available; passthrough stays Linux-only through Kconfig.
+ have_tpm = get_option('tpm') \
+-  .require(host_os != 'windows', error_message: 'TPM emulation only available on POSIX systems') \
+   .allowed()
+ 
+ # vhost
+diff --git a/qapi/tpm.json b/qapi/tpm.json
+index 6d94be6..e15b821 100644
+--- a/qapi/tpm.json
++++ b/qapi/tpm.json
+@@ -86,9 +86,16 @@
+ #
+ # @chardev: Name of a unix socket chardev
+ #
++# @data-addr: Address (host:port) of the TPM command channel of the
++#     emulator.  When given, QEMU connects to it instead of passing
++#     a file descriptor with CMD_SET_DATAFD, so the control chardev
++#     may be any stream chardev, e.g. a TCP socket.  Required on
++#     Windows hosts.  (Since 11.2)
++#
+ # Since: 2.11
+ ##
+-{ 'struct': 'TPMEmulatorOptions', 'data': { 'chardev' : 'str' },
++{ 'struct': 'TPMEmulatorOptions',
++  'data': { 'chardev' : 'str', '*data-addr': 'str' },
+   'if': 'CONFIG_TPM' }
+ 
+ ##
+diff --git a/qemu-options.hx b/qemu-options.hx
+index 5fe9d73..817d984 100644
+--- a/qemu-options.hx
++++ b/qemu-options.hx
+@@ -4483,7 +4483,7 @@ DEF("tpmdev", HAS_ARG, QEMU_OPTION_tpmdev, \
+     "                use path to provide path to a character device; default is /dev/tpm0\n"
+     "                use cancel-path to provide path to TPM's cancel sysfs entry; if\n"
+     "                not provided it will be searched for in /sys/class/misc/tpm?/device\n"
+-    "-tpmdev emulator,id=id,chardev=dev\n"
++    "-tpmdev emulator,id=id,chardev=dev[,data-addr=host:port]\n"
+     "                configure the TPM device using chardev backend\n",
+     QEMU_ARCH_ALL)
+ SRST
+@@ -4536,13 +4536,23 @@ The available backends are:
+     Note that the ``-tpmdev`` id is ``tpm0`` and is referenced by
+     ``tpmdev=tpm0`` in the device option.
+ 
+-``-tpmdev emulator,id=id,chardev=dev``
+-    (Linux-host only) Enable access to a TPM emulator using Unix domain
+-    socket based chardev backend.
++``-tpmdev emulator,id=id,chardev=dev[,data-addr=host:port]``
++    Enable access to a TPM emulator using a chardev backend for the
++    control channel.
+ 
+     ``chardev`` specifies the unique ID of a character device backend
+     that provides connection to the software TPM server.
+ 
++    ``data-addr`` specifies the socket address (``host:port``) of the
++    TPM command channel.  Without it, QEMU passes a file descriptor to
++    the emulator over a Unix domain socket chardev (POSIX hosts only).
++    With it, the control chardev can also be a TCP socket, which is
++    required on Windows hosts:
++
++    ::
++
++        -chardev socket,id=chrtpm,host=127.0.0.1,port=2322 -tpmdev emulator,id=tpm0,chardev=chrtpm,data-addr=127.0.0.1:2321 -device tpm-tis,tpmdev=tpm0
++
+     To create a TPM emulator backend device with chardev socket backend:
+ 
+     ::

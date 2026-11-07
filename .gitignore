@@ -2,7 +2,7 @@ target/
 app/node_modules/
 app/src-tauri/gen/
 *.qcow2
-qemu/
+app/src-tauri/qemu/
 app/ui/vendor/
 
 app/src-tauri/binaries/
