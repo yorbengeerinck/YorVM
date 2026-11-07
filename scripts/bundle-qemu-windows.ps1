@@ -20,6 +20,15 @@ if ($tpm) {
         if ($env:CI) { throw "MSYS2 ontbreekt op de build-machine" }
         winget install --id MSYS2.MSYS2 -e --silent --accept-package-agreements --accept-source-agreements
     }
+    # Crates voor yorvm-tpm vooraf ophalen met de gewone Cargo van Windows (die
+    # gebruikt de certificaten van Windows, ook achter een antivirus die HTTPS
+    # onderschept). De Cargo van MSYS2 gebruikt daarna dezelfde cache.
+    if (-not $env:CARGO_HOME) { $env:CARGO_HOME = Join-Path $env:USERPROFILE ".cargo" }
+    if (Get-Command cargo -ErrorAction SilentlyContinue) {
+        Push-Location $root
+        cargo fetch --locked | Out-Host
+        Pop-Location
+    }
     $rootPosix = (& "$msys\usr\bin\cygpath.exe" -u $root).Trim()
     $env:MSYSTEM = "UCRT64"
     & "$msys\usr\bin\bash.exe" -lc "cd '$rootPosix' && bash scripts/build-qemu-windows-tpm.sh" | Out-Host

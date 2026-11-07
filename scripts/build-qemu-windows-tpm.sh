@@ -22,6 +22,8 @@ mkdir -p "$WORK"
 LIBTPMS_TAG=v0.10.2
 LIBTPMS_COMMIT=03ff2481e133540be3b3ffe3daa1483d2a73d967   # commit achter de (annotated) tag
 MINGW_PACKAGES_COMMIT=7589dd6d60944958094d277f5db1913a61339366   # mingw-w64-qemu 11.1.3-1
+QEMU_VERSION=11.1.3
+QEMU_SHA256=5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22
 
 echo "== Bouwgereedschap"
 # -Sy: verse pakketlijst (de MSYS2 op build-machines is vaak verouderd).
@@ -73,6 +75,23 @@ if "YorVM" not in s:
                   "  #apply_patch_with_msg whpx.$I.patch\n  apply_patch_with_msg " + " ".join(patches), 1)
     open(pkgbuild, "w", newline="\n").write(s)
 PY
+# Broncode van QEMU vooraf ophalen. Lukt curl van MSYS2 niet (b.v. een
+# antivirus of netwerk dat HTTPS onderschept: Windows kent dat certificaat,
+# MSYS2 niet), dan via PowerShell met de certificaten van Windows. makepkg
+# gebruikt bestaande bestanden en controleert de SHA-256 nog eens.
+for f in "qemu-$QEMU_VERSION.tar.xz" "qemu-$QEMU_VERSION.tar.xz.sig"; do
+  [ -s "$Q/$f" ] && continue
+  echo "Downloaden: $f"
+  if ! curl -fsSL --retry 3 -o "$Q/$f" "https://download.qemu.org/$f"; then
+    rm -f "$Q/$f"
+    powershell.exe -NoProfile -Command "\$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://download.qemu.org/$f' -OutFile '$(cygpath -w "$Q/$f")'"
+  fi
+done
+if [ "$(sha256sum "$Q/qemu-$QEMU_VERSION.tar.xz" | cut -d' ' -f1)" != "$QEMU_SHA256" ]; then
+  echo "FOUT: controlesom van qemu-$QEMU_VERSION.tar.xz klopt niet" >&2
+  rm -f "$Q/qemu-$QEMU_VERSION.tar.xz"
+  exit 1
+fi
 (cd "$Q" && MINGW_ARCH="${MSYSTEM,,}" makepkg-mingw --syncdeps --noconfirm --skippgpcheck --force --cleanbuild)
 pacman -U --noconfirm "$Q"/"$P"-qemu-[0-9]*.pkg.tar.zst "$Q"/"$P"-qemu-common-*.pkg.tar.zst "$Q"/"$P"-qemu-image-util-*.pkg.tar.zst
 
@@ -83,8 +102,10 @@ if ! "$MINGW_PREFIX/bin/qemu-system-x86_64.exe" -tpmdev help 2>&1 | grep -qw emu
 fi
 
 echo "== yorvm-tpm"
-(cd "$ROOT" && LIBTPMS_LIB_DIR="$WORK/libtpms-prefix/lib" LIBTPMS_STATIC=1 LIBTPMS_EXTRA_LIBS="systre,pthread" \
-  cargo build --release -p yorvm-tpm --locked)
+# Lukt downloaden niet (certificaten), dan offline uit de cache die het
+# PowerShell-script vooraf vulde.
+export LIBTPMS_LIB_DIR="$WORK/libtpms-prefix/lib" LIBTPMS_STATIC=1 LIBTPMS_EXTRA_LIBS="systre,pthread"
+(cd "$ROOT" && { cargo build --release -p yorvm-tpm --locked || cargo build --release -p yorvm-tpm --locked --offline; })
 cp "$ROOT/target/release/yorvm-tpm.exe" "$MINGW_PREFIX/bin/"
 "$MINGW_PREFIX/bin/yorvm-tpm.exe" --version
 
