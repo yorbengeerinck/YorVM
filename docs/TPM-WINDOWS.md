@@ -37,6 +37,12 @@ helemaal geen TPM. YorVM vult dat zelf in.
    `ucrtbase!longjmp` zodra TCG draait. De patch geeft x64 een eigen
    setjmp/longjmp zonder stack-afwikkeling, zoals QEMU op ARM al doet.
 
+5. **TPM met WHPX** (`patches/qemu/0003-whpx-unaligned-unmap.patch`). Met
+   WHPX stopte QEMU met "WHPX: failed to unmap GPA range" zodra er een TPM in
+   de VM zat: het PPI-geheugen van de TPM is kleiner dan een pagina, en WHPX
+   probeerde het te ontkoppelen terwijl het nooit gekoppeld was. Zonder deze
+   patch valt elke VM met TPM (dus elke Windows 11-VM) terug op het trage TCG.
+
 YorVM kiest vanzelf: op Windows yorvm-tpm (als de meegeleverde QEMU TPM
 kent), elders swtpm met yorvm-tpm als terugval. `YORVM_TPM=yorvm` dwingt
 yorvm-tpm af, voor tests.
