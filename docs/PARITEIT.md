@@ -31,7 +31,7 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
 | QEMU meegeleverd / automatisch | ✅ | ✅ | ✅ | ✅ | ✅ pakket + "Nu regelen" | ✅ pakket + "Nu regelen" |
 | Scherm in de app, klembord, automatische resolutie | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Apart venster | ✅ SDL | 🔍 SDL [1] | ✅ Cocoa | ✅ Cocoa | ✅ GTK | ✅ GTK |
-| Windows 11: UEFI + Secure Boot met Microsoft-sleutels | ✅ meegeleverd | ✅ meegeleverd | ✅ meegeleverd | ✅ meegeleverd | ✅ ovmf | ✅ ovmf |
+| Windows 11: UEFI + Secure Boot met Microsoft-sleutels | ⚠️ meegeleverd [8] | ✅ meegeleverd | ✅ meegeleverd | ✅ meegeleverd | ✅ ovmf | ✅ ovmf |
 | Virtuele TPM 2.0 | 🔍 yorvm-tpm [2] | 🔍 yorvm-tpm [2] | ✅ swtpm | ✅ swtpm | ✅ swtpm | ✅ swtpm |
 | YorNet (eigen netwerken) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Bridged netwerk | ✅ [3] | 🔍 [4] | ✅ | ✅ | ✅ kabel + wifi [5] | ✅ kabel + wifi [5] |
@@ -94,6 +94,12 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
    de VM; bij terugnemen koppelt macOS hem weer. De QEMU-kant is getest met een
    echte schijf; op een Mac zelf nog te bevestigen. Toetsenborden en muizen die
    macOS gebruikt, blijven bij macOS (dat is ook veiliger).
+8. **Secure Boot op Windows x64 met WHPX:** Secure Boot in OVMF vereist SMM,
+   en WHPX ondersteunt geen SMM (QEMU weigert dan te starten). Om toch op volle
+   snelheid te draaien, start YorVM een x64-VM op WHPX met gewone UEFI zonder
+   Secure Boot; de Windows 11-installatie slaagt via het antwoordbestand dat de
+   controle overslaat. TPM 2.0 blijft gewoon actief. Echte Secure Boot vraagt
+   een eigen OVMF-build met Secure Boot zonder SMM (mogelijk later).
 
 ### Verschillen in de guest (niet in YorVM)
 

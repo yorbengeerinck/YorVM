@@ -145,6 +145,13 @@ impl RunningVm {
     }
 }
 
+/// Kan de eerste versneller voor deze guest SMM (nodig voor Secure Boot)?
+/// WHPX kan het niet (QEMU weigert dan te starten).
+pub fn smm_supported(host: &HostInfo, arch: crate::vm::Arch) -> bool {
+    !(arch == crate::vm::Arch::X86_64
+        && host.accelerators_for(arch).first() == Some(&crate::host::Accelerator::Whpx))
+}
+
 pub fn start(
     store: &Store,
     loc: &QemuLocator,
@@ -279,9 +286,15 @@ pub fn start_with(
     }
 
     // --- Firmware ---
+    // Secure Boot in OVMF vereist SMM, en WHPX ondersteunt geen SMM ("System
+    // Management Mode not supported by this hypervisor"). Met Secure Boot zou
+    // zo'n VM dus altijd op het trage TCG terugvallen. Daarom op WHPX de
+    // gewone UEFI; voor de Windows 11-installatie springt dan het
+    // antwoordbestand in (zie hieronder, vm.secure_boot && !secure).
+    let smm_ok = smm_supported(host, vm.arch);
     let mut secure = false;
     if vm.uses_uefi() {
-        let fw = if vm.secure_boot {
+        let fw = if vm.secure_boot && smm_ok {
             loc.uefi(vm.arch, true).or_else(|| loc.uefi(vm.arch, false))
         } else {
             loc.uefi(vm.arch, false)
@@ -518,4 +531,23 @@ pub fn vm_files(store: &Store, id: &str) -> Vec<PathBuf> {
     std::fs::read_dir(store.vm_dir(id))
         .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).collect())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod smm_tests {
+    use super::smm_supported;
+    use crate::host::{Accelerator, HostInfo, HostOs};
+    use crate::vm::Arch;
+
+    #[test]
+    fn whpx_has_no_smm_but_tcg_and_kvm_do() {
+        let win = HostInfo { os: HostOs::Windows, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Whpx) };
+        assert!(!smm_supported(&win, Arch::X86_64));
+        // ARM-guest op een x64-pc draait onder TCG: geen probleem.
+        assert!(smm_supported(&win, Arch::Aarch64));
+        let geen = HostInfo { native_accel: None, ..win.clone() };
+        assert!(smm_supported(&geen, Arch::X86_64));
+        let linux = HostInfo { os: HostOs::Linux, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Kvm) };
+        assert!(smm_supported(&linux, Arch::X86_64));
+    }
 }

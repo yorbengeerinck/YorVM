@@ -767,6 +767,15 @@ fn main() {
         state.guest_dl.ensure(state.store.root());
     }
     let app = tauri::Builder::default()
+        // Moet als eerste plugin: een tweede start van YorVM brengt het
+        // bestaande venster naar voren in plaats van een extra proces.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.webview_windows().into_values().next() {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)

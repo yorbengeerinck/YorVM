@@ -248,8 +248,14 @@ fn tapinstall() -> PathBuf {
 fn whpx_works(loc: &QemuLocator, host: &HostInfo) -> bool {
     let arch = host.arch.unwrap_or(Arch::X86_64);
     let Ok(bin) = loc.system(arch) else { return false };
-    let Ok(mut child) = background_cmd(bin)
-        .args(["-accel", "whpx", "-machine", "none", "-nodefaults", "-display", "none"])
+    // Niet "-machine none": WHPX op x86 vereist een x86-machine en QEMU
+    // crasht dan (0xC0000409). Een gepauzeerde machine (-S) voert niets uit.
+    let mut cmd = background_cmd(bin);
+    if let Some(d) = loc.data_dir() {
+        cmd.arg("-L").arg(d);
+    }
+    let Ok(mut child) = cmd
+        .args(["-accel", "whpx", "-machine", arch.machine(), "-S", "-nodefaults", "-display", "none"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
