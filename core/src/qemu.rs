@@ -622,7 +622,15 @@ pub fn spawn(locator: &QemuLocator, arch: Arch, args: &[String], log: &Path) -> 
     let mut file = std::fs::File::create(log)?;
     use std::io::Write;
     let _ = writeln!(file, "# {} {}", arch.qemu_binary(), args.join(" "));
-    let mut child = background(&mut Command::new(locator.system(arch)?))
+    let mut cmd = Command::new(locator.system(arch)?);
+    // QEMU zoekt een keymap eerst als los bestand in de werkmap. Op Windows
+    // staat in C:\Windows\System32 een map "en-US"; vanuit die werkmap faalt
+    // VNC dan met "Could not open 'en-us': Permission denied". Daarom draait
+    // QEMU altijd in de VM-map.
+    if let Some(dir) = log.parent().filter(|d| d.is_absolute() && d.is_dir()) {
+        cmd.current_dir(dir);
+    }
+    let mut child = background(&mut cmd)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
