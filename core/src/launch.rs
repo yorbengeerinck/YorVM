@@ -175,6 +175,13 @@ pub fn start_with(
         }
     }
 
+    // --- Bridged: TAP-adapter/brug/dienst automatisch klaarzetten ---
+    for (i, n) in vm.nics().into_iter().enumerate() {
+        if let NetMode::Bridged(value) = n {
+            crate::hostsetup::ensure_bridge(host, loc, &vm.id, i, value)?;
+        }
+    }
+
     // --- Versleutelde schijf: wachtwoord in een tijdelijk bestand, gewist na de start ---
     let key = store.key_for(vm, ctx.password, loc)?;
     opts.secret_file = key.as_ref().map(|k| k.path().to_path_buf());

@@ -1,5 +1,16 @@
 {
   "bundle": {
-    "resources": { "qemu/": "qemu/" }
+    "targets": ["nsis"],
+    "resources": {
+      "qemu/": "qemu/",
+      "drivers/": "drivers/",
+      "../../core/scripts/windows-setup.ps1": "setup/windows-setup.ps1"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
   }
 }

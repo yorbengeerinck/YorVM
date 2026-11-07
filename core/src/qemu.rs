@@ -342,14 +342,19 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
                 Some(port) => format!("stream,id=net{i},server=off,addr.type=inet,addr.host=127.0.0.1,addr.port={port}"),
                 None => continue, // netwerk niet gestart: kaart zonder kabel liever dan een crash
             },
-            NetMode::Bridged(ifname) => match host.os {
-                // Brug via qemu-bridge-helper (eenmalig door de beheerder toegestaan)
-                HostOs::Linux => format!("bridge,id=net{i},br={}", qesc(ifname)),
-                // TAP-adapter (OpenVPN tap-windows6), overbrugd met de echte netwerkkaart
-                HostOs::Windows => format!("tap,id=net{i},ifname={}", qesc(ifname)),
-                // socket_vmnet (Apple vmnet, bridged) via een Unix-socket
-                _ => format!("stream,id=net{i},server=off,addr.type=unix,addr.path={}", qesc(ifname)),
-            },
+            NetMode::Bridged(value) => {
+                // `value` = de echte netwerkkaart (of brug); YorVM maakt zelf de
+                // TAP-adapter/brug/dienst aan (zie hostsetup.rs).
+                let target = crate::hostsetup::bridge_target(host.os, &vm.id, i, value);
+                match host.os {
+                    // Brug via qemu-bridge-helper
+                    HostOs::Linux => format!("bridge,id=net{i},br={}", qesc(&target)),
+                    // TAP-adapter (OpenVPN tap-windows6) in een Windows-netwerkbrug
+                    HostOs::Windows => format!("tap,id=net{i},ifname={}", qesc(&target)),
+                    // socket_vmnet (Apple vmnet, bridged) via een Unix-socket
+                    _ => format!("stream,id=net{i},server=off,addr.type=unix,addr.path={}", qesc(&target)),
+                }
+            }
         };
         push("-netdev");
         push(&netdev);
@@ -577,12 +582,7 @@ pub fn spawn_swtpm(swtpm: &Path, state_dir: &Path) -> Result<(Child, PathBuf)> {
 
 /// Ondersteunt deze QEMU een bepaald chardev-type (b.v. "qemu-vdagent")?
 pub fn supports_chardev(locator: &QemuLocator, arch: Arch, kind: &str) -> bool {
-    let Ok(bin) = locator.system(arch) else { return false };
-    background_cmd(bin)
-        .args(["-chardev", "help"])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().any(|w| w == kind))
-        .unwrap_or(false)
+    crate::devices::qemu_help(locator, arch, &["-chardev", "help"]).split_whitespace().any(|w| w == kind)
 }
 
 /// Vraag het OS om een vrije TCP-poort.
@@ -781,7 +781,7 @@ mod tests {
         assert_ne!(vm.mac(0), vm.mac(1));
         assert!(a.contains(&vm.mac(2)));
         let win = HostInfo { os: HostOs::Windows, ..host.clone() };
-        assert!(build_args(&vm, Path::new("d"), &win, &o).join(" ").contains("-netdev tap,id=net2,ifname=br0"));
+        assert!(build_args(&vm, Path::new("d"), &win, &o).join(" ").contains(&format!("-netdev tap,id=net2,ifname=YorVM {} 3", vm.id)));
         let mac = HostInfo { os: HostOs::MacOs, ..host };
         vm.extra_nics = vec![NetMode::Bridged("/opt/homebrew/var/run/socket_vmnet.bridged.en0".into())];
         assert!(build_args(&vm, Path::new("d"), &mac, &o).join(" ")

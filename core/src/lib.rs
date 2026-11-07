@@ -6,6 +6,7 @@
 pub mod devices;
 pub mod disk;
 pub mod host;
+pub mod hostsetup;
 pub mod import;
 pub mod launch;
 pub mod qemu;

@@ -39,11 +39,19 @@
     "linux": {
       "deb": {
         "depends": [
-          "qemu-system-x86",
+          "ovmf",
+          "qemu-efi-aarch64",
           "qemu-system-arm",
+          "qemu-system-gui",
+          "qemu-system-x86",
           "qemu-utils",
-          "qemu-efi-aarch64"
-        ]
+          "swtpm",
+          "swtpm-tools"
+        ],
+        "postInstallScript": "../../core/scripts/linux-setup.sh"
+      },
+      "rpm": {
+        "postInstallScript": "../../core/scripts/linux-setup.sh"
       }
     },
     "macOS": {

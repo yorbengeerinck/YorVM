@@ -39,3 +39,10 @@ Zie `deny.toml`. Elke uitzondering staat erin met een reden. Op dit moment:
 - **Versleutelde VM's**: qcow2 met LUKS (AES-256-XTS, PBKDF2 met ~2 s rekentijd per poging). Het wachtwoord staat nooit in een configuratiebestand of op een opdrachtregel. Het gaat via een tijdelijk bestand (alleen leesbaar voor jou), dat gewist wordt zodra QEMU het gelezen heeft. Zolang de VM draait, staat het in het geheugen van YorVM, zodat een herstart in de VM werkt. De TPM-staat en de UEFI-variabelen zijn (nog) niet versleuteld.
 - **Automatische installatie**: Linux krijgt een SHA-512-crypt-hash, nooit het wachtwoord zelf. Windows vereist zijn eigen codering (base64, geen echte beveiliging). Alle installatiebestanden worden gewist bij de eerste start na de installatie.
 - **Updates** zijn ondertekend (minisign/ed25519). De app installeert alleen een update met een geldige handtekening van de YorVM-sleutel. De geheime sleutel staat nooit in de repository.
+
+## Automatische systeeminstelling
+
+- De Windows-installer draait als beheerder (installMode perMachine) en voert `core/scripts/windows-setup.ps1` uit: WHPX aanzetten met `dism`, en de TAP-driver van OpenVPN installeren. Die driver gaat alleen mee als de digitale handtekening van OpenVPN klopt (gecontroleerd in het bundelscript).
+- Linux (.deb/.rpm postinst of "Nu regelen" via pkexec): `core/scripts/linux-setup.sh`. Geeft de **ingelogde** gebruiker toegang tot `/dev/kvm` en USB-apparaten (systemd-logind `uaccess`), en staat qemu-bridge-helper toe voor alle bruggen (`allow all`). Dat is ruimer dan nodig voor één brug, maar nodig om zonder vragen te werken; op een gedeelde server kun je `/etc/qemu/bridge.conf` beperken.
+- macOS: socket_vmnet wordt naar `/Library/Application Support/YorVM` gekopieerd (alleen root kan het wijzigen) en draait als launchd-dienst per netwerkkaart; de socket is alleen bruikbaar voor de groep `staff`.
+- Scripts voor beheerdersrechten worden in een eigen tijdelijke map met willekeurige naam gezet en daarna gewist.

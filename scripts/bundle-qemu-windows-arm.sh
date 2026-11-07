@@ -52,3 +52,15 @@ Build-recept: https://github.com/msys2/MINGW-packages/tree/master/mingw-w64-qemu
 EOF
 
 echo "QEMU gebundeld in $DEST ($(du -sh "$DEST" | cut -f1))"
+
+# TAP-driver (bridged netwerk) voor de installer, met controle van de handtekening.
+DRV="$ROOT/app/src-tauri/drivers"
+mkdir -p "$DRV"
+curl -fsSL -o "$DRV/tap-windows.exe" https://build.openvpn.net/downloads/releases/tap-windows-9.24.2-I601-Win10.exe
+SIG="$(powershell.exe -NoProfile -Command "(Get-AuthenticodeSignature '$(cygpath -w "$DRV/tap-windows.exe")').Status")"
+case "$SIG" in
+  Valid*) echo "TAP-driver klaar" ;;
+  *) echo "::warning::TAP-driver niet geldig ondertekend ($SIG); bridged netwerk moet dan later via de app"; rm -f "$DRV/tap-windows.exe" ;;
+esac
+echo "tap-windows.exe: TAP-Windows-driver van OpenVPN Inc. (tap-windows6), GPL-2.0. Broncode: https://github.com/OpenVPN/tap-windows6" > "$DRV/LICENSE-INFO.txt"
+

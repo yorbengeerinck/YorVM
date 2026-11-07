@@ -113,6 +113,7 @@ async function init() {
   await refresh();
   setInterval(refresh, 3000);
   checkUpdate();
+  loadChecks();
 }
 
 async function loadNets() {
@@ -323,10 +324,16 @@ $('n-template').onchange = () => { applyTemplate(); detectInstaller(); };
 $('btn-new').onclick = async () => {
   $('new-form').reset();
   $('n-error').textContent = '';
-  await loadNets();
-  $('n-net').innerHTML = '<option value="nat">NAT (internet via deze computer)</option>'
-    + yornets.map((n) => `<option value="yornet:${esc(n.id)}">${esc(n.name)} (${esc(n.subnet)}/${n.prefix})</option>`).join('')
-    + '<option value="none">Geen netwerk</option>';
+  const fillNet = () => {
+    const keep = $('n-net').value;
+    $('n-net').innerHTML = '<option value="nat">NAT (internet via deze computer)</option>'
+      + yornets.map((n) => `<option value="yornet:${esc(n.id)}">${esc(n.name)} (${esc(n.subnet)}/${n.prefix})</option>`).join('')
+      + '<option value="none">Geen netwerk</option>';
+    if (keep) $('n-net').value = keep;
+    if (!$('n-net').value) $('n-net').value = 'nat';
+  };
+  fillNet();
+  loadNets().then(fillNet);
   $('n-auto-fields').classList.add('hidden');
   $('n-crypt-fields').classList.add('hidden');
   $('n-region').value = 'nl-BE';
@@ -437,8 +444,10 @@ function pfRow(pf = { protocol: 'tcp', host_port: '', guest_port: '', expose_to_
 $('pf-add').onclick = () => $('pf-rows').append(pfRow());
 
 $('t-settings').onclick = async () => {
-  editing = await call('get_vm', { id: selected });
-  const v = editing;
+  // Meteen openen met wat we al weten; verse gegevens komen erachteraan.
+  const v = structuredClone(current());
+  for (const k of ['running', 'paused', 'native', 'runtime', 'mac_addresses']) delete v[k];
+  editing = v;
   $('s-name').value = v.name;
   $('s-iso').value = v.iso ?? '';
   $('s-clipboard').checked = v.clipboard;
@@ -453,12 +462,21 @@ $('t-settings').onclick = async () => {
   $('s-fw').disabled = v.arch !== 'x86_64';
   $('s-bus').querySelector('[value=sata]').disabled = v.arch !== 'x86_64';
   $('s-tpm').checked = v.tpm;
-  await loadNets();
-  bridges = await invoke('bridge_info').catch(() => ({ options: [], help: '' }));
-  $('nic-rows').replaceChildren(...[v.network, ...v.extra_nics].map((m) => nicRow(m)));
-  renumberNics();
-  $('bridge-help').textContent = bridges.help;
-  $('bridge-help').classList.toggle('hidden', !bridges.help);
+  const fillNics = () => {
+    $('nic-rows').replaceChildren(...[v.network, ...v.extra_nics].map((m) => nicRow(m)));
+    renumberNics();
+    $('bridge-help').textContent = bridges.help;
+    $('bridge-help').classList.toggle('hidden', !bridges.help);
+  };
+  fillNics();
+  // Netwerken en netwerkkaarten van de host op de achtergrond ophalen.
+  Promise.all([loadNets(), invoke('bridge_info').then((b) => { bridges = b; }).catch(() => {})]).then(() => {
+    if ($('set-dialog').open && editing === v) {
+      const chosen = nicValues();
+      fillNics();
+      [...$('nic-rows').querySelectorAll('.nic-mode')].forEach((sel, i) => { if (chosen[i]) sel.value = nicValue(chosen[i]); });
+    }
+  });
   $('pf-rows').replaceChildren(...v.port_forwards.map(pfRow));
   $('share-rows').replaceChildren(...v.shares.map(shareRow));
   $('s-sound').checked = v.sound;
@@ -468,6 +486,8 @@ $('t-settings').onclick = async () => {
   $('s-error').textContent = '';
   document.querySelector('#set-tabs button').click();
   $('set-dialog').showModal();
+  // Laatste versie van de config (b.v. na een wijziging elders) erachteraan.
+  invoke('get_vm', { id: v.id }).then((fresh) => { if (editing === v) Object.assign(v, fresh); }).catch(() => {});
 };
 $('s-browse').onclick = () => browseIso($('s-iso'));
 $('set-form').onsubmit = async (e) => {
@@ -871,7 +891,7 @@ function nfRow(f = { protocol: 'tcp', host_port: '', guest_ip: '', guest_port: '
   return tr;
 }
 $('nf-add').onclick = () => $('nf-rows').append(nfRow());
-$('btn-nets').onclick = async () => { netSel = netSel ?? 'yornet8'; $('net-form').dataset.id = ''; await renderNets(); $('nets-dialog').showModal(); };
+$('btn-nets').onclick = () => { netSel = netSel ?? 'yornet8'; $('net-form').dataset.id = ''; $('nets-dialog').showModal(); renderNets(); };
 $('net-add').onclick = async () => {
   const n = await call('create_yornet', { kind: $('net-new-kind').value, name: null }, 'Netwerk toegevoegd');
   netSel = n.id;
@@ -919,6 +939,37 @@ $('net-form').onsubmit = async (e) => {
   }
 };
 setInterval(() => { if ($('nets-dialog').open) { loadNets().then(() => { const n = yornets.find((x) => x.id === netSel); if (n) fillNetDevices(n); }); } }, 3000);
+
+// ---------- Systeemcontrole: wat de computer nog nodig heeft ----------
+let checks = [];
+function renderChecks() {
+  const missing = checks.filter((c) => !c.ok);
+  const banner = $('setup-banner');
+  if (!missing.length || banner.dataset.later) { banner.classList.add('hidden'); return; }
+  const fixable = missing.filter((c) => c.auto);
+  const reboot = missing.filter((c) => !c.auto && c.needs_reboot);
+  $('setup-text').textContent = fixable.length
+    ? `Nog in te stellen: ${fixable.map((c) => c.title).join(', ')}. YorVM kan dit automatisch doen.`
+    : reboot.length
+      ? `${reboot.map((c) => c.title).join(', ')}: herstart je computer om dit te activeren.`
+      : missing.map((c) => `${c.title}: ${c.detail}`).join(' ');
+  $('setup-go').classList.toggle('hidden', !fixable.length);
+  banner.title = missing.map((c) => `${c.title}: ${c.detail}`).join('\n');
+  banner.classList.remove('hidden');
+}
+async function loadChecks() {
+  checks = await invoke('host_checks').catch(() => []);
+  renderChecks();
+}
+$('setup-later').onclick = () => { $('setup-banner').dataset.later = '1'; renderChecks(); };
+$('setup-go').onclick = async () => {
+  try {
+    checks = await busy('Instellen… (bevestig het venster van je systeem)', call('host_fix'));
+    const reboot = checks.some((c) => !c.ok && c.needs_reboot);
+    toast(reboot ? 'Ingesteld. Herstart je computer om alles te activeren.' : 'Alles ingesteld', reboot);
+  } catch { /* al getoond */ }
+  renderChecks();
+};
 
 // ---------- Updates van YorVM ----------
 async function checkUpdate() {
