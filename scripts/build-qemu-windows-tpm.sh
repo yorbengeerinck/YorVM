@@ -43,7 +43,9 @@ if [ ! -f "$WORK/libtpms-prefix/lib/libtpms.a" ]; then
       CPPFLAGS="-D__USE_MINGW_ANSI_STDIO=1" \
       CFLAGS="-O2 -Wno-error=format -Wno-error=format-extra-args -Wno-format" \
       LIBS="-lsystre" \
-    && make -j"$(nproc)" && make install)
+    && make -C src -j"$(nproc)" && make -C src install && make -C include install)
+  # Alleen bibliotheek en headers: de handleidingen vragen pod2man (perl) en
+  # de tests zijn hier niet nodig.
 fi
 
 echo "== QEMU uit het MSYS2-recept, met de TPM-patch"
