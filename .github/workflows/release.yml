@@ -90,6 +90,9 @@ jobs:
       - name: QEMU meebundelen (Windows x64)
         if: matrix.os == 'windows-latest'
         shell: pwsh
+        # Met TPM: QEMU (met patch) + yorvm-tpm zelf bouwen, zie docs/TPM-WINDOWS.md.
+        env:
+          YORVM_QEMU_TPM: "1"
         run: ./scripts/bundle-qemu-windows.ps1
 
       # Windows ARM: QEMU 11 uit MSYS2 (CLANGARM64), de enige build met WHPX op ARM.
@@ -106,6 +109,9 @@ jobs:
       - name: QEMU meebundelen (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         shell: msys2 {0}
+        # Met TPM: QEMU (met patch) + yorvm-tpm zelf bouwen, zie docs/TPM-WINDOWS.md.
+        env:
+          YORVM_QEMU_TPM: "1"
         run: bash scripts/bundle-qemu-windows-arm.sh
 
       - name: QEMU meebundelen (macOS)
