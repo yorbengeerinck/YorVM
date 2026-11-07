@@ -157,11 +157,14 @@ if (-not (Test-Path "$msys\usr\bin\bash.exe")) {
     Write-Host "MSYS2 installeren via winget (nodig voor usbredirect)..."
     winget install --id MSYS2.MSYS2 -e --silent --accept-package-agreements --accept-source-agreements
 }
-& "$msys\usr\bin\bash.exe" -lc "pacman -S --noconfirm --needed mingw-w64-x86_64-usbredir" | Out-Host
+# UCRT64: MSYS2 bouwt usbredir niet meer voor de oude MINGW64-omgeving.
+# -Sy: de MSYS2 op de build-machine heeft vaak een verouderde pakketlijst.
+& "$msys\usr\bin\bash.exe" -lc "pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-usbredir" | Out-Host
+if ($LASTEXITCODE -ne 0) { throw "usbredir uit MSYS2 (UCRT64) installeren mislukte" }
 $redirDest = Join-Path $dest "usbredir"
 New-Item -ItemType Directory -Force -Path $redirDest | Out-Null
-Copy-Item "$msys\mingw64\bin\usbredirect.exe" $redirDest
-$deps = & "$msys\usr\bin\bash.exe" -lc "ldd /mingw64/bin/usbredirect.exe | awk '{print `$3}' | grep -i '^/mingw64/' | sort -u"
+Copy-Item "$msys\ucrt64\bin\usbredirect.exe" $redirDest
+$deps = & "$msys\usr\bin\bash.exe" -lc "ldd /ucrt64/bin/usbredirect.exe | awk '{print `$3}' | grep -i '^/ucrt64/' | sort -u"
 foreach ($d in $deps) {
     $win = & "$msys\usr\bin\cygpath.exe" -w $d
     Copy-Item $win $redirDest
