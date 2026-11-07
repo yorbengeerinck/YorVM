@@ -10,6 +10,7 @@
 //!   yorvm-cli delete <id>
 //!   yorvm-cli nets                 (YorNet-netwerken)
 //!   yorvm-cli usb                  (aangesloten USB-apparaten)
+//!   yorvm-cli switch               (losse virtuele switch; drukt de poort af)
 //!
 //! Versleutelde VM's: wachtwoord via de omgevingsvariabele YORVM_PASSWORD
 //! (nooit als argument: dat is zichtbaar voor andere programma's).
@@ -95,6 +96,14 @@ fn run() -> Result<()> {
             }
         }
         "delete" => store.delete(&pos(1))?,
+        "switch" => {
+            // Losse virtuele switch (YorNet zonder router), b.v. om te testen.
+            let sw = yorvm_core::yornet::Switch::start()?;
+            println!("{}", sw.port());
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            }
+        }
         "nets" => {
             for n in yorvm_core::yornet::YorNetStore::at(store.root()).list()? {
                 println!("{:<9} {:<24} {:?} {}/{} gateway {}", n.id, n.name, n.kind, n.subnet, n.prefix, n.gateway());

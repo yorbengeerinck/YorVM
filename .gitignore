@@ -4,3 +4,6 @@ app/src-tauri/gen/
 *.qcow2
 qemu/
 app/ui/vendor/
+
+app/src-tauri/binaries/
+app/src-tauri/drivers/

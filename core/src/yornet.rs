@@ -514,6 +514,8 @@ impl Drop for RunningNet {
 #[derive(Default)]
 pub struct YorNetManager {
     nets: Mutex<HashMap<String, RunningNet>>,
+    /// Bridged via wifi (Linux): per wifi-kaart een switch + wifi-bridge.
+    wifi: Mutex<HashMap<String, (Switch, Child)>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -571,6 +573,43 @@ impl YorNetManager {
 
     pub fn stop_all(&self) {
         self.nets.lock().unwrap().clear();
+        for (_, (_, mut c)) in self.wifi.lock().unwrap().drain() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+
+    /// Bridged via wifi (Linux): switch + yorvm-wifibridge voor deze wifi-kaart.
+    /// Geeft de poort van de switch terug (de VM hangt daaraan, net als bij YorNet).
+    pub fn ensure_wifi(&self, iface: &str) -> Result<u16> {
+        let mut map = self.wifi.lock().unwrap();
+        if let Some((sw, child)) = map.get_mut(iface)
+            && matches!(child.try_wait(), Ok(None)) {
+                return Ok(sw.port());
+            }
+        let sw = Switch::start()?;
+        let mut child = background_cmd(crate::hostsetup::wifibridge_path())
+            .args(["--iface", iface, "--switch", &format!("127.0.0.1:{}", sw.port())])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        std::thread::sleep(Duration::from_millis(300));
+        if let Ok(Some(st)) = child.try_wait() {
+            let mut err = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                let _ = e.read_to_string(&mut err);
+            }
+            return Err(Error::Qemu(format!("wifi-bridge stopte ({st}): {}", err.trim())));
+        }
+        if let Some(mut e) = child.stderr.take() {
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut e, &mut std::io::sink());
+            });
+        }
+        let port = sw.port();
+        map.insert(iface.to_string(), (sw, child));
+        Ok(port)
     }
 
     pub fn status(&self, id: &str) -> YorNetStatus {

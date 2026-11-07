@@ -273,3 +273,35 @@ fn usb_redir_live_attach_and_detach() {
     drop(q);
     stop(&mut r);
 }
+
+/// macOS-weg voor USB-sticks: een echte schijf (hier een loop-apparaat, op
+/// macOS /dev/rdiskN) live als USB-stick aan de VM hangen en weer afnemen.
+#[test]
+fn usb_stick_as_disk_live_attach_and_detach() {
+    let Some((loc, dir, store)) = setup() else { return };
+    let img = dir.path().join("stick.img");
+    std::fs::write(&img, vec![0u8; 16 << 20]).unwrap();
+    let out = std::process::Command::new("losetup").args(["-f", "--show"]).arg(&img).output();
+    let Ok(out) = out else { eprintln!("geen losetup, overgeslagen"); return };
+    if !out.status.success() {
+        eprintln!("losetup niet toegestaan, overgeslagen");
+        return;
+    }
+    let loopdev = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let host = HostInfo::detect();
+    let vm = store.create(small("Stick"), &loc).unwrap();
+    let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
+    let mut q = Qmp::connect(r.info.qmp_port).unwrap();
+    let dev = UsbDevice { vendor_id: 0x0781, product_id: 0x5581, name: String::new() };
+    let raw = std::path::PathBuf::from(&loopdev);
+    q.execute("blockdev-add", Some(yorvm_core::macusb::qmp_blockdev_add(&dev, &raw))).unwrap();
+    q.execute("device_add", Some(yorvm_core::macusb::qmp_device_add(&dev))).unwrap();
+    let usb = q.hmp("info usb").unwrap();
+    assert!(usb.contains("QEMU USB MSD"), "stick hangt aan de VM: {usb}");
+    q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() }))).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    q.execute("blockdev-del", Some(serde_json::json!({ "node-name": format!("disk-{}", dev.qemu_id()) }))).unwrap();
+    drop(q);
+    stop(&mut r);
+    let _ = std::process::Command::new("losetup").args(["-d", &loopdev]).status();
+}

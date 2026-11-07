@@ -39,6 +39,7 @@
     "linux": {
       "deb": {
         "depends": [
+          "libcap2-bin",
           "ovmf",
           "qemu-efi-aarch64",
           "qemu-system-arm",

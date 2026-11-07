@@ -101,15 +101,27 @@ pub struct RunningVm {
     pub share_server: Option<crate::share::ShareServer>,
     /// Windows: usbredirect-processen per USB-apparaat (QEMU-id -> proces).
     pub usb_redirs: std::collections::HashMap<String, Child>,
+    /// macOS: USB-sticks die als schijf aan de VM hangen (QEMU-id -> "diskN").
+    pub usb_disks: std::collections::HashMap<String, String>,
 }
 
-impl Drop for RunningVm {
-    fn drop(&mut self) {
-        // USB-apparaten altijd teruggeven aan de host.
+impl RunningVm {
+    /// USB-apparaten teruggeven aan de host (Windows: usbredirect stoppen,
+    /// macOS: sticks opnieuw koppelen).
+    fn release_usb(&mut self) {
         for (_, mut c) in self.usb_redirs.drain() {
             let _ = c.kill();
             let _ = c.wait();
         }
+        for (_, disk) in self.usb_disks.drain() {
+            crate::macusb::release(&disk);
+        }
+    }
+}
+
+impl Drop for RunningVm {
+    fn drop(&mut self) {
+        self.release_usb();
     }
 }
 
@@ -122,15 +134,13 @@ impl RunningVm {
     /// Is QEMU nog actief? Ruimt swtpm op als QEMU gestopt is.
     pub fn alive(&mut self) -> bool {
         let alive = matches!(self.qemu.try_wait(), Ok(None));
-        if !alive {
-            if let Some(t) = &mut self.swtpm {
+        if !alive
+            && let Some(t) = &mut self.swtpm {
                 let _ = t.kill();
                 let _ = t.wait();
             }
-            for (_, mut c) in self.usb_redirs.drain() {
-                let _ = c.kill();
-                let _ = c.wait();
-            }
+        if !alive {
+            self.release_usb();
         }
         alive
     }
@@ -182,6 +192,17 @@ pub fn start_with(
             opts.usb_redir_ports.insert(d.qemu_id(), qemu::free_port()?);
         }
     }
+    // macOS: USB-sticks (opslag) als schijf; macOS houdt die anders zelf vast.
+    let mut mac_disks = std::collections::HashMap::new();
+    if host.os == crate::host::HostOs::MacOs {
+        for d in &vm.usb_devices {
+            if let Some(disk) = crate::macusb::disk_for(d) {
+                crate::macusb::prepare(&disk)?;
+                opts.usb_disks.insert(d.qemu_id(), crate::macusb::raw_path(&disk));
+                mac_disks.insert(d.qemu_id(), disk);
+            }
+        }
+    }
     opts.audio = if vm.sound { devices::audio_backend(loc, host, vm.arch) } else { None };
     opts.virtfs = !vm.shares.is_empty() && devices::supports_virtfs(loc, host, vm.arch);
     for sf in &vm.shares {
@@ -204,6 +225,10 @@ pub fn start_with(
     for (i, n) in vm.nics().into_iter().enumerate() {
         if let NetMode::Bridged(value) = n {
             crate::hostsetup::ensure_bridge(host, loc, &vm.id, i, value)?;
+            if host.os == crate::host::HostOs::Linux && crate::hostsetup::is_wifi(value) {
+                let mgr = ctx.nets.ok_or_else(|| Error::Invalid("bridged via wifi werkt alleen vanuit de app".into()))?;
+                opts.yornet_ports.insert(format!("wifi:{value}"), mgr.ensure_wifi(value)?);
+            }
         }
     }
 
@@ -302,6 +327,7 @@ pub fn start_with(
                 run.info.secure_boot = secure;
                 run.info.audio = opts.audio.clone();
                 run.info.usb_host = opts.usb_host || redir;
+                run.usb_disks = std::mem::take(&mut mac_disks);
                 run.info.usb_mode = if redir { Some("redir".into()) } else if opts.usb_host { Some("host".into()) } else { None };
                 // Windows: apparaten via UsbDk uitlenen aan de VM.
                 for d in &vm.usb_devices {
@@ -337,9 +363,16 @@ pub fn start_with(
                 return Ok(run);
             }
             // Fout wachtwoord e.d.: een andere accelerator helpt niet.
-            Err(e @ Error::Invalid(_)) => return Err(e),
+            Err(e @ Error::Invalid(_)) => {
+                last_err = Some(e);
+                break;
+            }
             Err(e) => last_err = Some(e),
         }
+    }
+    // Niet gestart: USB-sticks meteen teruggeven aan macOS.
+    for disk in mac_disks.values() {
+        crate::macusb::release(disk);
     }
     Err(last_err.unwrap_or_else(|| Error::Qemu("geen accelerator beschikbaar".into())))
 }
@@ -433,6 +466,7 @@ fn attempt(
     Ok(RunningVm {
         share_server: None,
         usb_redirs: Default::default(),
+        usb_disks: Default::default(),
         mode,
         restart_requested,
         log,

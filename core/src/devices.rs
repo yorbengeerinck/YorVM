@@ -151,17 +151,17 @@ fn linux_bridges() -> BridgeInfo {
         if p.join("bridge").is_dir() {
             options.push(BridgeOption { value: n.clone(), label: format!("Brug {n}"), ready: true });
         } else if p.join("device").exists() && !p.join("brport").exists() {
-            let wifi = p.join("wireless").exists() || p.join("phy80211").exists();
+            let wifi = crate::hostsetup::is_wifi(n);
             options.push(BridgeOption {
                 value: n.clone(),
-                label: if wifi { format!("Wifi {n} (kan niet in een brug)") } else { format!("Kabel {n}") },
-                ready: !wifi,
+                label: if wifi { format!("Wifi {n} (via MAC-vertaling, alleen IPv4)") } else { format!("Kabel {n}") },
+                ready: true,
             });
         }
     }
     BridgeInfo {
         options,
-        help: "Kies je netwerkkaart: YorVM maakt zelf een brug (één keer je wachtwoord). Wifi kan onder Linux niet in een brug; gebruik dan NAT of een YorNet.".into(),
+        help: "Kies je netwerkkaart: YorVM regelt de rest zelf (één keer je wachtwoord). Kabel: via een netwerkbrug. Wifi: via MAC-vertaling, zoals VMware (alleen IPv4; je computer zelf bereikt de VM dan niet rechtstreeks, andere toestellen wel).".into(),
     }
 }
 

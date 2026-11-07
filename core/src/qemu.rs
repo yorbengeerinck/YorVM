@@ -199,6 +199,8 @@ pub struct LaunchOptions {
     pub direct_kernel: Option<DirectKernel>,
     /// Windows: USB via usbredir + UsbDk (QEMU-id van het apparaat -> TCP-poort).
     pub usb_redir_ports: HashMap<String, u16>,
+    /// macOS: USB-sticks als schijf (QEMU-id van het apparaat -> /dev/rdiskN).
+    pub usb_disks: HashMap<String, PathBuf>,
     /// Extra cd-station (b.v. de virtio-win-drivers voor Windows-guests).
     pub extra_cd: Option<PathBuf>,
     /// Map voor het YorVM-station in de guest (script + gedeelde mappen).
@@ -234,6 +236,7 @@ impl LaunchOptions {
             secret_file: None,
             direct_kernel: None,
             usb_redir_ports: HashMap::new(),
+            usb_disks: HashMap::new(),
             extra_cd: None,
             tools_dir: None,
         }
@@ -381,6 +384,11 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
                 // TAP-adapter/brug/dienst aan (zie hostsetup.rs).
                 let target = crate::hostsetup::bridge_target(host.os, &vm.id, i, value);
                 match host.os {
+                    // Wifi onder Linux: via de wifi-bridge (MAC-vertaling), zoals een YorNet
+                    HostOs::Linux if opts.yornet_ports.contains_key(&format!("wifi:{value}")) => {
+                        let port = opts.yornet_ports[&format!("wifi:{value}")];
+                        format!("stream,id=net{i},server=off,addr.type=inet,addr.host=127.0.0.1,addr.port={port}")
+                    }
                     // Brug via qemu-bridge-helper
                     HostOs::Linux => format!("bridge,id=net{i},br={}", qesc(&target)),
                     // TAP-adapter (OpenVPN tap-windows6) in een Windows-netwerkbrug
@@ -438,6 +446,11 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     for d in &vm.usb_devices {
         if let Some(port) = opts.usb_redir_ports.get(&d.qemu_id()) {
             for x in crate::usbredir::qemu_args(d, *port, usb_bus) {
+                push(&x);
+            }
+        } else if let Some(raw) = opts.usb_disks.get(&d.qemu_id()) {
+            // macOS: USB-stick als schijf (macOS houdt opslag anders zelf vast)
+            for x in crate::macusb::qemu_args(d, raw, usb_bus) {
                 push(&x);
             }
         } else if opts.usb_host {

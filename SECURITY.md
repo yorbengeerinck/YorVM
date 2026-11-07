@@ -52,3 +52,8 @@ Zie `deny.toml`. Elke uitzondering staat erin met een reden. Op dit moment:
 - **UsbDk** (Red Hat/Daynix, Apache-2.0) wordt alleen meegebundeld als de digitale handtekening klopt. Het leent alleen apparaten uit die je zelf aanvinkt; bij uitvinken of stoppen van de VM sluit YorVM `usbredirect` en krijgt Windows het apparaat terug. `usbredirect` verbindt alleen met QEMU op `127.0.0.1`.
 - **virtio-win-cd**: rechtstreeks van fedorapeople.org (HTTPS), alleen bewaard als het een geldige cd is. Wordt alleen-lezen aan Windows-VM's gehangen.
 - **YorVM-station** (YORVMTOOLS) in Windows-VM's is alleen-lezen. Het bevat het script en de WebDAV-adressen (met token) van de gedeelde mappen van díe VM. In de guest registreert het script twee geplande taken: drivers (als SYSTEM, verdwijnt zodra de drivers erop staan) en gedeelde mappen (als gewone gebruiker, bij aanmelden). Log: `C:\ProgramData\YorVM\yorvm-guest.log`.
+
+## Bridged via wifi (Linux) en USB-sticks (macOS)
+
+- `yorvm-wifibridge` krijgt alleen `CAP_NET_RAW` (geen root), via `setcap` in de systeeminstelling. Het geïnstalleerde exemplaar staat in `/usr/local/libexec/yorvm/` (alleen root kan het wijzigen). Het verbindt alleen met een switch op `127.0.0.1` en geeft alleen IPv4 door.
+- macOS: voor een USB-stick in een VM koppelt YorVM de stick los en geeft het de gebruiker tijdelijk toegang tot dat ene schijfapparaat (`/dev/diskN`), na een wachtwoordvenster van macOS. Na uittrekken maakt macOS het apparaat opnieuw aan met de gewone rechten.

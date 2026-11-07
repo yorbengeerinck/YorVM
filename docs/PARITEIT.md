@@ -34,8 +34,8 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
 | Windows 11: UEFI + Secure Boot met Microsoft-sleutels | ✅ meegeleverd | ✅ meegeleverd | ✅ meegeleverd | ✅ meegeleverd | ✅ ovmf | ✅ ovmf |
 | Virtuele TPM 2.0 | ⚠️ [2] | ⚠️ [2] | ✅ | ✅ | ✅ | ✅ |
 | YorNet (eigen netwerken) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Bridged netwerk | ✅ [3] | 🔍 [4] | ✅ | ✅ | ⚠️ kabel [5] | ⚠️ kabel [5] |
-| USB-doorgifte | ✅ UsbDk | ❌ [6] | ⚠️ [7] | ⚠️ [7] | ✅ | ✅ |
+| Bridged netwerk | ✅ [3] | 🔍 [4] | ✅ | ✅ | ✅ kabel + wifi [5] | ✅ kabel + wifi [5] |
+| USB-doorgifte | ✅ UsbDk | ❌ [6] | 🔍 [7] | 🔍 [7] | ✅ | ✅ |
 | Gedeelde mappen (automatisch gekoppeld) | ✅ WebDAV | ✅ WebDAV | ✅ 9p + WebDAV | ✅ 9p + WebDAV | ✅ 9p + WebDAV | ✅ 9p + WebDAV |
 | Geluid | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Versleuteling, snapshots (boom), klonen | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -61,17 +61,23 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
    opdracht daarvoor (`netsh bridge`) bestaat sinds Windows 11 22H2.
 4. **Bridged op Windows ARM64:** te bevestigen of de meegeleverde TAP-driver
    ARM64 bevat. *Plan:* anders de ARM64-driver uit het OpenVPN-pakket voor ARM64.
-5. **Bridged via wifi onder Linux** kan de Linux-kernel niet (een wifi-kaart
-   accepteert geen frames met een ander MAC-adres). Kabel werkt automatisch;
-   wifi: NAT of YorNet. *Plan:* MAC-vertaling in de YorNet-switch, zoals VMware
-   dat op Linux doet.
+5. **Bridged via wifi onder Linux:** een wifi-kaart laat alleen haar eigen
+   MAC-adres door, dus een gewone Linux-brug werkt niet. YorVM gebruikt daarom
+   MAC-vertaling (`yorvm-wifibridge`, zoals VMware op Linux): elke VM krijgt een
+   eigen adres van je router. Getest met een nagebootst wifi-toegangspunt dat
+   alleen het MAC van de wifi-kaart doorlaat (`scripts/test-wifibridge-app.sh`).
+   Beperkingen, zoals bij VMware: alleen IPv4, en de computer zelf bereikt de VM
+   niet rechtstreeks via dat netwerk (andere toestellen wel; voor de computer
+   zelf: NAT of YorNet).
 6. **USB op Windows ARM64:** UsbDk bestaat (nog) niet voor ARM64. *Plan:* daar
    automatisch de WinUSB-driver wisselen bij aanvinken (libwdi, ondersteunt ARM64)
    en de originele driver terugzetten bij uitvinken.
-7. **USB op macOS:** apparaten die macOS zelf gebruikt (USB-sticks, sommige
-   toetsenborden) kan een gewoon programma niet overnemen. *Plan:* `usbredirect`
-   als systeemdienst met beheerdersrechten, op dezelfde manier als socket_vmnet
-   (één keer je wachtwoord).
+7. **USB op macOS:** gewone USB-apparaten gaan via `usb-host`. Opslag
+   (USB-sticks, externe schijven) houdt macOS zelf vast; YorVM koppelt zo'n
+   stick dan los in macOS (één keer je wachtwoord) en geeft hem als schijf aan
+   de VM; bij terugnemen koppelt macOS hem weer. De QEMU-kant is getest met een
+   echte schijf; op een Mac zelf nog te bevestigen. Toetsenborden en muizen die
+   macOS gebruikt, blijven bij macOS (dat is ook veiliger).
 
 ### Verschillen in de guest (niet in YorVM)
 

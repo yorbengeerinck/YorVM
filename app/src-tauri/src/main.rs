@@ -618,6 +618,31 @@ async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id:
         let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
         let dev = yorvm_core::vm::UsbDevice { vendor_id, product_id, name: String::new() };
         let redir = s.running.lock().unwrap().get(&id).and_then(|r| r.info.usb_mode.clone()).as_deref() == Some("redir");
+        // macOS: USB-sticks als schijf (macOS houdt opslag anders zelf vast)
+        use yorvm_core::macusb;
+        if attach {
+            if let Some(disk) = macusb::disk_for(&dev) {
+                macusb::prepare(&disk).map_err(err)?;
+                let raw = macusb::raw_path(&disk);
+                let res = q
+                    .execute("blockdev-add", Some(macusb::qmp_blockdev_add(&dev, &raw)))
+                    .and_then(|_| q.execute("device_add", Some(macusb::qmp_device_add(&dev))));
+                if let Err(e) = res {
+                    macusb::release(&disk);
+                    return Err(err(e));
+                }
+                if let Some(r) = s.running.lock().unwrap().get_mut(&id) {
+                    r.usb_disks.insert(dev.qemu_id(), disk);
+                }
+                return Ok(());
+            }
+        } else if let Some(disk) = s.running.lock().unwrap().get_mut(&id).and_then(|r| r.usb_disks.remove(&dev.qemu_id())) {
+            let _ = q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() })));
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = q.execute("blockdev-del", Some(serde_json::json!({ "node-name": format!("disk-{}", dev.qemu_id()) })));
+            macusb::release(&disk);
+            return Ok(());
+        }
         if !redir {
             return if attach {
                 q.execute(

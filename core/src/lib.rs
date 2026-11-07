@@ -10,6 +10,8 @@ pub mod host;
 pub mod hostsetup;
 pub mod import;
 pub mod launch;
+pub mod macnat;
+pub mod macusb;
 pub mod qemu;
 pub mod qmp;
 pub mod share;

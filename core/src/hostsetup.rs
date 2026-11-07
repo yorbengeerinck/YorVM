@@ -170,12 +170,69 @@ fn run_elevated(os: HostOs, script: &Path, args: &[String]) -> Result<()> {
     }
 }
 
+/// Voer een (meegeleverd) script uit met beheerdersrechten.
+pub fn run_script_elevated(os: HostOs, name: &str, body: &str, args: &[String]) -> Result<()> {
+    let script = temp_script(name, body)?;
+    run_elevated(os, &script, args)
+}
+
 /// Zelf meegeleverde onderdelen naast de app (Windows: naast YorVM.exe,
 /// macOS: Contents/Resources).
 fn bundled(rel: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     [dir.join(rel), dir.join("../Resources").join(rel)].into_iter().find(|p| p.exists())
+}
+
+// ---------------------------------------------------------------------------
+// Bridged via wifi (Linux)
+// ---------------------------------------------------------------------------
+
+/// Geïnstalleerd hulpprogramma (met alleen CAP_NET_RAW).
+pub fn wifibridge_path() -> PathBuf {
+    PathBuf::from("/usr/local/libexec/yorvm/yorvm-wifibridge")
+}
+
+/// Meegeleverd hulpprogramma naast YorVM (of naast de CLI tijdens ontwikkeling).
+fn wifibridge_source() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let p = exe.parent()?.join("yorvm-wifibridge");
+    p.is_file().then_some(p)
+}
+
+/// Is een netwerkkaart wifi? (`YORVM_WIFI_IFACES=a,b` dwingt dat af, voor
+/// tests en voor wifi-kaarten waarvan de driver zich niet als wifi meldt.)
+pub fn is_wifi(iface: &str) -> bool {
+    if std::env::var("YORVM_WIFI_IFACES").is_ok_and(|v| v.split(',').any(|x| x.trim() == iface)) {
+        return true;
+    }
+    let p = Path::new("/sys/class/net").join(iface);
+    p.join("wireless").exists() || p.join("phy80211").exists()
+}
+
+/// Heeft het geïnstalleerde hulpprogramma de juiste versie en het recht CAP_NET_RAW?
+pub fn wifibridge_ready() -> bool {
+    let p = wifibridge_path();
+    let version_ok = background_cmd(&p)
+        .arg("--version")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == env!("CARGO_PKG_VERSION"))
+        .unwrap_or(false);
+    version_ok && has_file_capability(&p)
+}
+
+#[cfg(target_os = "linux")]
+fn has_file_capability(p: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(p.as_os_str().as_bytes()) else { return false };
+    let name = c"security.capability";
+    let n = unsafe { libc::getxattr(path.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0) };
+    n > 0
+}
+
+#[cfg(not(target_os = "linux"))]
+fn has_file_capability(_p: &Path) -> bool {
+    false
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +351,20 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
             let conf = std::fs::read_to_string("/etc/qemu/bridge.conf").unwrap_or_default();
             let br = conf.lines().any(|l| l.trim() == "allow all");
             out.push(Check { key: "bridge", title: "Bridged netwerk".into(), ok: br, detail: if br { "Toegestaan.".into() } else { "QEMU mag nog geen VM's aan een brug hangen.".into() }, auto: !br, needs_reboot: false });
+            let has_wifi = std::fs::read_dir("/sys/class/net")
+                .map(|rd| rd.flatten().any(|e| is_wifi(&e.file_name().to_string_lossy())))
+                .unwrap_or(false);
+            if has_wifi {
+                let wb = wifibridge_ready();
+                out.push(Check {
+                    key: "wifibridge",
+                    title: "Bridged netwerk via wifi".into(),
+                    ok: wb,
+                    detail: if wb { "Klaar.".into() } else { "Hulpprogramma nog niet ingesteld.".into() },
+                    auto: !wb && (wifibridge_source().is_some() || Path::new("/usr/bin/yorvm-wifibridge").exists()),
+                    needs_reboot: false,
+                });
+            }
             let tpm = loc.swtpm().is_some();
             out.push(Check { key: "swtpm", title: "Virtuele TPM (Windows 11)".into(), ok: tpm, detail: if tpm { "Geïnstalleerd.".into() } else { "swtpm ontbreekt (Windows 11 installeert dan via een omweg).".into() }, auto: !tpm, needs_reboot: false });
         }
@@ -334,7 +405,8 @@ pub fn fix(host: &HostInfo) -> Result<()> {
         }
         HostOs::Linux => {
             let script = temp_script("yorvm-setup.sh", LINUX_SETUP)?;
-            run_elevated(host.os, &script, &[])
+            let args: Vec<String> = wifibridge_source().map(|p| format!("--wifibridge={}", p.display())).into_iter().collect();
+            run_elevated(host.os, &script, &args)
         }
         _ => Ok(()),
     }
@@ -373,8 +445,16 @@ pub fn ensure_bridge(host: &HostInfo, loc: &QemuLocator, vm_id: &str, nic: usize
             if Path::new("/sys/class/net").join(&target).exists() {
                 return Ok(());
             }
-            if Path::new("/sys/class/net").join(value).join("wireless").exists() {
-                return Err(Error::Invalid(format!("{value} is wifi: wifi-kaarten kunnen onder Linux niet in een brug. Kies een kabel of NAT/YorNet.")));
+            if is_wifi(value) {
+                // Wifi: geen brug, maar de wifi-bridge met MAC-vertaling.
+                if !wifibridge_ready() {
+                    fix(host)?;
+                }
+                return if wifibridge_ready() {
+                    Ok(())
+                } else {
+                    Err(Error::Invalid("het hulpprogramma voor bridged via wifi kon niet ingesteld worden".into()))
+                };
             }
             let script = temp_script("yorvm-bridge.sh", LINUX_BRIDGE)?;
             run_elevated(host.os, &script, &[value.into(), target])
