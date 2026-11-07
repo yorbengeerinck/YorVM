@@ -37,6 +37,12 @@ impl Default for QemuLocator {
                     dirs.push(cand.join("usbredir"));
                     dirs.push(cand);
                 }
+                // Secure Boot-firmware met Microsoft-sleutels (meegeleverd op Windows/macOS)
+                for fw in [parent.join("firmware").join("x86_64"), parent.join("../Resources/firmware/x86_64")] {
+                    if fw.is_dir() {
+                        dirs.push(fw);
+                    }
+                }
             }
         if cfg!(windows) {
             dirs.push(PathBuf::from(r"C:\Program Files\qemu"));
@@ -95,6 +101,7 @@ impl QemuLocator {
         for d in &self.search_dirs {
             roots.push(d.join("share"));
             roots.push(d.join("../share/qemu"));
+            roots.push(d.clone());
         }
         roots.extend(
             ["/usr/share/OVMF", "/usr/share/qemu", "/usr/share/AAVMF", "/usr/share/edk2/ovmf",
@@ -869,6 +876,22 @@ mod tests {
         arm.sound = true;
         let a = build_args(&arm, Path::new("d"), &host, &o).join(" ");
         assert!(a.contains("usb-audio,audiodev=snd0,bus=xhci.0"));
+    }
+
+    #[test]
+    fn bundled_secure_boot_firmware_has_microsoft_keys() {
+        // Zelfde firmware als de Windows- en macOS-installers meeleveren.
+        let fw = Path::new(env!("CARGO_MANIFEST_DIR")).join("../firmware/x86_64");
+        let loc = QemuLocator { search_dirs: vec![fw.clone()], bundled: None };
+        let f = loc.uefi(Arch::X86_64, true).expect("firmware gevonden");
+        assert!(f.secure && f.code.ends_with("OVMF_CODE_4M.secboot.fd") && f.vars_template.ends_with("OVMF_VARS_4M.ms.fd"));
+        // De Microsoft-certificaten staan echt in de NVRAM (UTF-16 "Microsoft").
+        let vars = std::fs::read(&f.vars_template).unwrap();
+        let needle: Vec<u8> = b"Microsoft Corporation".to_vec();
+        assert!(vars.windows(needle.len()).any(|w| w == needle.as_slice()), "MS-sleutels ingeschreven");
+        // Controlesom klopt met SHA256SUMS
+        let sums = std::fs::read_to_string(fw.join("SHA256SUMS")).unwrap();
+        assert!(sums.contains("OVMF_VARS_4M.ms.fd") && sums.contains("OVMF_CODE_4M.secboot.fd"));
     }
 
     #[test]

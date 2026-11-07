@@ -150,7 +150,7 @@ const WINDOWS_GUEST_CMD: &str = "@echo off\r\nrem YorVM: drivers en gedeelde map
 /// Linux: alle virtio-9p-mappen koppelen onder /mnt/<naam>.
 pub const LINUX_SHARES_SH: &str = include_str!("../scripts/guest-linux-shares.sh");
 
-pub const LINUX_SHARES_SERVICE: &str = "[Unit]\nDescription=YorVM: gedeelde mappen koppelen\nAfter=local-fs.target\n\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/yorvm-shares\nRemainAfterExit=yes\n\n[Install]\nWantedBy=multi-user.target\n";
+pub const LINUX_SHARES_SERVICE: &str = "[Unit]\nDescription=YorVM: gedeelde mappen koppelen\nAfter=local-fs.target network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/yorvm-shares\nRemainAfterExit=yes\n\n[Install]\nWantedBy=multi-user.target\n";
 
 #[derive(Serialize)]
 struct ShareEntry<'a> {
@@ -165,6 +165,9 @@ pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     std::fs::write(dir.join("Installeer YorVM.cmd"), WINDOWS_GUEST_CMD)?;
     let entries: Vec<ShareEntry> = shares.iter().map(|(n, u)| ShareEntry { name: n, url: u }).collect();
     std::fs::write(dir.join("shares.json"), serde_json::to_string_pretty(&serde_json::json!({ "shares": entries }))?)?;
+    // Zelfde lijst voor Linux-guests (eenvoudig te lezen in een shell-script).
+    let txt: String = shares.iter().map(|(n, u)| format!("{n} {u}\n")).collect();
+    std::fs::write(dir.join("shares.txt"), txt)?;
     std::fs::write(
         dir.join("LEESMIJ.txt"),
         "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows zelf geïnstalleerd? Dubbelklik dan op \"Installeer YorVM.cmd\".\r\n",
@@ -189,6 +192,7 @@ mod tests {
         write_tools_dir(d.path(), &[("docs".into(), "http://10.0.2.2:41000/abc/docs".into())]).unwrap();
         let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(d.path().join("shares.json")).unwrap()).unwrap();
         assert_eq!(j["shares"][0]["url"], "http://10.0.2.2:41000/abc/docs");
+        assert_eq!(std::fs::read_to_string(d.path().join("shares.txt")).unwrap(), "docs http://10.0.2.2:41000/abc/docs\n");
         let ps = std::fs::read_to_string(d.path().join("yorvm-guest.ps1")).unwrap();
         assert!(ps.contains("\r\n") && ps.contains("virtio-win-guest-tools.exe"));
         assert!(windows_first_logon_command().len() < 1024, "FirstLogonCommands-limiet");

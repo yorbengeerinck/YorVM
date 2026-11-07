@@ -16,6 +16,8 @@ Doel: alles wat VMware Workstation en VirtualBox kunnen, gratis, op elk platform
 
 ## Functievergelijking
 
+Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk platform kan alles).
+
 ✅ = werkt en getest · 🧪 = gebouwd, nog niet op echte hardware getest · 🗺️ = roadmap
 
 | Functie | VirtualBox | VMware Workstation | YorVM |

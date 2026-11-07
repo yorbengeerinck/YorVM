@@ -1,10 +1,13 @@
 {
   "bundle": {
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "resources": {
       "qemu/": "qemu/",
       "drivers/": "drivers/",
-      "../../core/scripts/windows-setup.ps1": "setup/windows-setup.ps1"
+      "../../core/scripts/windows-setup.ps1": "setup/windows-setup.ps1",
+      "../../firmware/x86_64/": "firmware/x86_64/"
     },
     "windows": {
       "nsis": {

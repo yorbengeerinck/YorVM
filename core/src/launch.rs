@@ -227,11 +227,16 @@ pub fn start_with(
         _ => Vec::new(),
     };
 
-    // --- Windows-guest: YorVM-station + virtio-win-cd (drivers, klembord, resolutie) ---
-    if vm.windows_guest {
+    // --- YorVM-station in de guest ---
+    // Windows-guest: altijd (drivers + gedeelde mappen), plus de virtio-win-cd.
+    // Linux-guest: alleen als 9p niet kan (Windows-host), voor gedeelde mappen via WebDAV.
+    let needs_tools = vm.windows_guest || (!share_urls.is_empty() && !opts.virtfs);
+    if needs_tools {
         let td = dir.join("guest-tools");
         crate::guest::write_tools_dir(&td, &share_urls)?;
         opts.tools_dir = Some(td);
+    }
+    if vm.windows_guest {
         opts.extra_cd = crate::guest::virtio_win(store.root());
     }
 
