@@ -308,14 +308,22 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 auto: !installed,
                 needs_reboot: true,
             });
+            // USB: UsbDk (x64) of usbipd-win (ARM64, of x64 zonder UsbDk).
             let dk = crate::usbredir::usbdk_installed();
+            let ip = crate::usbip::usbipd_installed();
+            let runs = ip && crate::usbip::usbipd_running();
             out.push(Check {
-                key: "usbdk",
-                title: "USB-doorgifte (UsbDk)".into(),
-                ok: dk,
-                detail: if dk { "Geïnstalleerd: apparaten worden uitgeleend en komen vanzelf terug.".into() } else { "Nog niet geïnstalleerd.".into() },
-                auto: !dk && bundled(r"drivers\UsbDk_x64.msi").is_some(),
-                needs_reboot: false,
+                key: "usb",
+                title: "USB-doorgifte".into(),
+                ok: dk || runs,
+                detail: match (dk, ip, runs) {
+                    (true, _, _) => "Klaar (UsbDk): apparaten worden uitgeleend en komen vanzelf terug.".into(),
+                    (false, true, true) => "Klaar (usbipd-win): apparaten worden uitgeleend en komen vanzelf terug.".into(),
+                    (false, true, false) => "usbipd-win is geïnstalleerd, maar de dienst draait niet: herstart je computer.".into(),
+                    _ => "Nog niet geïnstalleerd.".into(),
+                },
+                auto: !dk && !ip && (bundled(r"drivers\UsbDk_x64.msi").is_some() || bundled(r"drivers\usbipd-win.msi").is_some()),
+                needs_reboot: ip && !runs,
             });
             let tap = tapinstall().exists();
             out.push(Check {
@@ -331,7 +339,9 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
             let q = loc.img().is_ok() && loc.system(host.arch.unwrap_or(Arch::X86_64)).is_ok();
             out.push(Check { key: "qemu", title: "QEMU".into(), ok: q, detail: if q { "Geïnstalleerd.".into() } else { "Ontbreekt: zonder QEMU kan YorVM geen VM's starten.".into() }, auto: !q, needs_reboot: false });
             let kvm = Path::new("/dev/kvm");
-            let kvm_ok = !kvm.exists() || writable(kvm);
+            // Zonder /dev/kvm kan YorVM het niet zelf oplossen, maar de gebruiker
+            // moet het wel weten (BIOS): dus niet als in orde tonen.
+            let kvm_ok = kvm.exists() && writable(kvm);
             out.push(Check {
                 key: "kvm",
                 title: "Hardwareversnelling (KVM)".into(),
@@ -365,8 +375,16 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                     needs_reboot: false,
                 });
             }
-            let tpm = loc.swtpm().is_some();
-            out.push(Check { key: "swtpm", title: "Virtuele TPM (Windows 11)".into(), ok: tpm, detail: if tpm { "Geïnstalleerd.".into() } else { "swtpm ontbreekt (Windows 11 installeert dan via een omweg).".into() }, auto: !tpm, needs_reboot: false });
+            let sw = loc.swtpm().is_some();
+            let tpm = sw || loc.tpm(host.arch.unwrap_or(crate::vm::Arch::X86_64)).is_some();
+            out.push(Check {
+                key: "swtpm",
+                title: "Virtuele TPM (Windows 11)".into(),
+                ok: tpm,
+                detail: if sw { "Geïnstalleerd (swtpm).".into() } else if tpm { "Klaar (ingebouwde TPM van YorVM).".into() } else { "swtpm ontbreekt (Windows 11 installeert dan via een omweg).".into() },
+                auto: !tpm,
+                needs_reboot: false,
+            });
         }
         HostOs::MacOs => {
             let vmnet = vmnet_binary(loc).is_some();
@@ -397,7 +415,9 @@ pub fn fix(host: &HostInfo) -> Result<()> {
             let script = temp_script("yorvm-setup.ps1", WINDOWS_SETUP)?;
             let tap = bundled(r"drivers\tap-windows.exe").map(|p| p.display().to_string()).unwrap_or_default();
             let usbdk = bundled(r"drivers\UsbDk_x64.msi").map(|p| p.display().to_string()).unwrap_or_default();
-            match run_elevated(host.os, &script, &["-TapInstaller".into(), tap, "-UsbDkMsi".into(), usbdk]) {
+            let usbipd = bundled(r"drivers\usbipd-win.msi").map(|p| p.display().to_string()).unwrap_or_default();
+            let args = ["-TapInstaller".into(), tap, "-UsbDkMsi".into(), usbdk, "-UsbipdMsi".into(), usbipd];
+            match run_elevated(host.os, &script, &args) {
                 // 3010: gelukt, herstart nodig (WHPX); de app meldt dat zelf.
                 Err(e) if e.to_string().contains("3010") => Ok(()),
                 other => other,

@@ -13,7 +13,15 @@ PREFIX=/clangarm64
 rm -rf "$DEST"
 mkdir -p "$DEST/share"
 
+# Met YORVM_QEMU_TPM=1: eerst QEMU met TPM en yorvm-tpm zelf bouwen
+# (30 tot 60 minuten). Zonder: het gewone MSYS2-pakket, zonder TPM.
+if [ "${YORVM_QEMU_TPM:-0}" = "1" ]; then
+  bash "$ROOT/scripts/build-qemu-windows-tpm.sh"
+fi
+
 BINS=(qemu-system-aarch64 qemu-system-x86_64 qemu-img)
+# yorvm-tpm (software-TPM) als die er is.
+[ -f "$PREFIX/bin/yorvm-tpm.exe" ] && BINS+=(yorvm-tpm)
 for b in "${BINS[@]}"; do
   cp "$PREFIX/bin/$b.exe" "$DEST/"
 done
@@ -50,6 +58,11 @@ Deze map bevat $VERSION_LINE (MSYS2 CLANGARM64-build), gelicentieerd onder de GN
 Broncode: https://www.qemu.org/download/#source
 Build-recept: https://github.com/msys2/MINGW-packages/tree/master/mingw-w64-qemu
 EOF
+if [ -f "$DEST/yorvm-tpm.exe" ]; then
+  # Aangepaste QEMU (GPL): de wijzigingen gaan mee, plus libtpms (BSD-3-Clause).
+  mkdir -p "$DEST/patches" && cp "$ROOT"/patches/qemu/*.patch "$DEST/patches/"
+  echo "Gebouwd met de YorVM-patches in patches/ (TPM op Windows). yorvm-tpm.exe bevat libtpms (BSD-3-Clause, https://github.com/stefanberger/libtpms)." >> "$DEST/QEMU-LICENSE-INFO.txt"
+fi
 
 echo "QEMU gebundeld in $DEST ($(du -sh "$DEST" | cut -f1))"
 
@@ -63,4 +76,20 @@ case "$SIG" in
   *) echo "::warning::TAP-driver niet geldig ondertekend ($SIG); bridged netwerk moet dan later via de app"; rm -f "$DRV/tap-windows.exe" ;;
 esac
 echo "tap-windows.exe: TAP-Windows-driver van OpenVPN Inc. (tap-windows6), GPL-2.0. Broncode: https://github.com/OpenVPN/tap-windows6" > "$DRV/LICENSE-INFO.txt"
+
+# usbipd-win (ARM64): USB-doorgifte op Windows ARM, waar UsbDk niet bestaat.
+# Vaste versie met controlesom; daarna ook de handtekening.
+USBIPD_VER=5.3.0
+USBIPD_SHA=efd7c4eb99b144c1623e616064a7b262f83d0994b0d7fde16c95d4b07528b24d
+curl -fsSL -o "$DRV/usbipd-win.msi" "https://github.com/dorssel/usbipd-win/releases/download/v$USBIPD_VER/usbipd-win_${USBIPD_VER}_arm64.msi"
+if [ "$(sha256sum "$DRV/usbipd-win.msi" | cut -d' ' -f1)" != "$USBIPD_SHA" ]; then
+  echo "::warning::controlesom van usbipd-win klopt niet; USB op ARM64 moet dan later"; rm -f "$DRV/usbipd-win.msi"
+else
+  SIG="$(powershell.exe -NoProfile -Command "(Get-AuthenticodeSignature '$(cygpath -w "$DRV/usbipd-win.msi")').Status")"
+  case "$SIG" in
+    Valid*) echo "usbipd-win klaar" ;;
+    *) echo "::warning::usbipd-win niet geldig ondertekend ($SIG)"; rm -f "$DRV/usbipd-win.msi" ;;
+  esac
+fi
+echo "usbipd-win.msi: usbipd-win van Frans van Dorsselaer, GPL-3.0. Broncode: https://github.com/dorssel/usbipd-win" >> "$DRV/LICENSE-INFO.txt"
 

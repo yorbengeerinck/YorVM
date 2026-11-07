@@ -88,6 +88,27 @@ impl QemuLocator {
         self.find("swtpm")
     }
 
+    /// Welke software-TPM deze computer voor `arch` kan gebruiken.
+    ///
+    /// - Linux/macOS: swtpm, anders yorvm-tpm (via een Unix-socket, werkt
+    ///   met elke QEMU).
+    /// - Windows: yorvm-tpm via TCP, alleen met de QEMU-build van YorVM
+    ///   (gewone Windows-builds van QEMU hebben geen TPM; zie `patches/qemu`).
+    ///
+    /// `YORVM_TPM=yorvm` dwingt yorvm-tpm af (tests, probleemoplossing).
+    pub fn tpm(&self, arch: Arch) -> Option<TpmBin> {
+        let windows = cfg!(windows);
+        let force_own = std::env::var("YORVM_TPM").is_ok_and(|v| v == "yorvm");
+        if !windows && !force_own && let Some(p) = self.swtpm() {
+            return Some(TpmBin::Swtpm(p));
+        }
+        let own = self.find("yorvm-tpm")?;
+        let has_emulator = crate::devices::qemu_help(self, arch, &["-tpmdev", "help"])
+            .split_whitespace()
+            .any(|w| w == "emulator");
+        has_emulator.then_some(TpmBin::Yorvm(own))
+    }
+
     /// Data-map voor `-L` (alleen bij een meegebundelde QEMU nodig).
     pub fn data_dir(&self) -> Option<PathBuf> {
         self.bundled.as_ref().map(|b| b.join("share")).filter(|p| p.is_dir())
@@ -170,8 +191,8 @@ pub struct LaunchOptions {
     /// UEFI: (code, persoonlijke kopie van de vars).
     pub firmware: Option<(PathBuf, PathBuf)>,
     pub secure_boot: bool,
-    /// Socket van een draaiende swtpm.
-    pub tpm_socket: Option<PathBuf>,
+    /// Verbinding met een draaiende software-TPM.
+    pub tpm: Option<TpmEndpoint>,
     /// Map met autounattend.xml (Windows 11-controles overslaan zonder TPM).
     pub unattend_dir: Option<PathBuf>,
     /// `-L`-map voor meegebundelde QEMU.
@@ -226,7 +247,7 @@ impl LaunchOptions {
     pub fn simple(qmp_port: u16, display: Display) -> Self {
         LaunchOptions {
             qmp_port, display, boot_from_iso: false, firmware: None, secure_boot: false,
-            tpm_socket: None, unattend_dir: None, data_dir: None, accel: None,
+            tpm: None, unattend_dir: None, data_dir: None, accel: None,
             clipboard: false,
             events_port: None,
             yornet_ports: HashMap::new(),
@@ -501,11 +522,21 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     }
 
     // TPM 2.0
-    if let Some(sock) = &opts.tpm_socket {
+    if let Some(ep) = &opts.tpm {
         push("-chardev");
-        push(&format!("socket,id=chrtpm,path={}", sock.display()));
-        push("-tpmdev");
-        push("emulator,id=tpm0,chardev=chrtpm");
+        match ep {
+            TpmEndpoint::Unix(sock) => {
+                push(&format!("socket,id=chrtpm,path={}", sock.display()));
+                push("-tpmdev");
+                push("emulator,id=tpm0,chardev=chrtpm");
+            }
+            // Windows: controle én commando's over TCP (QEMU-patch data-addr).
+            TpmEndpoint::Tcp { ctrl, data } => {
+                push(&format!("socket,id=chrtpm,host=127.0.0.1,port={ctrl}"));
+                push("-tpmdev");
+                push(&format!("emulator,id=tpm0,chardev=chrtpm,data-addr=127.0.0.1:{data}"));
+            }
+        }
         push("-device");
         push(if vm.arch == Arch::X86_64 { "tpm-tis,tpmdev=tpm0" } else { "tpm-tis-device,tpmdev=tpm0" });
     }
@@ -612,6 +643,87 @@ pub fn log_tail(log: &Path, lines: usize) -> String {
     all[all.len().saturating_sub(lines)..].join("\n")
 }
 
+/// Software-TPM die YorVM kan starten.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TpmBin {
+    Swtpm(PathBuf),
+    Yorvm(PathBuf),
+}
+
+/// Waar QEMU de TPM vindt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TpmEndpoint {
+    /// Controlesocket; het commandokanaal gaat via CMD_SET_DATAFD.
+    Unix(PathBuf),
+    /// Twee lokale TCP-poorten (Windows).
+    Tcp { ctrl: u16, data: u16 },
+}
+
+/// Start de gekozen TPM voor een VM; hij stopt vanzelf als QEMU stopt.
+pub fn spawn_tpm(bin: &TpmBin, state_dir: &Path) -> Result<(Child, TpmEndpoint)> {
+    match bin {
+        TpmBin::Swtpm(p) => spawn_swtpm(p, state_dir).map(|(c, s)| (c, TpmEndpoint::Unix(s))),
+        TpmBin::Yorvm(p) => spawn_yorvm_tpm(p, state_dir),
+    }
+}
+
+/// Start yorvm-tpm en lees de poorten (of het socketpad) uit zijn eerste regel.
+pub fn spawn_yorvm_tpm(bin: &Path, state_dir: &Path) -> Result<(Child, TpmEndpoint)> {
+    use std::io::BufRead;
+    std::fs::create_dir_all(state_dir)?;
+    let mut cmd = Command::new(bin);
+    cmd.arg("--state").arg(state_dir);
+    if !cfg!(windows) {
+        cmd.arg("--ctrl").arg(format!("unix:{}", state_dir.join("yorvm-tpm.sock").display()));
+    }
+    let mut child = background(&mut cmd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let out = child.stdout.take().ok_or_else(|| Error::Qemu("yorvm-tpm zonder uitvoer".into()))?;
+    if let Some(mut e) = child.stderr.take() {
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut e, &mut std::io::sink());
+        });
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let mut r = std::io::BufReader::new(out);
+        let _ = r.read_line(&mut line);
+        let _ = tx.send(line);
+        let _ = std::io::copy(&mut r, &mut std::io::sink());
+    });
+    let line = match rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(l) => l,
+        Err(_) => {
+            let _ = child.kill();
+            return Err(Error::Qemu("yorvm-tpm startte niet op tijd".into()));
+        }
+    };
+    parse_tpm_banner(&line).ok_or_else(|| {
+        let _ = child.kill();
+        Error::Qemu(format!("yorvm-tpm: onverwachte uitvoer {line:?}"))
+    }).map(|ep| (child, ep))
+}
+
+/// `YORVM-TPM ctrl=40875 data=36095` of `YORVM-TPM ctrl=/pad/yorvm-tpm.sock`.
+pub fn parse_tpm_banner(line: &str) -> Option<TpmEndpoint> {
+    let rest = line.trim().strip_prefix("YORVM-TPM ")?;
+    let mut ctrl = None;
+    let mut data = None;
+    for part in rest.split_whitespace() {
+        if let Some(v) = part.strip_prefix("ctrl=") {
+            ctrl = Some(v.to_string());
+        } else if let Some(v) = part.strip_prefix("data=") {
+            data = v.parse::<u16>().ok();
+        }
+    }
+    let ctrl = ctrl?;
+    match (ctrl.parse::<u16>(), data) {
+        (Ok(c), Some(d)) => Some(TpmEndpoint::Tcp { ctrl: c, data: d }),
+        (Err(_), None) => Some(TpmEndpoint::Unix(PathBuf::from(ctrl))),
+        _ => None,
+    }
+}
+
 /// Start swtpm voor een VM. Stopt vanzelf (`--terminate`) zodra QEMU de
 /// verbinding sluit. De TPM-staat blijft bewaard in `state_dir`.
 pub fn spawn_swtpm(swtpm: &Path, state_dir: &Path) -> Result<(Child, PathBuf)> {
@@ -698,6 +810,14 @@ pub const WIN11_BYPASS_UNATTEND: &str = r#"<?xml version="1.0" encoding="utf-8"?
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn tpm_banner_and_windows_tcp_args() {
+        assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=40875 data=36095\n"), Some(TpmEndpoint::Tcp { ctrl: 40875, data: 36095 }));
+        assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=/vm/tpm/yorvm-tpm.sock"), Some(TpmEndpoint::Unix("/vm/tpm/yorvm-tpm.sock".into())));
+        assert_eq!(parse_tpm_banner("iets anders"), None);
+        assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=12"), None, "TCP zonder datapoort");
+    }
     use super::*;
     use crate::templates;
 
@@ -757,7 +877,8 @@ mod tests {
         let mut o = opts();
         o.secure_boot = true;
         o.firmware = Some(("code.fd".into(), "vars.fd".into()));
-        o.tpm_socket = Some("/vm/tpm/swtpm.sock".into());
+        // Windows: yorvm-tpm via TCP (QEMU-patch data-addr).
+        o.tpm = Some(TpmEndpoint::Tcp { ctrl: 41001, data: 41002 });
         o.display = Display::InApp { vnc_display: 12, ws_port: 6080 };
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("-machine q35,smm=on"));
@@ -765,6 +886,8 @@ mod tests {
         assert!(a.contains("-accel whpx -accel tcg"));
         assert!(a.contains("-cpu max"));
         assert!(a.contains("tpm-tis,tpmdev=tpm0"));
+        assert!(a.contains("-chardev socket,id=chrtpm,host=127.0.0.1,port=41001"));
+        assert!(a.contains("-tpmdev emulator,id=tpm0,chardev=chrtpm,data-addr=127.0.0.1:41002"));
         assert!(a.contains("-display none -vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on"));
     }
 

@@ -11,6 +11,7 @@
 //!   yorvm-cli nets                 (YorNet-netwerken)
 //!   yorvm-cli usb                  (aangesloten USB-apparaten)
 //!   yorvm-cli switch               (losse virtuele switch; drukt de poort af)
+//!   yorvm-cli selftest             (zelftest van deze computer; rapport op stdout)
 //!
 //! Versleutelde VM's: wachtwoord via de omgevingsvariabele YORVM_PASSWORD
 //! (nooit als argument: dat is zichtbaar voor andere programma's).
@@ -114,7 +115,15 @@ fn run() -> Result<()> {
                 println!("{:04x}:{:04x}  {}", d.vendor_id, d.product_id, d.name);
             }
         }
-        _ => println!("gebruik: yorvm-cli <host|templates|create|list|args|start|snapshot|delete|nets|usb> ..."),
+        "selftest" => {
+            let host = HostInfo::detect();
+            let r = yorvm_core::selftest::run(&loc, &host, env!("CARGO_PKG_VERSION"), &|t| eprintln!("... {t}"));
+            print!("{}", r.text());
+            if r.failures() > 0 {
+                std::process::exit(2);
+            }
+        }
+        _ => println!("gebruik: yorvm-cli <host|templates|create|list|args|start|snapshot|delete|nets|usb|selftest> ..."),
     }
     Ok(())
 }

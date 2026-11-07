@@ -965,7 +965,7 @@ function renderChecks() {
   banner.classList.remove('hidden');
 }
 async function loadChecks() {
-  checks = await invoke('host_checks').catch(() => []);
+  checks = (await invoke('host_checks').catch(() => [])) ?? [];
   renderChecks();
 }
 $('setup-later').onclick = () => { $('setup-banner').dataset.later = '1'; renderChecks(); };
@@ -994,3 +994,39 @@ $('update-go').onclick = async () => {
 };
 
 init().catch((e) => toast('Opstarten mislukt: ' + e, true));
+
+// ---------- Zelftest ----------
+let selftestText = '';
+async function runSelftest() {
+  const list = $('selftest-list');
+  list.innerHTML = '<li class="muted">Bezig met testen…</li>';
+  $('selftest-saved').textContent = '';
+  $('selftest-run').disabled = true;
+  try {
+    const r = await invoke('run_selftest');
+    selftestText = r.text;
+    list.innerHTML = '';
+    for (const i of r.report.items) {
+      const li = document.createElement('li');
+      li.className = 'st-' + i.status;
+      const head = document.createElement('strong');
+      head.textContent = i.title;
+      const det = document.createElement('span');
+      det.className = 'muted small';
+      det.textContent = i.detail;
+      li.append(head, det);
+      list.append(li);
+    }
+    $('selftest-saved').textContent = r.saved ? `Rapport bewaard: ${r.saved}` : '';
+  } catch (e) {
+    list.innerHTML = '';
+    toast(String(e), true);
+  } finally {
+    $('selftest-run').disabled = false;
+  }
+}
+$('btn-selftest').onclick = () => { $('selftest-dialog').showModal(); runSelftest(); };
+$('selftest-run').onclick = runSelftest;
+$('selftest-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(selftestText); toast('Gekopieerd'); } catch { toast('Kopiëren lukte niet', true); }
+};

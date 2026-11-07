@@ -12,6 +12,11 @@
 //!   het verkeer over een lokale TCP-verbinding naar QEMU (`usb-redir`).
 //!   usbredirect zet de UsbDk-backend op Windows zelf aan.
 //!
+//! Op Windows ARM64 bestaat UsbDk niet. Daar (en op x64 als UsbDk ontbreekt)
+//! leent **usbipd-win** het apparaat uit via USB/IP, en vertaalt YorVM dat
+//! zelf naar usbredir (zie [`crate::usbip`]). Voor QEMU is het hetzelfde
+//! `usb-redir`-apparaat.
+//!
 //! Op Linux en macOS blijft `usb-host` (geen extra driver nodig).
 
 use std::path::PathBuf;
@@ -28,12 +33,57 @@ pub fn usbdk_installed() -> bool {
     pf.join("UsbDk Runtime Library").join("UsbDkController.exe").exists()
 }
 
+/// Hoe een apparaat aan QEMU's usb-redir geleend wordt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backend {
+    /// UsbDk + usbredirect (Windows x64).
+    UsbDk,
+    /// usbipd-win + de eigen USB/IP-brug (Windows ARM64, of x64 zonder UsbDk).
+    UsbIp,
+}
+
+/// Welke weg deze computer heeft (alleen Windows).
+pub fn backend(loc: &QemuLocator, host: &HostInfo, arch: Arch) -> Option<Backend> {
+    if host.os != HostOs::Windows || !crate::devices::supports_device(loc, arch, "usb-redir") {
+        return None;
+    }
+    if loc.find("usbredirect").is_some() && usbdk_installed() {
+        Some(Backend::UsbDk)
+    } else if crate::usbip::usbipd_installed() {
+        Some(Backend::UsbIp)
+    } else {
+        None
+    }
+}
+
 /// Kan deze computer USB via usbredir doorgeven?
 pub fn available(loc: &QemuLocator, host: &HostInfo, arch: Arch) -> bool {
-    host.os == HostOs::Windows
-        && loc.find("usbredirect").is_some()
-        && usbdk_installed()
-        && crate::devices::supports_device(loc, arch, "usb-redir")
+    backend(loc, host, arch).is_some()
+}
+
+/// Een lopende uitlening (proces of eigen brug).
+pub enum Redirector {
+    Process(Child),
+    Bridge(Box<crate::usbip::Bridge>),
+}
+
+impl Redirector {
+    /// Apparaat teruggeven aan de host.
+    pub fn stop(&mut self) {
+        match self {
+            Redirector::Process(c) => {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            Redirector::Bridge(b) => b.stop(),
+        }
+    }
+}
+
+impl Drop for Redirector {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 /// Id van de chardev in QEMU voor een apparaat.
@@ -66,8 +116,25 @@ pub fn qmp_device_add(dev: &UsbDevice) -> serde_json::Value {
     serde_json::json!({ "driver": "usb-redir", "chardev": chardev_id(dev), "id": dev.qemu_id(), "bus": "xhci.0" })
 }
 
+/// Leen een apparaat uit aan QEMU (dat op `port` luistert).
+pub fn spawn(loc: &QemuLocator, dev: &UsbDevice, port: u16, backend: Backend) -> Result<Redirector> {
+    match backend {
+        Backend::UsbDk => spawn_usbredirect(loc, dev, port).map(Redirector::Process),
+        Backend::UsbIp => {
+            let busid = crate::usbip::prepare_windows(dev)?;
+            let b = crate::usbip::Bridge::start(
+                &format!("127.0.0.1:{}", crate::usbip::USBIPD_PORT),
+                &busid,
+                &format!("127.0.0.1:{port}"),
+                crate::usbip::BridgeOptions::default(),
+            )?;
+            Ok(Redirector::Bridge(Box::new(b)))
+        }
+    }
+}
+
 /// Start usbredirect voor één apparaat (verbindt met QEMU op `port`).
-pub fn spawn(loc: &QemuLocator, dev: &UsbDevice, port: u16) -> Result<Child> {
+fn spawn_usbredirect(loc: &QemuLocator, dev: &UsbDevice, port: u16) -> Result<Child> {
     let bin = loc.find("usbredirect").ok_or_else(|| crate::Error::QemuNotFound("usbredirect".into()))?;
     let mut child = background_cmd(bin)
         .arg("--device")

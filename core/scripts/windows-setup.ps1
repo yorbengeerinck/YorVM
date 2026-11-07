@@ -1,4 +1,4 @@
-param([string]$TapInstaller = "", [string]$UsbDkMsi = "")
+param([string]$TapInstaller = "", [string]$UsbDkMsi = "", [string]$UsbipdMsi = "")
 $ErrorActionPreference = 'Continue'
 Start-Transcript -Path (Join-Path $env:TEMP 'yorvm-setup.log') -Force | Out-Null
 $reboot = $false
@@ -15,6 +15,13 @@ if (-not (Test-Path "$env:ProgramFiles\TAP-Windows\bin\tapinstall.exe") -and $Ta
 # zonder hun driver te vervangen. Windows krijgt ze daarna vanzelf terug.
 if (-not (Test-Path "$env:ProgramFiles\UsbDk Runtime Library\UsbDkController.exe") -and $UsbDkMsi -and (Test-Path $UsbDkMsi)) {
   $p = Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$UsbDkMsi`"", '/qn', '/norestart' -Wait -PassThru
+  if ($p.ExitCode -eq 3010) { $reboot = $true }
+}
+# usbipd-win (Frans van Dorsselaer, gesigneerd, ook voor ARM64): USB-uitlening
+# waar UsbDk niet bestaat (Windows op ARM) of niet geïnstalleerd raakte.
+$dk = Test-Path "$env:ProgramFiles\UsbDk Runtime Library\UsbDkController.exe"
+if (-not $dk -and -not (Test-Path "$env:ProgramFiles\usbipd-win\usbipd.exe") -and $UsbipdMsi -and (Test-Path $UsbipdMsi)) {
+  $p = Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$UsbipdMsi`"", '/qn', '/norestart' -Wait -PassThru
   if ($p.ExitCode -eq 3010) { $reboot = $true }
 }
 Stop-Transcript | Out-Null

@@ -128,3 +128,16 @@ dialog { max-height: 92vh; overflow-y: auto; }
 .share-box code { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: var(--bg); font-size: 12px; word-break: break-all; user-select: all; }
 .pf-table select { min-width: 74px; }
 .update-banner button { white-space: nowrap; }
+
+/* Zelftest */
+.selftest-list { list-style: none; padding: 0; margin: 12px 0; max-height: 50vh; overflow: auto; }
+.selftest-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 8px 30px; border-radius: 8px; position: relative; }
+.selftest-list li + li { margin-top: 4px; }
+.selftest-list li::before { position: absolute; left: 10px; top: 8px; font-weight: 700; }
+.selftest-list li.st-ok::before { content: "✓"; color: #2e9d5b; }
+.selftest-list li.st-warn::before { content: "!"; color: #c98a00; }
+.selftest-list li.st-fail::before { content: "✗"; color: #d0453a; }
+.selftest-list li.st-skip::before { content: "·"; color: #888; }
+.selftest-list li.st-fail { background: rgba(208, 69, 58, 0.08); }
+.selftest-list li.st-warn { background: rgba(201, 138, 0, 0.08); }
+.selftest-list li .small { white-space: pre-wrap; }

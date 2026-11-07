@@ -42,7 +42,7 @@ pub fn usb_devices() -> Vec<HostUsbDevice> {
 /// Uitleg bij USB-doorgifte op dit platform.
 pub fn usb_help(os: HostOs) -> &'static str {
     match os {
-        HostOs::Windows => "Windows: het apparaat moet de WinUSB-driver gebruiken om het aan een VM te geven. Installeer die eenmalig met Zadig (zadig.akeo.ie) voor dat apparaat. Toetsenbord en muis van de host zelf kun je beter niet doorgeven.",
+        HostOs::Windows => "Windows: het apparaat wordt tijdelijk aan de VM uitgeleend en komt daarna vanzelf terug, zonder andere driver. Op Windows met ARM-processor vraagt Windows één keer per soort apparaat toestemming. Toetsenbord en muis van de host zelf kun je beter niet doorgeven.",
         HostOs::MacOs => "macOS: apparaten die macOS zelf gebruikt (USB-sticks, toetsenborden) kunnen niet zomaar doorgegeven worden. Werp een USB-stick eerst uit in Finder.",
         HostOs::Linux => "Linux: je gebruiker heeft schrijfrechten op /dev/bus/usb nodig. Meestal: een udev-regel, of je gebruiker in de groep 'plugdev'.",
         _ => "USB-doorgifte is op dit systeem mogelijk niet beschikbaar.",

@@ -43,7 +43,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Netwerk volledig uit | ✅ | ✅ | ✅ |
 | Gedeeld klembord | ✅ (Guest Additions) | ✅ (Tools) | 🧪 (spice-vdagent; getest t/m het kanaal, nog niet met een echte guest) |
 | Scherm in de app | ✅ | ✅ | ✅ |
-| UEFI + Secure Boot + TPM 2.0 (Windows 11) | ✅ | ✅ | ✅ (getest t/m firmware) |
+| UEFI + Secure Boot + TPM 2.0 (Windows 11) | ✅ | ✅ | ✅ (getest t/m firmware); op Windows-hosts met de eigen yorvm-tpm (🧪) |
 | Eigen QEMU-argumenten (volledige controle) | ❌ | ❌ (alleen .vmx bewerken) | ✅ |
 | Geen account / geen telemetrie | ✅ | ❌ (Broadcom-account) | ✅ |
 | Open source | ✅ (behalve Extension Pack) | ❌ | ✅ |
@@ -52,7 +52,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Meerdere netwerkkaarten per VM | ✅ | ✅ | ✅ tot 8, vast MAC-adres per kaart |
 | Gedeelde mappen | ✅ | ✅ | ✅ virtio-9p (Linux-guests) + WebDAV (elke guest, elke host); bij automatische installatie meteen gekoppeld |
 | Guest-drivers (zoals Guest Additions / VMware Tools) | handmatig | handmatig of automatisch | 🧪 Windows: virtio-win wordt opgehaald en vanzelf geïnstalleerd; Linux: standaard aanwezig |
-| USB-doorgifte | ✅ (Extension Pack) | ✅ | 🧪 bij start en live, zonder extra pakket. Windows: apparaat wordt uitgeleend via UsbDk (geen driverwissel), installer regelt alles |
+| USB-doorgifte | ✅ (Extension Pack) | ✅ | 🧪 bij start en live, zonder extra pakket. Windows: apparaat wordt uitgeleend (UsbDk op x64, usbipd-win op ARM64; geen driverwissel), installer regelt alles |
 | Slepen en neerzetten van bestanden | ✅ | ✅ | 🗺️ golf 3 |
 | Automatische schermresolutie | ✅ | ✅ | 🧪 (VNC SetDesktopSize + virtio-GPU) |
 | Geluid | ✅ | ✅ | 🧪 (HDA op x86, USB-audio op ARM; backend per OS automatisch) |
@@ -66,6 +66,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Automatische Windows/Linux-installatie (unattended) | ✅ | ✅ (Easy Install) | 🧪 Windows 10/11 (x64/ARM), Ubuntu, Debian |
 | Automatische updates | ✅ | ❌ (kapot sinds Broadcom) | 🧪 ondertekend (Tauri-updater); werkt zodra releases publiek staan |
 | PCI/GPU-doorgifte | ❌ | ❌ | 🗺️ golf 4 (Linux-host, VFIO) |
+| Zelftest van de computer (echte proef-VM, rapport om door te sturen) | ❌ | ❌ | ✅ |
 
 ## Golven
 

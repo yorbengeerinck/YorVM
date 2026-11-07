@@ -102,7 +102,7 @@ async fn host_info(app: tauri::AppHandle) -> Result<HostView, String> {
         app_name: yorvm_core::APP_NAME,
         qemu_found: s.loc.img().is_ok(),
         qemu_bundled: s.loc.bundled.is_some(),
-        swtpm_found: s.loc.swtpm().is_some(),
+        swtpm_found: s.loc.tpm(s.host.arch.unwrap_or(yorvm_core::vm::Arch::X86_64)).is_some(),
         data_dir: s.store.root().display().to_string(),
         accel_help: launch::accel_help(&s.host),
     }
@@ -586,6 +586,25 @@ async fn host_checks(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup:
     blocking(app, |s| Ok(yorvm_core::hostsetup::checks(&s.host, &s.loc))).await
 }
 
+#[derive(Serialize)]
+struct SelftestView {
+    report: yorvm_core::selftest::Report,
+    text: String,
+    saved: Option<String>,
+}
+
+/// Zelftest van deze computer; het rapport komt ook op het bureaublad.
+#[tauri::command]
+async fn run_selftest(app: tauri::AppHandle) -> Result<SelftestView, String> {
+    let version = app.package_info().version.to_string();
+    blocking(app, move |s| {
+        let report = yorvm_core::selftest::run(&s.loc, &s.host, &version, &|_| {});
+        let saved = yorvm_core::selftest::save_to_desktop(&report).ok().map(|p| p.display().to_string());
+        Ok(SelftestView { text: report.text(), report, saved })
+    })
+    .await
+}
+
 /// Los alles op wat automatisch kan (één toestemmingsvenster van het OS).
 #[tauri::command]
 async fn host_fix(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup::Check>, String> {
@@ -610,14 +629,21 @@ async fn host_usb(app: tauri::AppHandle) -> Result<UsbView, String> {
 }
 
 /// USB-apparaat nu aan een draaiende VM geven (of terugnemen).
-/// Windows: via UsbDk + usbredirect (apparaat wordt uitgeleend en komt daarna
-/// vanzelf terug); elders via QEMU's usb-host.
+/// Windows: via UsbDk + usbredirect (x64) of usbipd-win + de eigen USB/IP-brug
+/// (ARM64); het apparaat wordt uitgeleend en komt daarna vanzelf terug.
+/// Elders via QEMU's usb-host.
 #[tauri::command]
 async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id: u16, attach: bool) -> Result<(), String> {
     blocking(app, move |s| {
         let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
         let dev = yorvm_core::vm::UsbDevice { vendor_id, product_id, name: String::new() };
-        let redir = s.running.lock().unwrap().get(&id).and_then(|r| r.info.usb_mode.clone()).as_deref() == Some("redir");
+        let mode = s.running.lock().unwrap().get(&id).and_then(|r| r.info.usb_mode.clone());
+        let backend = match mode.as_deref() {
+            Some("redir") => Some(yorvm_core::usbredir::Backend::UsbDk),
+            Some("usbip") => Some(yorvm_core::usbredir::Backend::UsbIp),
+            _ => None,
+        };
+        let redir = backend.is_some();
         // macOS: USB-sticks als schijf (macOS houdt opslag anders zelf vast)
         use yorvm_core::macusb;
         if attach {
@@ -666,16 +692,23 @@ async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id:
                 let _ = q.execute("chardev-remove", Some(serde_json::json!({ "id": usbredir::chardev_id(&dev) })));
                 return Err(err(e));
             }
-            let child = usbredir::spawn(&s.loc, &dev, port).map_err(err)?;
+            let lent = match usbredir::spawn(&s.loc, &dev, port, backend.unwrap_or(usbredir::Backend::UsbDk)) {
+                Ok(l) => l,
+                Err(e) => {
+                    let _ = q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() })));
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    let _ = q.execute("chardev-remove", Some(serde_json::json!({ "id": usbredir::chardev_id(&dev) })));
+                    return Err(err(e));
+                }
+            };
             if let Some(r) = s.running.lock().unwrap().get_mut(&id) {
-                r.usb_redirs.insert(dev.qemu_id(), child);
+                r.usb_redirs.insert(dev.qemu_id(), lent);
             }
             Ok(())
         } else {
-            // Eerst het proces stoppen: UsbDk geeft het apparaat dan terug aan Windows.
-            if let Some(mut c) = s.running.lock().unwrap().get_mut(&id).and_then(|r| r.usb_redirs.remove(&dev.qemu_id())) {
-                let _ = c.kill();
-                let _ = c.wait();
+            // Eerst de uitlening stoppen: Windows krijgt het apparaat dan terug.
+            if let Some(mut l) = s.running.lock().unwrap().get_mut(&id).and_then(|r| r.usb_redirs.remove(&dev.qemu_id())) {
+                l.stop();
             }
             let _ = q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() })));
             std::thread::sleep(std::time::Duration::from_millis(300));
@@ -743,7 +776,8 @@ fn main() {
             get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk,
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
-            host_usb, usb_live, check_update, install_update, host_checks, host_fix, guest_tools_status
+            host_usb, usb_live, check_update, install_update, host_checks, host_fix, guest_tools_status,
+            run_selftest
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");

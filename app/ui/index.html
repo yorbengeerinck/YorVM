@@ -12,6 +12,7 @@
     <button id="btn-new" class="primary wide">+ Nieuwe VM</button>
     <button id="btn-import" class="wide">Importeren…</button>
     <button id="btn-nets" class="wide">🌐 YorNet-editor</button>
+    <button id="btn-selftest" class="wide">🩺 Zelftest</button>
     <nav id="vm-list" class="vm-list"></nav>
     <footer id="host-line" class="host-line"></footer>
   </aside>
@@ -320,6 +321,21 @@
       <div class="row end">
         <button type="button" class="cancel">Annuleren</button>
         <button type="submit" class="primary" id="pw-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Zelftest: automatische controle van deze computer -->
+  <dialog id="selftest-dialog" class="wide-dialog">
+    <form method="dialog">
+      <h2>Zelftest</h2>
+      <p class="muted small">YorVM start een kleine test-VM en controleert versnelling, TPM, netwerk, gedeelde mappen, versleuteling, geluid en USB. Duurt ongeveer een halve minuut.</p>
+      <ul id="selftest-list" class="selftest-list"></ul>
+      <p id="selftest-saved" class="muted small"></p>
+      <div class="row end">
+        <button type="button" id="selftest-copy">Kopiëren</button>
+        <button type="button" id="selftest-run" class="primary">Opnieuw</button>
+        <button type="submit">Sluiten</button>
       </div>
     </form>
   </dialog>

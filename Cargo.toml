@@ -1,3 +1,5 @@
 [workspace]
 resolver = "2"
-members = ["core", "app/src-tauri"]
+members = ["core", "app/src-tauri", "tpm"]
+# yorvm-tpm heeft libtpms nodig; alleen bouwen als je erom vraagt (-p yorvm-tpm).
+default-members = ["core", "app/src-tauri"]

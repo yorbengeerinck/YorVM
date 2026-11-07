@@ -99,8 +99,8 @@ pub struct RunningVm {
     pub log: PathBuf,
     /// WebDAV-server voor gedeelde mappen (stopt samen met de VM).
     pub share_server: Option<crate::share::ShareServer>,
-    /// Windows: usbredirect-processen per USB-apparaat (QEMU-id -> proces).
-    pub usb_redirs: std::collections::HashMap<String, Child>,
+    /// Windows: uitleningen per USB-apparaat (QEMU-id -> usbredirect of USB/IP-brug).
+    pub usb_redirs: std::collections::HashMap<String, crate::usbredir::Redirector>,
     /// macOS: USB-sticks die als schijf aan de VM hangen (QEMU-id -> "diskN").
     pub usb_disks: std::collections::HashMap<String, String>,
 }
@@ -109,9 +109,8 @@ impl RunningVm {
     /// USB-apparaten teruggeven aan de host (Windows: usbredirect stoppen,
     /// macOS: sticks opnieuw koppelen).
     fn release_usb(&mut self) {
-        for (_, mut c) in self.usb_redirs.drain() {
-            let _ = c.kill();
-            let _ = c.wait();
+        for (_, mut r) in self.usb_redirs.drain() {
+            r.stop();
         }
         for (_, disk) in self.usb_disks.drain() {
             crate::macusb::release(&disk);
@@ -186,7 +185,8 @@ pub fn start_with(
     // --- Apparaten die van de host en de QEMU-build afhangen ---
     use crate::devices;
     opts.usb_host = devices::supports_device(loc, vm.arch, "usb-host");
-    let redir = crate::usbredir::available(loc, host, vm.arch);
+    let redir_backend = crate::usbredir::backend(loc, host, vm.arch);
+    let redir = redir_backend.is_some();
     if redir {
         for d in &vm.usb_devices {
             opts.usb_redir_ports.insert(d.qemu_id(), qemu::free_port()?);
@@ -299,7 +299,7 @@ pub fn start_with(
     }
 
     // --- Antwoordbestand (alleen nodig bij Windows-installatie zonder TPM/SB) ---
-    let swtpm_bin = if vm.tpm { loc.swtpm() } else { None };
+    let swtpm_bin = if vm.tpm { loc.tpm(vm.arch) } else { None };
     let tpm_mode = match (vm.tpm, swtpm_bin.is_some(), boot_iso) {
         (false, _, _) => TpmMode::None,
         (true, true, _) => TpmMode::Emulated,
@@ -320,7 +320,7 @@ pub fn start_with(
     for (i, accel) in candidates.iter().enumerate() {
         let mut o = opts.clone();
         o.accel = Some(*accel);
-        match attempt(store, loc, host, vm, o, mode, swtpm_bin.as_deref(), &dir) {
+        match attempt(store, loc, host, vm, o, mode, swtpm_bin.as_ref(), &dir) {
             Ok(mut run) => {
                 run.info.accel_fallback = i > 0;
                 run.info.tpm = tpm_mode;
@@ -328,13 +328,20 @@ pub fn start_with(
                 run.info.audio = opts.audio.clone();
                 run.info.usb_host = opts.usb_host || redir;
                 run.usb_disks = std::mem::take(&mut mac_disks);
-                run.info.usb_mode = if redir { Some("redir".into()) } else if opts.usb_host { Some("host".into()) } else { None };
-                // Windows: apparaten via UsbDk uitlenen aan de VM.
-                for d in &vm.usb_devices {
-                    if let Some(port) = opts.usb_redir_ports.get(&d.qemu_id())
-                        && let Ok(c) = crate::usbredir::spawn(loc, d, *port) {
-                            run.usb_redirs.insert(d.qemu_id(), c);
-                        }
+                run.info.usb_mode = match redir_backend {
+                    Some(crate::usbredir::Backend::UsbDk) => Some("redir".into()),
+                    Some(crate::usbredir::Backend::UsbIp) => Some("usbip".into()),
+                    None if opts.usb_host => Some("host".into()),
+                    None => None,
+                };
+                // Windows: apparaten uitlenen aan de VM (UsbDk of usbipd-win).
+                if let Some(b) = redir_backend {
+                    for d in &vm.usb_devices {
+                        if let Some(port) = opts.usb_redir_ports.get(&d.qemu_id())
+                            && let Ok(r) = crate::usbredir::spawn(loc, d, *port, b) {
+                                run.usb_redirs.insert(d.qemu_id(), r);
+                            }
+                    }
                 }
                 run.info.unattended = unattended;
                 if unattended {
@@ -385,14 +392,14 @@ fn attempt(
     vm: &VmConfig,
     mut opts: LaunchOptions,
     mode: DisplayMode,
-    swtpm: Option<&std::path::Path>,
+    swtpm: Option<&qemu::TpmBin>,
     dir: &std::path::Path,
 ) -> Result<RunningVm> {
     let mut swtpm_child = None;
     if let Some(bin) = swtpm {
-        let (child, sock) = qemu::spawn_swtpm(bin, &dir.join("tpm"))?;
+        let (child, ep) = qemu::spawn_tpm(bin, &dir.join("tpm"))?;
         swtpm_child = Some(child);
-        opts.tpm_socket = Some(sock);
+        opts.tpm = Some(ep);
     }
 
     let password = qemu::random_password();
