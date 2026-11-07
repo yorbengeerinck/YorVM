@@ -102,7 +102,8 @@ Volledig overzicht, vergelijking met VirtualBox/VMware en roadmap: **[FEATURES.m
 - **Snapshot-boom** met takken en "je bent hier"
 - **Automatische installatie** van Windows 10/11, Ubuntu en Debian
 - **Ondertekende updates** van YorVM zelf (Tauri-updater)
-- **Niets apart installeren:** de installer (Windows: setup.exe, Linux: .deb/.rpm) zet hardwareversnelling, TAP-driver, USB- en KVM-rechten en bridge-rechten zelf klaar. Ontbreekt toch iets, dan toont de app "Nu regelen" (één toestemmingsvenster). Bridged netwerk maakt zelf de TAP-adapter, netwerkbrug of macOS-dienst aan.
+- **Drivers in Windows-VM's vanzelf:** YorVM haalt de virtio-win-cd (Red Hat/Fedora) één keer op; bij een automatische installatie installeert Windows daarmee zelf de drivers, klembord-agent en QEMU-agent, en koppelt het bij elke aanmelding de gedeelde mappen.
+- **Niets apart installeren:** de installer (Windows: setup.exe, Linux: .deb/.rpm) zet hardwareversnelling, TAP-driver, UsbDk (USB zonder driverwissel), USB- en KVM-rechten en bridge-rechten zelf klaar. Ontbreekt toch iets, dan toont de app "Nu regelen" (één toestemmingsvenster). Bridged netwerk maakt zelf de TAP-adapter, netwerkbrug of macOS-dienst aan.
 - **Gedeeld klembord** (spice-vdagent in de guest), werkt samen met live snapshots
 - **Scherm in de app** (noVNC, alleen 127.0.0.1, willekeurig wachtwoord per start) of een apart venster
 - **Windows 11**: UEFI + Secure Boot + TPM 2.0 via swtpm; zonder swtpm worden de setup-controles overgeslagen

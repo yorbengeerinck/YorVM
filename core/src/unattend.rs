@@ -412,12 +412,13 @@ pub fn windows_xml(setup: &UnattendedSetup, vm: &VmConfig, ui_language: &str) ->
         <Password><Value>{pw}</Value><PlainText>false</PlainText></Password>
       </AutoLogon>
       <FirstLogonCommands>
-{}{}{}      </FirstLogonCommands>
+{}{}{}{}      </FirstLogonCommands>
 "#,
         xml(setup.full_name()),
         cmd(1, r"reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f", "Gedeelde mappen van YorVM: grote bestanden toestaan"),
         cmd(2, "sc config WebClient start= auto", "Gedeelde mappen van YorVM: WebDAV-dienst automatisch"),
         cmd(3, "net start WebClient", "WebDAV-dienst starten"),
+        cmd(4, &crate::guest::windows_first_logon_command(), "YorVM: drivers installeren en gedeelde mappen koppelen"),
     );
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
@@ -458,7 +459,7 @@ fn yaml(s: &str) -> String {
 pub fn ubuntu_user_data(setup: &UnattendedSetup) -> String {
     let r = setup.region();
     format!(
-        "#cloud-config\n# Gemaakt door YorVM. Wordt na de installatie gewist.\nautoinstall:\n  version: 1\n  locale: {}\n  keyboard:\n    layout: {}\n  timezone: {}\n  identity:\n    hostname: {}\n    username: {}\n    realname: {}\n    password: {}\n  ssh:\n    install-server: true\n    allow-pw: true\n  storage:\n    layout:\n      name: direct\n  packages:\n    - spice-vdagent\n    - qemu-guest-agent\n    - davfs2\n  shutdown: reboot\n",
+        "#cloud-config\n# Gemaakt door YorVM. Wordt na de installatie gewist.\nautoinstall:\n  version: 1\n  locale: {}\n  keyboard:\n    layout: {}\n  timezone: {}\n  identity:\n    hostname: {}\n    username: {}\n    realname: {}\n    password: {}\n  ssh:\n    install-server: true\n    allow-pw: true\n  storage:\n    layout:\n      name: direct\n  packages:\n    - spice-vdagent\n    - qemu-guest-agent\n    - davfs2\n  user-data:\n    write_files:\n      - path: /usr/local/sbin/yorvm-shares\n        permissions: '0755'\n        encoding: b64\n        content: {}\n      - path: /etc/systemd/system/yorvm-shares.service\n        encoding: b64\n        content: {}\n    runcmd:\n      - [systemctl, enable, --now, yorvm-shares.service]\n  shutdown: reboot\n",
         r.linux_locale,
         r.linux_keyboard,
         r.timezone,
@@ -466,6 +467,8 @@ pub fn ubuntu_user_data(setup: &UnattendedSetup) -> String {
         yaml(&setup.username),
         yaml(setup.full_name()),
         yaml(&crypt_password(&setup.password)),
+        base64(crate::guest::LINUX_SHARES_SH.as_bytes()),
+        base64(crate::guest::LINUX_SHARES_SERVICE.as_bytes()),
     )
 }
 
@@ -506,6 +509,7 @@ popularity-contest popularity-contest/participate boolean false
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/bootdev string default
 d-i finish-install/reboot_in_progress note
+d-i preseed/late_command string in-target sh -c 'echo {shares_sh} | base64 -d > /usr/local/sbin/yorvm-shares && chmod 755 /usr/local/sbin/yorvm-shares && echo {shares_unit} | base64 -d > /etc/systemd/system/yorvm-shares.service && systemctl enable yorvm-shares.service'
 "#,
         locale = r.linux_locale,
         kb = r.linux_keyboard,
@@ -514,6 +518,8 @@ d-i finish-install/reboot_in_progress note
         user = setup.username,
         hash = crypt_password(&setup.password),
         tz = r.timezone,
+        shares_sh = base64(crate::guest::LINUX_SHARES_SH.as_bytes()),
+        shares_unit = base64(crate::guest::LINUX_SHARES_SERVICE.as_bytes()),
     )
 }
 
@@ -661,6 +667,7 @@ mod tests {
         assert!(text("PartitionID").contains(&"3")); // UEFI-indeling
         assert!(x.contains("processorArchitecture=\"amd64\"") && !x.contains("arm64"));
         assert!(x.contains("BypassTPMCheck") && x.contains("BypassNRO") && x.contains("WebClient"));
+        assert!(x.contains("YORVMTOOLS") && x.contains("-Setup"));
         assert!(!x.contains("Geheim"), "wachtwoord niet in platte tekst");
         // Wachtwoordcodering zoals Windows die verwacht.
         assert_eq!(win_password("a"), base64(&"aPassword".encode_utf16().flat_map(|c| c.to_le_bytes()).collect::<Vec<_>>()));
@@ -680,7 +687,9 @@ mod tests {
         assert!(u.starts_with("#cloud-config") && u.contains("autoinstall:") && u.contains("layout: be"));
         let hash = u.lines().find(|l| l.contains("password:")).unwrap();
         assert!(hash.contains("'$6$") && !u.contains("Geheim"));
+        assert!(u.contains("yorvm-shares.service") && u.contains("encoding: b64"));
         let p = debian_preseed(&setup());
+        assert!(p.contains("preseed/late_command") && p.contains("systemctl enable yorvm-shares.service"));
         assert!(p.contains("d-i passwd/username string yorben") && p.contains("user-password-crypted password $6$"));
         // cpio: correcte magic, uitlijning en afsluiter
         let c = cpio_with("preseed.cfg", b"abc");

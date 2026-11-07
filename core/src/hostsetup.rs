@@ -251,6 +251,15 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 auto: !installed,
                 needs_reboot: true,
             });
+            let dk = crate::usbredir::usbdk_installed();
+            out.push(Check {
+                key: "usbdk",
+                title: "USB-doorgifte (UsbDk)".into(),
+                ok: dk,
+                detail: if dk { "Geïnstalleerd: apparaten worden uitgeleend en komen vanzelf terug.".into() } else { "Nog niet geïnstalleerd.".into() },
+                auto: !dk && bundled(r"drivers\UsbDk_x64.msi").is_some(),
+                needs_reboot: false,
+            });
             let tap = tapinstall().exists();
             out.push(Check {
                 key: "tap",
@@ -316,7 +325,8 @@ pub fn fix(host: &HostInfo) -> Result<()> {
         HostOs::Windows => {
             let script = temp_script("yorvm-setup.ps1", WINDOWS_SETUP)?;
             let tap = bundled(r"drivers\tap-windows.exe").map(|p| p.display().to_string()).unwrap_or_default();
-            match run_elevated(host.os, &script, &["-TapInstaller".into(), tap]) {
+            let usbdk = bundled(r"drivers\UsbDk_x64.msi").map(|p| p.display().to_string()).unwrap_or_default();
+            match run_elevated(host.os, &script, &["-TapInstaller".into(), tap, "-UsbDkMsi".into(), usbdk]) {
                 // 3010: gelukt, herstart nodig (WHPX); de app meldt dat zelf.
                 Err(e) if e.to_string().contains("3010") => Ok(()),
                 other => other,

@@ -48,8 +48,9 @@ Doel: alles wat VMware Workstation en VirtualBox kunnen, gratis, op elk platform
 | Bridged netwerk | ✅ | ✅ | 🧪 (Linux-brug, Windows-TAP, macOS socket_vmnet; eenmalig admin) |
 | Eigen virtuele netwerken (VMware: vmnet + Virtual Network Editor) | ✅ (NAT-netwerk, host-only) | ✅ (Pro) | ✅ YorNet: NAT, host-only, segment; DHCP, port forwarding, bandbreedte en pakketverlies, zonder admin-rechten |
 | Meerdere netwerkkaarten per VM | ✅ | ✅ | ✅ tot 8, vast MAC-adres per kaart |
-| Gedeelde mappen | ✅ | ✅ | ✅ virtio-9p (Linux-guests) + WebDAV (elke guest, elke host) |
-| USB-doorgifte | ✅ (Extension Pack) | ✅ | 🧪 bij start en live, zonder extra pakket (Windows: WinUSB via Zadig) |
+| Gedeelde mappen | ✅ | ✅ | ✅ virtio-9p (Linux-guests) + WebDAV (elke guest, elke host); bij automatische installatie meteen gekoppeld |
+| Guest-drivers (zoals Guest Additions / VMware Tools) | handmatig | handmatig of automatisch | 🧪 Windows: virtio-win wordt opgehaald en vanzelf geïnstalleerd; Linux: standaard aanwezig |
+| USB-doorgifte | ✅ (Extension Pack) | ✅ | 🧪 bij start en live, zonder extra pakket. Windows: apparaat wordt uitgeleend via UsbDk (geen driverwissel), installer regelt alles |
 | Slepen en neerzetten van bestanden | ✅ | ✅ | 🗺️ golf 3 |
 | Automatische schermresolutie | ✅ | ✅ | 🧪 (VNC SetDesktopSize + virtio-GPU) |
 | Geluid | ✅ | ✅ | 🧪 (HDA op x86, USB-audio op ARM; backend per OS automatisch) |

@@ -228,7 +228,11 @@ fn unattended_media_only_on_first_install_boot() {
     let mut r = launch::start(&store, &loc, &host, &vm, true, DisplayMode::Headless).unwrap();
     assert!(r.info.unattended);
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
-    assert!(q.hmp("info usb").unwrap().contains("QEMU USB MSD"), "antwoordbestand als USB-stick");
+    let blocks = q.execute("query-block", None).unwrap().to_string();
+    assert!(blocks.contains("\"unattend\""), "antwoordbestand als USB-stick: {blocks}");
+    assert!(blocks.contains("\"yorvmtools\""), "YorVM-station voor drivers en mappen");
+    let tools = store.vm_dir(&vm.id).join("guest-tools");
+    assert!(tools.join("yorvm-guest.ps1").is_file() && tools.join("shares.json").is_file());
     drop(q);
     stop(&mut r);
     assert!(!store.get(&vm.id).unwrap().unattended_pending, "maar één keer");
@@ -238,8 +242,34 @@ fn unattended_media_only_on_first_install_boot() {
     let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
     assert!(!r.info.unattended);
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
-    assert!(!q.hmp("info usb").unwrap().contains("QEMU USB MSD"));
+    let blocks = q.execute("query-block", None).unwrap().to_string();
+    assert!(!blocks.contains("\"unattend\"") && blocks.contains("\"yorvmtools\""));
     assert!(!store.vm_dir(&vm.id).join("unattend").exists());
+    drop(q);
+    stop(&mut r);
+}
+
+/// Windows-USB-pad (usbredir) live toevoegen en verwijderen via QMP, zoals de app dat doet.
+#[test]
+fn usb_redir_live_attach_and_detach() {
+    let Some((loc, _dir, store)) = setup() else { return };
+    if !yorvm_core::devices::supports_device(&loc, Arch::X86_64, "usb-redir") {
+        eprintln!("QEMU zonder usb-redir, test overgeslagen");
+        return;
+    }
+    let host = HostInfo::detect();
+    let vm = store.create(small("Redir"), &loc).unwrap();
+    let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
+    let mut q = Qmp::connect(r.info.qmp_port).unwrap();
+    let dev = UsbDevice { vendor_id: 0x0781, product_id: 0x5581, name: String::new() };
+    let port = yorvm_core::qemu::free_port().unwrap();
+    q.execute("chardev-add", Some(yorvm_core::usbredir::qmp_chardev_add(&dev, port))).unwrap();
+    q.execute("device_add", Some(yorvm_core::usbredir::qmp_device_add(&dev))).unwrap();
+    // QEMU luistert nu op de poort voor usbredirect.
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+    let periph = q.execute("qom-list", Some(serde_json::json!({ "path": "/machine/peripheral" }))).unwrap().to_string();
+    assert!(periph.contains("usb-0781-5581"), "{periph}");
+    q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() }))).unwrap();
     drop(q);
     stop(&mut r);
 }

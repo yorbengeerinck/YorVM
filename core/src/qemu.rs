@@ -33,6 +33,8 @@ impl Default for QemuLocator {
                         bundled = Some(cand.clone());
                     }
                     dirs.push(cand.join("bin"));
+                    // usbredirect met eigen DLL's (Windows), los van die van QEMU
+                    dirs.push(cand.join("usbredir"));
                     dirs.push(cand);
                 }
             }
@@ -188,6 +190,12 @@ pub struct LaunchOptions {
     pub secret_file: Option<PathBuf>,
     /// Automatische Linux-installatie: kernel + initrd uit de ISO, met eigen opstartregel.
     pub direct_kernel: Option<DirectKernel>,
+    /// Windows: USB via usbredir + UsbDk (QEMU-id van het apparaat -> TCP-poort).
+    pub usb_redir_ports: HashMap<String, u16>,
+    /// Extra cd-station (b.v. de virtio-win-drivers voor Windows-guests).
+    pub extra_cd: Option<PathBuf>,
+    /// Map voor het YorVM-station in de guest (script + gedeelde mappen).
+    pub tools_dir: Option<PathBuf>,
 }
 
 /// Rechtstreeks een kernel starten (alleen bij de eerste start van een
@@ -218,6 +226,9 @@ impl LaunchOptions {
             usb_host: false,
             secret_file: None,
             direct_kernel: None,
+            usb_redir_ports: HashMap::new(),
+            extra_cd: None,
+            tools_dir: None,
         }
     }
 }
@@ -311,6 +322,22 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         }
     }
 
+    // Tweede cd-station (drivers en hulpprogramma's voor de guest)
+    if let Some(cd) = &opts.extra_cd {
+        push("-drive");
+        push(&format!("file={},media=cdrom,if=none,id=cd1,readonly=on", qesc(cd)));
+        push("-device");
+        if vm.arch == Arch::X86_64 {
+            push("ide-cd,drive=cd1,bus=ide.2,id=yorvm-cd2");
+        } else {
+            if vm.iso.is_none() {
+                push("virtio-scsi-pci,id=scsi0");
+                push("-device");
+            }
+            push("scsi-cd,drive=cd1,bus=scsi0.0,id=yorvm-cd2");
+        }
+    }
+
     // Rechtstreeks een kernel starten (automatische Linux-installatie)
     if let Some(k) = &opts.direct_kernel {
         push("-kernel");
@@ -400,14 +427,31 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
 
     // USB-doorgifte: op vendor/product-id, dus ook als het apparaat later
     // ingeprikt wordt, gaat het naar de VM.
-    if opts.usb_host {
-        for d in &vm.usb_devices {
+    // Windows: via usbredir + UsbDk (apparaat wordt uitgeleend, geen driverwissel).
+    for d in &vm.usb_devices {
+        if let Some(port) = opts.usb_redir_ports.get(&d.qemu_id()) {
+            for x in crate::usbredir::qemu_args(d, *port, usb_bus) {
+                push(&x);
+            }
+        } else if opts.usb_host {
             push("-device");
             push(&format!(
                 "usb-host,vendorid=0x{:04x},productid=0x{:04x},id={},bus={usb_bus}",
                 d.vendor_id, d.product_id, d.qemu_id()
             ));
         }
+    }
+
+    // YorVM-station (alleen-lezen USB-stick met script + lijst gedeelde mappen)
+    if let Some(dir) = &opts.tools_dir {
+        push("-drive");
+        push(&format!(
+            "file=fat:ro:{},format=raw,if=none,id=yorvmtools,readonly=on,file.label={}",
+            qesc(dir),
+            crate::guest::TOOLS_LABEL
+        ));
+        push("-device");
+        push(&format!("usb-storage,drive=yorvmtools,bus={usb_bus},removable=on"));
     }
 
     // Geluid (uitvoer + microfoon). x86: Intel HDA (driver zit in Windows en
@@ -807,6 +851,16 @@ mod tests {
         assert!(a.contains("local,path=/home/jij/Mijn,, docs,mount_tag=docs,security_model=none,id=share0,readonly=on"));
         assert!(a.contains("-object secret,id=yorvm-key,format=raw,file=/vm/key -drive file=/vm/d.qcow2,format=qcow2,if=none,id=disk0,encrypt.key-secret=yorvm-key"));
         assert!(a.contains("-kernel /vm/vmlinuz -initrd /vm/initrd -append autoinstall"));
+        // Windows-variant: usbredir in plaats van usb-host
+        let mut o2 = o.clone();
+        o2.usb_redir_ports.insert("usb-046d-c52b".into(), 4000);
+        o2.extra_cd = Some("/cache/virtio-win.iso".into());
+        let a2 = build_args(&vm, Path::new("/vm/d.qcow2"), &host, &o2).join(" ");
+        assert!(a2.contains("usb-redir,chardev=chr-usb-046d-c52b") && !a2.contains("usb-host"));
+        assert!(a2.contains("file=/cache/virtio-win.iso,media=cdrom,if=none,id=cd1,readonly=on -device ide-cd,drive=cd1,bus=ide.2"));
+        o2.tools_dir = Some("/vm/guest-tools".into());
+        let a3 = build_args(&vm, Path::new("d"), &host, &o2).join(" ");
+        assert!(a3.contains("file=fat:ro:/vm/guest-tools,format=raw,if=none,id=yorvmtools,readonly=on,file.label=YORVMTOOLS"));
         // Zonder ondersteuning: niets van dat alles.
         let a = build_args(&vm, Path::new("d"), &host, &LaunchOptions::simple(1, Display::Headless)).join(" ");
         assert!(!a.contains("usb-host") && !a.contains("audiodev") && !a.contains("virtfs") && !a.contains("secret"));

@@ -70,3 +70,47 @@ Broncode: https://github.com/OpenVPN/tap-windows6
 "@ | Out-File -Encoding utf8 (Join-Path $drivers "LICENSE-INFO.txt")
 Write-Host "TAP-driver klaar: $tapExe ($($sig.SignerCertificate.Subject))"
 
+# --- UsbDk (Red Hat) + usbredirect: USB-doorgifte zonder driverwissel ---------
+# UsbDk-installer van de officiële releases op GitHub, handtekening gecontroleerd.
+$usbdk = Join-Path $drivers "UsbDk_x64.msi"
+$usbdkUrl = "https://github.com/daynix/UsbDk/releases/download/v1.00-22/UsbDk_1.0.22_x64.msi"
+try {
+    if (-not (Test-Path $usbdk)) {
+        Write-Host "UsbDk downloaden..."
+        Invoke-WebRequest -Uri $usbdkUrl -OutFile $usbdk -UseBasicParsing
+    }
+    $sig = Get-AuthenticodeSignature $usbdk
+    if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Red Hat|Daynix") {
+        Remove-Item $usbdk -Force
+        Write-Warning "Handtekening van UsbDk klopt niet ($($sig.Status)); USB valt terug op usb-host."
+    } else {
+        Write-Host "UsbDk klaar ($($sig.SignerCertificate.Subject))"
+        "UsbDk_x64.msi: UsbDk van Red Hat/Daynix, Apache-2.0. Broncode: https://github.com/daynix/UsbDk" |
+            Out-File -Encoding utf8 -Append (Join-Path $drivers "LICENSE-INFO.txt")
+    }
+} catch {
+    Write-Warning "UsbDk niet gedownload: $_"
+}
+
+# usbredirect (usbredir-project, MSYS2) in een eigen map met eigen DLL's,
+# zodat die niet botsen met de DLL's van QEMU.
+$msys = "C:\msys64"
+if (-not (Test-Path "$msys\usr\bin\bash.exe")) {
+    if ($env:CI) { throw "MSYS2 ontbreekt op de build-machine" }
+    Write-Host "MSYS2 installeren via winget (nodig voor usbredirect)..."
+    winget install --id MSYS2.MSYS2 -e --silent --accept-package-agreements --accept-source-agreements
+}
+& "$msys\usr\bin\bash.exe" -lc "pacman -S --noconfirm --needed mingw-w64-x86_64-usbredir" | Out-Host
+$redirDest = Join-Path $dest "usbredir"
+New-Item -ItemType Directory -Force -Path $redirDest | Out-Null
+Copy-Item "$msys\mingw64\bin\usbredirect.exe" $redirDest
+$deps = & "$msys\usr\bin\bash.exe" -lc "ldd /mingw64/bin/usbredirect.exe | awk '{print `$3}' | grep -i '^/mingw64/' | sort -u"
+foreach ($d in $deps) {
+    $win = & "$msys\usr\bin\cygpath.exe" -w $d
+    Copy-Item $win $redirDest
+}
+"usbredirect + DLL's: usbredir (GPL-2.0+/LGPL-2.1+), libusb (LGPL-2.1+), GLib (LGPL-2.1+) uit MSYS2. Broncode: https://gitlab.freedesktop.org/spice/usbredir" |
+    Out-File -Encoding utf8 (Join-Path $redirDest "LICENSE-INFO.txt")
+& (Join-Path $redirDest "usbredirect.exe") --help | Select-Object -First 1
+Write-Host "usbredirect klaar in $redirDest"
+

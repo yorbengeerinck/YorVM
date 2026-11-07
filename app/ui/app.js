@@ -120,8 +120,14 @@ async function loadNets() {
   yornets = await invoke('list_yornets').catch(() => yornets);
 }
 
+let guestTools = '';
+const GT = { ready: 'klaar (virtio-win-cd hangt aan de VM)', absent: 'worden opgehaald zodra nodig', failed: 'download mislukt; wordt opnieuw geprobeerd' };
 async function refresh() {
   vms = await invoke('list_vms').catch(() => vms);
+  if (vms.some((v) => v.windows_guest)) {
+    const st = await invoke('guest_tools_status').catch(() => null);
+    if (st) guestTools = st.state === 'downloading' ? `downloaden… ${st.percent}%` : GT[st.state];
+  }
   if (selected && !current()) selected = null;
   renderList();
   renderDetail();
@@ -197,6 +203,7 @@ function renderDetail(forceSnaps = false) {
     ['Geluid', vm.sound ? (rt ? (rt.audio ? `aan (${rt.audio})` : 'aan, maar geen geluidssysteem gevonden') : 'aan') : 'uit'],
     ['Klembord', vm.clipboard ? 'gedeeld' : 'uit'],
     ['Versleuteling', vm.encrypted ? 'AES-256 (LUKS)' : 'uit'],
+    ...(vm.windows_guest ? [['Drivers in de VM', guestTools]] : []),
     ['ISO', vm.iso ?? '-'],
     ['Notities', vm.notes || '-'],
     ['QEMU-log', `${host.data_dir}/${vm.id}/qemu.log`],

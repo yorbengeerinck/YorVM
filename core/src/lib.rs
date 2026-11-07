@@ -5,6 +5,7 @@
 
 pub mod devices;
 pub mod disk;
+pub mod guest;
 pub mod host;
 pub mod hostsetup;
 pub mod import;
@@ -15,6 +16,7 @@ pub mod share;
 pub mod store;
 pub mod templates;
 pub mod unattend;
+pub mod usbredir;
 pub mod vm;
 pub mod yornet;
 

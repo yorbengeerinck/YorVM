@@ -46,3 +46,9 @@ Zie `deny.toml`. Elke uitzondering staat erin met een reden. Op dit moment:
 - Linux (.deb/.rpm postinst of "Nu regelen" via pkexec): `core/scripts/linux-setup.sh`. Geeft de **ingelogde** gebruiker toegang tot `/dev/kvm` en USB-apparaten (systemd-logind `uaccess`), en staat qemu-bridge-helper toe voor alle bruggen (`allow all`). Dat is ruimer dan nodig voor één brug, maar nodig om zonder vragen te werken; op een gedeelde server kun je `/etc/qemu/bridge.conf` beperken.
 - macOS: socket_vmnet wordt naar `/Library/Application Support/YorVM` gekopieerd (alleen root kan het wijzigen) en draait als launchd-dienst per netwerkkaart; de socket is alleen bruikbaar voor de groep `staff`.
 - Scripts voor beheerdersrechten worden in een eigen tijdelijke map met willekeurige naam gezet en daarna gewist.
+
+## USB op Windows en hulpprogramma's in de VM
+
+- **UsbDk** (Red Hat/Daynix, Apache-2.0) wordt alleen meegebundeld als de digitale handtekening klopt. Het leent alleen apparaten uit die je zelf aanvinkt; bij uitvinken of stoppen van de VM sluit YorVM `usbredirect` en krijgt Windows het apparaat terug. `usbredirect` verbindt alleen met QEMU op `127.0.0.1`.
+- **virtio-win-cd**: rechtstreeks van fedorapeople.org (HTTPS), alleen bewaard als het een geldige cd is. Wordt alleen-lezen aan Windows-VM's gehangen.
+- **YorVM-station** (YORVMTOOLS) in Windows-VM's is alleen-lezen. Het bevat het script en de WebDAV-adressen (met token) van de gedeelde mappen van díe VM. In de guest registreert het script twee geplande taken: drivers (als SYSTEM, verdwijnt zodra de drivers erop staan) en gedeelde mappen (als gewone gebruiker, bij aanmelden). Log: `C:\ProgramData\YorVM\yorvm-guest.log`.

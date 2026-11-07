@@ -19,6 +19,7 @@ serde_json = "1.0.154"
 sha-crypt = "0.6"
 thiserror = "2.0.21"
 tokio = { version = "1", features = ["rt", "net", "sync", "macros"] }
+ureq = "3"
 
 [dev-dependencies]
 tempfile = "3.27.0"

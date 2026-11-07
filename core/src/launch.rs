@@ -80,6 +80,8 @@ pub struct RuntimeInfo {
     pub audio: Option<String>,
     /// USB-doorgifte werkt met deze QEMU.
     pub usb_host: bool,
+    /// Hoe USB doorgegeven wordt: "host" (libusb) of "redir" (Windows: UsbDk).
+    pub usb_mode: Option<String>,
     /// Deze start is een automatische installatie.
     pub unattended: bool,
 }
@@ -97,6 +99,18 @@ pub struct RunningVm {
     pub log: PathBuf,
     /// WebDAV-server voor gedeelde mappen (stopt samen met de VM).
     pub share_server: Option<crate::share::ShareServer>,
+    /// Windows: usbredirect-processen per USB-apparaat (QEMU-id -> proces).
+    pub usb_redirs: std::collections::HashMap<String, Child>,
+}
+
+impl Drop for RunningVm {
+    fn drop(&mut self) {
+        // USB-apparaten altijd teruggeven aan de host.
+        for (_, mut c) in self.usb_redirs.drain() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
 }
 
 impl RunningVm {
@@ -108,11 +122,16 @@ impl RunningVm {
     /// Is QEMU nog actief? Ruimt swtpm op als QEMU gestopt is.
     pub fn alive(&mut self) -> bool {
         let alive = matches!(self.qemu.try_wait(), Ok(None));
-        if !alive
-            && let Some(t) = &mut self.swtpm {
+        if !alive {
+            if let Some(t) = &mut self.swtpm {
                 let _ = t.kill();
                 let _ = t.wait();
             }
+            for (_, mut c) in self.usb_redirs.drain() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+        }
         alive
     }
 }
@@ -157,6 +176,12 @@ pub fn start_with(
     // --- Apparaten die van de host en de QEMU-build afhangen ---
     use crate::devices;
     opts.usb_host = devices::supports_device(loc, vm.arch, "usb-host");
+    let redir = crate::usbredir::available(loc, host, vm.arch);
+    if redir {
+        for d in &vm.usb_devices {
+            opts.usb_redir_ports.insert(d.qemu_id(), qemu::free_port()?);
+        }
+    }
     opts.audio = if vm.sound { devices::audio_backend(loc, host, vm.arch) } else { None };
     opts.virtfs = !vm.shares.is_empty() && devices::supports_virtfs(loc, host, vm.arch);
     for sf in &vm.shares {
@@ -185,6 +210,30 @@ pub fn start_with(
     // --- Versleutelde schijf: wachtwoord in een tijdelijk bestand, gewist na de start ---
     let key = store.key_for(vm, ctx.password, loc)?;
     opts.secret_file = key.as_ref().map(|k| k.path().to_path_buf());
+
+    // --- Gedeelde mappen: WebDAV-server vóór QEMU, zodat het YorVM-station in de
+    //     guest meteen de juiste adressen kent ---
+    let host_ip = host_ip_for_guest(vm, &net_store);
+    let mut share_server = match (&host_ip, vm.shares.is_empty()) {
+        (Some(_), false) => Some(crate::share::ShareServer::start(
+            &vm.shares,
+            crate::share::preferred_port(&vm.id),
+            crate::share::token_for(&dir)?,
+        )?),
+        _ => None,
+    };
+    let share_urls: Vec<(String, String)> = match (&share_server, &host_ip) {
+        (Some(srv), Some(ip)) => vm.shares.iter().map(|sf| (sf.name.clone(), srv.url(ip, &sf.name))).collect(),
+        _ => Vec::new(),
+    };
+
+    // --- Windows-guest: YorVM-station + virtio-win-cd (drivers, klembord, resolutie) ---
+    if vm.windows_guest {
+        let td = dir.join("guest-tools");
+        crate::guest::write_tools_dir(&td, &share_urls)?;
+        opts.tools_dir = Some(td);
+        opts.extra_cd = crate::guest::virtio_win(store.root());
+    }
 
     // --- Automatische installatie (alleen de eerste start vanaf de ISO) ---
     let mut unattended = false;
@@ -247,7 +296,15 @@ pub fn start_with(
                 run.info.tpm = tpm_mode;
                 run.info.secure_boot = secure;
                 run.info.audio = opts.audio.clone();
-                run.info.usb_host = opts.usb_host;
+                run.info.usb_host = opts.usb_host || redir;
+                run.info.usb_mode = if redir { Some("redir".into()) } else if opts.usb_host { Some("host".into()) } else { None };
+                // Windows: apparaten via UsbDk uitlenen aan de VM.
+                for d in &vm.usb_devices {
+                    if let Some(port) = opts.usb_redir_ports.get(&d.qemu_id())
+                        && let Ok(c) = crate::usbredir::spawn(loc, d, *port) {
+                            run.usb_redirs.insert(d.qemu_id(), c);
+                        }
+                }
                 run.info.unattended = unattended;
                 if unattended {
                     // Eenmalig: na deze start gewoon van de schijf.
@@ -256,15 +313,7 @@ pub fn start_with(
                     store.save(&saved)?;
                 }
                 if !vm.shares.is_empty() {
-                    let host_ip = host_ip_for_guest(vm, &net_store);
-                    let server = match &host_ip {
-                        Some(_) => Some(crate::share::ShareServer::start(
-                            &vm.shares,
-                            crate::share::preferred_port(&vm.id),
-                            crate::share::token_for(&dir)?,
-                        )?),
-                        None => None,
-                    };
+                    let server = share_server.take();
                     run.info.shares = vm
                         .shares
                         .iter()
@@ -378,6 +427,7 @@ fn attempt(
 
     Ok(RunningVm {
         share_server: None,
+        usb_redirs: Default::default(),
         mode,
         restart_requested,
         log,
@@ -393,6 +443,7 @@ fn attempt(
             shares: Vec::new(),
             audio: None,
             usb_host: false,
+            usb_mode: None,
             unattended: false,
         },
     })

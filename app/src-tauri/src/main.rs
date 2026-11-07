@@ -11,7 +11,7 @@ use yorvm_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo, StartContext
 use yorvm_core::yornet::{YorNet, YorNetKind, YorNetManager, YorNetStatus, YorNetStore};
 use yorvm_core::{devices, disk, host::HostInfo, import, qemu, qmp::Qmp, store::Store, templates, unattend, vm::VmConfig};
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
+use tauri::{Manager, State};
 
 struct AppState {
     host: HostInfo,
@@ -24,6 +24,8 @@ struct AppState {
     /// Wachtwoorden van draaiende versleutelde VM's, alleen in het geheugen,
     /// zodat een reboot in de VM zonder opnieuw vragen werkt. Weg zodra de VM stopt.
     passwords: Mutex<HashMap<String, String>>,
+    /// Download van de virtio-win-cd (drivers voor Windows-VM's).
+    guest_dl: std::sync::Arc<yorvm_core::guest::Download>,
 }
 
 impl AppState {
@@ -182,6 +184,10 @@ async fn create_vm(app: tauri::AppHandle, req: CreateRequest) -> Result<VmConfig
             if vm.iso.is_none() {
                 return Err("kies een ISO voor de automatische installatie".into());
             }
+        }
+        if vm.windows_guest {
+            // Drivers voor Windows alvast op de achtergrond ophalen.
+            s.guest_dl.ensure(s.store.root());
         }
         let pw = req.encrypt_password.filter(|p| !p.is_empty());
         let mut vm = s.store.create_with_password(vm, &s.loc, pw.as_deref()).map_err(err)?;
@@ -565,6 +571,14 @@ async fn bridge_info(app: tauri::AppHandle) -> Result<devices::BridgeInfo, Strin
     .await
 }
 
+/// Status van de drivers voor Windows-VM's (virtio-win-cd).
+#[tauri::command]
+fn guest_tools_status(s: State<AppState>) -> yorvm_core::guest::DownloadStatus {
+    // Nog niet klaar (b.v. eerder geen internet): opnieuw proberen, met wachttijd.
+    s.guest_dl.ensure(s.store.root());
+    s.guest_dl.status(s.store.root())
+}
+
 // ---------- Systeemcontrole: alles wat de host nodig heeft ----------
 
 #[tauri::command]
@@ -596,24 +610,53 @@ async fn host_usb(app: tauri::AppHandle) -> Result<UsbView, String> {
 }
 
 /// USB-apparaat nu aan een draaiende VM geven (of terugnemen).
+/// Windows: via UsbDk + usbredirect (apparaat wordt uitgeleend en komt daarna
+/// vanzelf terug); elders via QEMU's usb-host.
 #[tauri::command]
 async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id: u16, attach: bool) -> Result<(), String> {
     blocking(app, move |s| {
-    let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
-    let dev = yorvm_core::vm::UsbDevice { vendor_id, product_id, name: String::new() };
-    if attach {
-        q.execute(
-            "device_add",
-            Some(serde_json::json!({
-                "driver": "usb-host", "id": dev.qemu_id(), "bus": "xhci.0",
-                "vendorid": vendor_id, "productid": product_id
-            })),
-        )
-        .map(|_| ())
-        .map_err(err)
-    } else {
-        q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() }))).map(|_| ()).map_err(err)
-    }
+        let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+        let dev = yorvm_core::vm::UsbDevice { vendor_id, product_id, name: String::new() };
+        let redir = s.running.lock().unwrap().get(&id).and_then(|r| r.info.usb_mode.clone()).as_deref() == Some("redir");
+        if !redir {
+            return if attach {
+                q.execute(
+                    "device_add",
+                    Some(serde_json::json!({
+                        "driver": "usb-host", "id": dev.qemu_id(), "bus": "xhci.0",
+                        "vendorid": vendor_id, "productid": product_id
+                    })),
+                )
+                .map(|_| ())
+                .map_err(err)
+            } else {
+                q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() }))).map(|_| ()).map_err(err)
+            };
+        }
+        use yorvm_core::usbredir;
+        if attach {
+            let port = qemu::free_port().map_err(err)?;
+            q.execute("chardev-add", Some(usbredir::qmp_chardev_add(&dev, port))).map_err(err)?;
+            if let Err(e) = q.execute("device_add", Some(usbredir::qmp_device_add(&dev))) {
+                let _ = q.execute("chardev-remove", Some(serde_json::json!({ "id": usbredir::chardev_id(&dev) })));
+                return Err(err(e));
+            }
+            let child = usbredir::spawn(&s.loc, &dev, port).map_err(err)?;
+            if let Some(r) = s.running.lock().unwrap().get_mut(&id) {
+                r.usb_redirs.insert(dev.qemu_id(), child);
+            }
+            Ok(())
+        } else {
+            // Eerst het proces stoppen: UsbDk geeft het apparaat dan terug aan Windows.
+            if let Some(mut c) = s.running.lock().unwrap().get_mut(&id).and_then(|r| r.usb_redirs.remove(&dev.qemu_id())) {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            let _ = q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() })));
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let _ = q.execute("chardev-remove", Some(serde_json::json!({ "id": usbredir::chardev_id(&dev) })));
+            Ok(())
+        }
     })
     .await
 }
@@ -659,7 +702,12 @@ fn main() {
         running: Mutex::new(HashMap::new()),
         nets: YorNetManager::default(),
         passwords: Mutex::new(HashMap::new()),
+        guest_dl: Default::default(),
     };
+    // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
+    if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
+        state.guest_dl.ensure(state.store.root());
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -670,7 +718,7 @@ fn main() {
             get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk,
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
-            host_usb, usb_live, check_update, install_update, host_checks, host_fix
+            host_usb, usb_live, check_update, install_update, host_checks, host_fix, guest_tools_status
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
