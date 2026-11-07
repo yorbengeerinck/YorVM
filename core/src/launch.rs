@@ -72,6 +72,10 @@ pub struct RuntimeInfo {
     pub accelerator: Option<String>,
     /// Native accelerator verwacht maar niet gekregen (b.v. WHPX staat uit).
     pub accel_fallback: bool,
+    /// Waarom de native accelerator weigerde (laatste regels van zijn log,
+    /// dat bewaard blijft als qemu-<accel>.log in de VM-map).
+    #[serde(default)]
+    pub accel_fallback_reason: Option<String>,
     pub tpm: TpmMode,
     pub secure_boot: bool,
     #[serde(default)]
@@ -330,12 +334,14 @@ pub fn start_with(
     // Zo weten we zeker welke versnelling echt actief is.
     let candidates = host.accelerators_for(vm.arch);
     let mut last_err = None;
+    let mut fallback_reason: Option<String> = None;
     for (i, accel) in candidates.iter().enumerate() {
         let mut o = opts.clone();
         o.accel = Some(*accel);
         match attempt(store, loc, host, vm, o, mode, swtpm_bin.as_ref(), &dir) {
             Ok(mut run) => {
                 run.info.accel_fallback = i > 0;
+                run.info.accel_fallback_reason = fallback_reason.take();
                 run.info.tpm = tpm_mode;
                 run.info.secure_boot = secure;
                 run.info.audio = opts.audio.clone();
@@ -387,7 +393,17 @@ pub fn start_with(
                 last_err = Some(e);
                 break;
             }
-            Err(e) => last_err = Some(e),
+            Err(e) => {
+                // De volgende poging overschrijft qemu.log: dit log apart
+                // bewaren en de reden onthouden, anders is ze onvindbaar.
+                if i + 1 < candidates.len() {
+                    let _ = std::fs::copy(dir.join("qemu.log"), dir.join(format!("qemu-{}.log", accel.qemu_name())));
+                    if fallback_reason.is_none() {
+                        fallback_reason = Some(format!("{}: {e}", accel.qemu_name()));
+                    }
+                }
+                last_err = Some(e);
+            }
         }
     }
     // Niet gestart: USB-sticks meteen teruggeven aan macOS.
@@ -497,6 +513,7 @@ fn attempt(
             vnc,
             accelerator: opts.accel.map(|a| a.qemu_name().to_string()),
             accel_fallback: false,
+            accel_fallback_reason: None,
             tpm: TpmMode::None,
             secure_boot: false,
             shares: Vec::new(),

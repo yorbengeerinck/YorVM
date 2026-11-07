@@ -187,7 +187,7 @@ function renderDetail(forceSnaps = false) {
 
   const warn = $('accel-warning');
   warn.classList.toggle('hidden', !rt?.accel_fallback);
-  if (rt?.accel_fallback) warn.textContent = 'Hardwareversnelling werkt niet; de VM draait via emulatie en is daardoor traag. ' + host.accel_help;
+  if (rt?.accel_fallback) warn.textContent = 'Hardwareversnelling werkt niet; de VM draait via emulatie en is daardoor traag. ' + (rt.accel_fallback_reason ? 'Reden: ' + rt.accel_fallback_reason : host.accel_help);
 
   const fw = vm.secure_boot ? 'UEFI + Secure Boot' : (vm.uefi || vm.arch !== 'x86_64') ? 'UEFI' : 'BIOS';
   const pf = vm.port_forwards.map((p) => `${p.protocol} ${p.host_port}→${p.guest_port}`).join(', ');

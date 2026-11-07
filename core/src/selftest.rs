@@ -276,7 +276,10 @@ fn boot_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Pa
     } else if Some(&accel) == native.as_ref() {
         (Status::Ok, format!("draait met {accel} (hardwareversnelling)"))
     } else if native.is_some() {
-        (Status::Warn, format!("draait, maar met {accel} in plaats van {}: trager. {}", native.unwrap_or_default(), launch::accel_help(host)))
+        (Status::Warn, match &r.info.accel_fallback_reason {
+            Some(why) => format!("draait, maar met {accel} in plaats van {}: trager.\nReden: {why}", native.unwrap_or_default()),
+            None => format!("draait, maar met {accel} in plaats van {}: trager. {}", native.unwrap_or_default(), launch::accel_help(host)),
+        })
     } else {
         (Status::Ok, format!("draait met {accel}"))
     };
