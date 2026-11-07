@@ -198,7 +198,7 @@ impl Iso {
             let raw = &r[33..(33 + nlen).min(len)];
             if !(nlen == 1 && (raw[0] == 0 || raw[0] == 1)) {
                 let name = if self.joliet {
-                    let u: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+                    let u: Vec<u16> = raw.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c)).collect();
                     String::from_utf16_lossy(&u)
                 } else {
                     String::from_utf8_lossy(raw).into_owned()

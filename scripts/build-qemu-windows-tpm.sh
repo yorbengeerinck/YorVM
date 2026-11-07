@@ -24,7 +24,8 @@ LIBTPMS_COMMIT=92ce0368e341cd6a51d7d9a75315a282a0bb7675
 MINGW_PACKAGES_COMMIT=7589dd6d60944958094d277f5db1913a61339366   # mingw-w64-qemu 11.1.3-1
 
 echo "== Bouwgereedschap"
-pacman -S --needed --noconfirm \
+# -Sy: verse pakketlijst (de MSYS2 op build-machines is vaak verouderd).
+pacman -Sy --needed --noconfirm \
   base-devel git autoconf automake libtool patch \
   "$P-toolchain" "$P-pkgconf" "$P-openssl" "$P-libsystre" "$P-rust"
 
