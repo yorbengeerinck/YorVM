@@ -128,6 +128,7 @@ pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -
         vm.memory_mb = m.max(128);
     }
     vm.uefi = plan.uefi;
+    vm.windows_guest = plan.family == GuestFamily::Windows;
     vm.notes = format!("Geïmporteerd uit {}", src.display());
     let info = disk::info(loc, src)?;
     vm.disk_gb = info.virtual_gb();

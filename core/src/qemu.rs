@@ -207,6 +207,10 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push(&format!("{},smm=on", vm.arch.machine()));
         push("-global");
         push("driver=cfi.pflash01,property=secure,value=on");
+    } else if vm.arch == Arch::Aarch64 && opts.accel == Some(Accelerator::Kvm) {
+        // KVM op ARM gebruikt de interruptcontroller (GIC) van de echte
+        // processor; de standaard (GICv2) bestaat op de meeste ARM-servers niet.
+        push("virt,gic-version=max");
     } else {
         push(vm.arch.machine());
     }
@@ -222,9 +226,11 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
 
     // "host" geeft de beste prestaties, maar werkt niet onder TCG. WHPX
     // ondersteunt "host" niet betrouwbaar, dus daar "max".
+    // Op Windows-ARM (WHPX) is "host" juist vereist; op Windows-x86 negeert
+    // QEMU de waarde en gebruiken we het veilige "max".
     let cpu_host = host.is_native(vm.arch)
-        && host.os != HostOs::Windows
-        && !accels.contains(&Accelerator::Tcg);
+        && !accels.contains(&Accelerator::Tcg)
+        && !(host.os == HostOs::Windows && vm.arch == Arch::X86_64);
     push("-cpu");
     push(if cpu_host { "host" } else { "max" });
 
@@ -247,6 +253,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     match vm.disk_bus {
         DiskBus::Virtio => push("virtio-blk-pci,drive=disk0,id=yorvm-disk,bootindex=1"),
         DiskBus::Sata => push("ide-hd,drive=disk0,bus=ide.0,id=yorvm-disk,bootindex=1"),
+        DiskBus::Nvme => push("nvme,drive=disk0,serial=yorvm0001,id=yorvm-disk,bootindex=1"),
     }
 
     // Installatie-ISO
@@ -291,21 +298,25 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     }
 
     // Grafisch + invoer
-    if vm.arch == Arch::X86_64 {
+    let usb_bus = if vm.arch == Arch::X86_64 {
         push("-vga");
         push("virtio");
+        push("-device");
+        push("usb-ehci,id=ehci");
+        "ehci.0"
     } else {
+        // Windows op ARM toont tijdens het opstarten alleen beeld via een
+        // eenvoudige framebuffer; virtio-gpu werkt daar niet mee.
         push("-device");
-        push("virtio-gpu-pci");
+        push(if vm.windows_guest { "ramfb" } else { "virtio-gpu-pci" });
         push("-device");
-        push("qemu-xhci");
+        push("qemu-xhci,id=xhci");
         push("-device");
-        push("usb-kbd");
-    }
+        push("usb-kbd,bus=xhci.0");
+        "xhci.0"
+    };
     push("-device");
-    push("usb-ehci,id=ehci");
-    push("-device");
-    push("usb-tablet,bus=ehci.0");
+    push(&format!("usb-tablet,bus={usb_bus}"));
 
     // TPM 2.0
     if let Some(sock) = &opts.tpm_socket {
@@ -322,7 +333,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push("-drive");
         push(&format!("file=fat:ro:{},format=raw,if=none,id=unattend,readonly=on", dir.display()));
         push("-device");
-        push("usb-storage,drive=unattend,bus=ehci.0,removable=on");
+        push(&format!("usb-storage,drive=unattend,bus={usb_bus},removable=on"));
     }
 
     match &opts.display {
@@ -496,6 +507,13 @@ pub const WIN11_BYPASS_UNATTEND: &str = r#"<?xml version="1.0" encoding="utf-8"?
         <RunSynchronousCommand wcm:action="add"><Order>3</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassRAMCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
       </RunSynchronous>
     </component>
+    <component name="Microsoft-Windows-Setup" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add"><Order>1</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassTPMCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add"><Order>2</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassSecureBootCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add"><Order>3</Order><Path>reg add HKLM\SYSTEM\Setup\LabConfig /v BypassRAMCheck /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
   </settings>
 </unattend>
 "#;
@@ -601,6 +619,34 @@ mod tests {
         o.events_port = Some(5000);
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("-qmp tcp:127.0.0.1:5000,server=on,wait=off -action reboot=shutdown"));
+    }
+
+    #[test]
+    fn windows_on_arm_with_whpx() {
+        let host = HostInfo { os: HostOs::Windows, arch: Some(Arch::Aarch64), native_accel: Some(Accelerator::Whpx) };
+        let vm = templates::find("windows11-arm").unwrap().instantiate("Win ARM");
+        let mut o = opts();
+        o.accel = Some(Accelerator::Whpx);
+        o.unattend_dir = Some("/vm/unattend".into());
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-machine virt -accel whpx -cpu host"));
+        assert!(a.contains("nvme,drive=disk0"));
+        assert!(a.contains("-device ramfb"));
+        assert!(!a.contains("virtio-gpu"));
+        assert!(a.contains("usb-tablet,bus=xhci.0"));
+        assert!(a.contains("usb-storage,drive=unattend,bus=xhci.0"));
+        assert!(!a.contains("ehci"));
+    }
+
+    #[test]
+    fn linux_on_arm_with_kvm_uses_host_gic() {
+        let host = HostInfo { os: HostOs::Linux, arch: Some(Arch::Aarch64), native_accel: Some(Accelerator::Kvm) };
+        let vm = templates::find("linux-arm").unwrap().instantiate("Pi");
+        let mut o = opts();
+        o.accel = Some(Accelerator::Kvm);
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-machine virt,gic-version=max -accel kvm -cpu host"));
+        assert!(a.contains("virtio-gpu-pci"));
     }
 
     #[test]

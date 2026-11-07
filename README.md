@@ -10,13 +10,13 @@ YorVM is een type 2-hypervisor bovenop **QEMU**. Het zware werk (CPU-virtualisat
 
 | Host | Accelerator | Venster |
 |---|---|---|
-| Linux | KVM | GTK |
-| Windows | Windows Hypervisor Platform (WHPX) | SDL |
-| macOS | Hypervisor.framework (HVF) | Cocoa |
+| Linux (x64 en ARM64) | KVM | GTK |
+| Windows (x64 en ARM64) | Windows Hypervisor Platform (WHPX) | SDL |
+| macOS (Apple Silicon en Intel) | Hypervisor.framework (HVF) | Cocoa |
 | NetBSD | NVMM | GTK |
 | alles | TCG (software-emulatie) als vangnet | |
 
-Een VM met dezelfde CPU-architectuur als de host draait op native snelheid. Andere architecturen (bijvoorbeeld x86-Windows op een ARM-Mac) worden geëmuleerd; dat werkt, maar is merkbaar trager. De app toont dat vooraf.
+Een VM met dezelfde CPU-architectuur als de host draait op native snelheid, ook op ARM: ARM-VM's op een Snapdragon-laptop (WHPX, vereist QEMU 11 en Windows 11 24H2 met de updates van mei 2025), een Mac met Apple-chip (HVF) of een ARM-Linux-machine zoals een Raspberry Pi 5 (KVM). Andere architecturen (bijvoorbeeld x86-Windows op een ARM-Mac) worden geëmuleerd; dat werkt, maar is merkbaar trager. De app toont dat vooraf.
 
 ## Projectstructuur
 

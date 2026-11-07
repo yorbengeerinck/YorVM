@@ -268,7 +268,7 @@ fn kill(c: &mut Option<Child>) {
 pub fn accel_help(host: &HostInfo) -> &'static str {
     use crate::host::HostOs::*;
     match host.os {
-        Windows => "Zet 'Windows Hypervisor Platform' aan via 'Windows-onderdelen in- of uitschakelen' en herstart. Controleer ook of virtualisatie (VT-x/AMD-V) aan staat in het BIOS.",
+        Windows => "Zet 'Windows Hypervisor Platform' aan via 'Windows-onderdelen in- of uitschakelen' en herstart. Controleer ook of virtualisatie (VT-x/AMD-V) aan staat in het BIOS. Op een ARM-pc (Snapdragon) is minstens Windows 11 24H2 met de updates van mei 2025 nodig.",
         MacOs => "Hypervisor.framework is niet beschikbaar. Draai je YorVM zelf in een VM, of ontbreekt het hypervisor-entitlement op de QEMU-binary?",
         Linux => "Geen toegang tot /dev/kvm. Zet virtualisatie aan in het BIOS en voeg je gebruiker toe aan de groep 'kvm'.",
         _ => "Hardwareversnelling is op dit systeem niet beschikbaar.",

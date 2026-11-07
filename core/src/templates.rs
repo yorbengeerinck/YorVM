@@ -19,6 +19,7 @@ pub struct Template {
     pub uefi: bool,
     pub secure_boot: bool,
     pub tpm: bool,
+    pub windows_guest: bool,
 }
 
 pub fn all() -> Vec<Template> {
@@ -33,7 +34,7 @@ pub fn all() -> Vec<Template> {
             disk_bus: DiskBus::Virtio,
             nic: NicModel::Virtio,
             note: "Ubuntu, Fedora, Debian, Arch, ...",
-            uefi: false, secure_boot: false, tpm: false,
+            uefi: false, secure_boot: false, tpm: false, windows_guest: false,
         },
         Template {
             key: "linux-arm",
@@ -45,7 +46,7 @@ pub fn all() -> Vec<Template> {
             disk_bus: DiskBus::Virtio,
             nic: NicModel::Virtio,
             note: "Native snelheid op Apple Silicon en ARM-laptops",
-            uefi: true, secure_boot: false, tpm: false,
+            uefi: true, secure_boot: false, tpm: false, windows_guest: false,
         },
         Template {
             key: "windows11",
@@ -57,7 +58,19 @@ pub fn all() -> Vec<Template> {
             disk_bus: DiskBus::Sata,
             nic: NicModel::E1000,
             note: "UEFI + Secure Boot + TPM 2.0. Zonder swtpm worden de controles automatisch overgeslagen.",
-            uefi: true, secure_boot: true, tpm: true,
+            uefi: true, secure_boot: true, tpm: true, windows_guest: true,
+        },
+        Template {
+            key: "windows11-arm",
+            label: "Windows 11 (ARM64)",
+            arch: Arch::Aarch64,
+            cpus: 4,
+            memory_mb: 8192,
+            disk_gb: 80,
+            disk_bus: DiskBus::Nvme,
+            nic: NicModel::Virtio,
+            note: "Native snelheid op Snapdragon-laptops (WHPX) en Apple Silicon (HVF). Netwerk vereist de virtio-win-drivers voor ARM64.",
+            uefi: true, secure_boot: false, tpm: true, windows_guest: true,
         },
         Template {
             key: "windows10",
@@ -69,7 +82,7 @@ pub fn all() -> Vec<Template> {
             disk_bus: DiskBus::Sata,
             nic: NicModel::E1000,
             note: "SATA + e1000: installeert zonder extra drivers",
-            uefi: false, secure_boot: false, tpm: false,
+            uefi: false, secure_boot: false, tpm: false, windows_guest: true,
         },
         Template {
             key: "bsd-x86",
@@ -81,7 +94,7 @@ pub fn all() -> Vec<Template> {
             disk_bus: DiskBus::Virtio,
             nic: NicModel::Virtio,
             note: "",
-            uefi: false, secure_boot: false, tpm: false,
+            uefi: false, secure_boot: false, tpm: false, windows_guest: false,
         },
         Template {
             key: "riscv",
@@ -93,7 +106,7 @@ pub fn all() -> Vec<Template> {
             disk_bus: DiskBus::Virtio,
             nic: NicModel::Virtio,
             note: "Altijd via emulatie, dus trager",
-            uefi: true, secure_boot: false, tpm: false,
+            uefi: true, secure_boot: false, tpm: false, windows_guest: false,
         },
     ]
 }
@@ -120,6 +133,7 @@ impl Template {
             uefi: self.uefi,
             secure_boot: self.secure_boot,
             tpm: self.tpm,
+            windows_guest: self.windows_guest,
             network: Default::default(),
             port_forwards: Vec::new(),
             clipboard: true,
