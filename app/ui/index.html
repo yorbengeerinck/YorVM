@@ -11,11 +11,21 @@
     <div class="brand"><span class="logo"></span><span id="app-name">YorVM</span></div>
     <button id="btn-new" class="primary wide">+ Nieuwe VM</button>
     <button id="btn-import" class="wide">Importeren…</button>
+    <button id="btn-nets" class="wide">🌐 YorNet-editor</button>
+    <button id="btn-selftest" class="wide">🩺 Zelftest</button>
     <nav id="vm-list" class="vm-list"></nav>
     <footer id="host-line" class="host-line"></footer>
   </aside>
 
   <main id="main">
+    <div id="setup-banner" class="update-banner hidden">
+      <span id="setup-text"></span>
+      <span class="row"><button id="setup-later" class="mini">Later</button><button id="setup-go" class="mini primary">Nu regelen</button></span>
+    </div>
+    <div id="update-banner" class="update-banner hidden">
+      <span id="update-text"></span>
+      <span class="row"><button id="update-later" class="mini">Later</button><button id="update-go" class="mini primary">Nu bijwerken</button></span>
+    </div>
     <section id="empty" class="empty">
       <h1>Welkom bij YorVM</h1>
       <p>Jouw virtuele machines. Jouw data. Op Windows, macOS en Linux.</p>
@@ -48,6 +58,7 @@
         <button id="t-clone">⧉ Klonen</button>
         <button id="t-export">⇪ Exporteren</button>
         <button id="t-check">✓ Schijf controleren</button>
+        <button id="t-crypt">🔒 Versleuteling</button>
         <span id="tools-hint" class="muted small hidden">Stop de VM om deze acties te gebruiken.</span>
       </div>
 
@@ -57,12 +68,17 @@
         <div class="screen-bar">
           <span id="screen-status" class="muted small">Verbinden…</span>
           <span class="row">
+            <button id="s-usb" class="mini">USB</button>
             <button id="s-clip" class="mini">Klembord</button>
             <button id="s-cad" class="mini">Ctrl+Alt+Del</button>
             <button id="s-full" class="mini">Volledig scherm</button>
           </span>
         </div>
         <div id="screen" class="screen"></div>
+        <div id="usb-panel" class="clip-panel hidden">
+          <p class="muted small">Vink een apparaat aan om het nu aan de VM te geven. Je computer kan het dan niet meer gebruiken tot je het terugneemt.</p>
+          <ul id="usb-live" class="plain-list"></ul>
+        </div>
         <div id="clip-panel" class="clip-panel hidden">
           <textarea id="clip-text" rows="3" placeholder="Tekst van/naar de VM. Wat je in de VM kopieert verschijnt hier (vereist spice-vdagent in de VM)."></textarea>
           <div class="row end">
@@ -71,6 +87,11 @@
           </div>
         </div>
         <p class="muted small">Klik in het scherm om toetsenbord en muis aan de VM te geven.</p>
+      </div>
+
+      <div id="shares-card" class="card hidden" style="margin-bottom:16px">
+        <h2>Gedeelde mappen in de VM</h2>
+        <div id="shares-info"></div>
       </div>
 
       <div class="grid">
@@ -84,8 +105,8 @@
             <input id="snap-name" placeholder="naam, b.v. voor-update" pattern="[A-Za-z0-9._\-]{1,64}" required>
             <button class="primary">Maak snapshot</button>
           </form>
-          <p class="muted small">Terugzetten maakt automatisch eerst een vangnet-snapshot (auto-…).</p>
-          <ul id="snap-list" class="snap-list"></ul>
+          <p class="muted small">Terugzetten maakt automatisch eerst een vangnet-snapshot (auto-…). Takken ontstaan als je terugzet en daarna een nieuwe snapshot maakt.</p>
+          <ul id="snap-list" class="snap-tree"></ul>
         </div>
       </div>
       <div class="danger-zone">
@@ -110,6 +131,36 @@
         <label>Schijf (GB) <input id="n-disk" type="number" min="1"></label>
       </div>
       <p id="n-speed" class="small"></p>
+      <label>Netwerk <select id="n-net"></select></label>
+      <details id="n-auto-box">
+        <summary><b>Automatisch installeren</b> <span class="muted small">(zonder klikken, zoals Easy Install)</span></summary>
+        <p id="n-auto-detect" class="muted small"></p>
+        <label class="check big"><input type="checkbox" id="n-auto"> Installeer het besturingssysteem automatisch</label>
+        <div id="n-auto-fields" class="hidden">
+          <div class="row">
+            <label>Gebruikersnaam <input id="n-user" autocomplete="off" placeholder="b.v. yorben"></label>
+            <label>Volledige naam <input id="n-full" autocomplete="off"></label>
+          </div>
+          <div class="row">
+            <label>Wachtwoord <input id="n-pass" type="password" autocomplete="new-password"></label>
+            <label>Computernaam <input id="n-host" maxlength="15" placeholder="b.v. mijn-vm"></label>
+          </div>
+          <label>Taal, toetsenbord en tijdzone <select id="n-region"></select></label>
+          <label id="n-key-row">Windows-productsleutel (optioneel)
+            <input id="n-key" placeholder="leeg = installeren als Pro, later activeren met je eigen sleutel">
+          </label>
+          <label class="check" id="n-desktop-row"><input type="checkbox" id="n-desktop"> Debian: ook een bureaublad (GNOME)</label>
+        </div>
+      </details>
+      <details>
+        <summary><b>Versleutelen</b> <span class="muted small">(schijf beveiligd met een wachtwoord, AES-256)</span></summary>
+        <label class="check big"><input type="checkbox" id="n-crypt"> Versleutel de schijf van deze VM</label>
+        <div id="n-crypt-fields" class="row hidden">
+          <label>Wachtwoord <input id="n-cpass" type="password" autocomplete="new-password"></label>
+          <label>Nog eens <input id="n-cpass2" type="password" autocomplete="new-password"></label>
+        </div>
+        <p class="muted small">YorVM bewaart dit wachtwoord nergens. Vergeet je het, dan is de VM niet meer te openen.</p>
+      </details>
       <p id="n-error" class="error"></p>
       <div class="row end">
         <button type="button" class="cancel">Annuleren</button>
@@ -126,6 +177,9 @@
         <button type="button" data-tab="algemeen" class="active">Algemeen</button>
         <button type="button" data-tab="hardware">Hardware</button>
         <button type="button" data-tab="netwerk">Netwerk</button>
+        <button type="button" data-tab="usb">USB</button>
+        <button type="button" data-tab="mappen">Gedeelde mappen</button>
+        <button type="button" data-tab="beeld">Scherm &amp; geluid</button>
         <button type="button" data-tab="geavanceerd">Geavanceerd</button>
       </div>
       <div class="tab" data-tab="algemeen">
@@ -151,14 +205,39 @@
         <label class="check"><input type="checkbox" id="s-tpm"> Virtuele TPM 2.0</label>
       </div>
       <div class="tab hidden" data-tab="netwerk">
-        <label>Netwerk <select id="s-net"><option value="nat">NAT (internet via deze computer)</option><option value="none">Geen netwerk (geïsoleerd)</option></select></label>
-        <h3>Port forwarding</h3>
-        <p class="muted small">Maak een dienst in de VM bereikbaar, b.v. hostpoort 2222 → VM-poort 22 voor SSH.</p>
+        <h3>Netwerkkaarten</h3>
+        <p class="muted small">Elke kaart hangt aan NAT, een YorNet (eigen netwerk, zie YorNet-editor) of bridged aan het netwerk van je computer.</p>
+        <table class="pf-table">
+          <thead><tr><th>Kaart</th><th>Aangesloten op</th><th>MAC-adres</th><th></th></tr></thead>
+          <tbody id="nic-rows"></tbody>
+        </table>
+        <button type="button" id="nic-add" class="mini">+ Netwerkkaart toevoegen</button>
+        <p id="bridge-help" class="muted small pre hidden"></p>
+        <h3>Port forwarding (kaart 1, NAT)</h3>
+        <p class="muted small">Maak een dienst in de VM bereikbaar, b.v. hostpoort 2222 → VM-poort 22 voor SSH. Voor een YorNet stel je dit in op het netwerk zelf.</p>
         <table class="pf-table">
           <thead><tr><th>Protocol</th><th>Hostpoort</th><th>VM-poort</th><th>Ook vanaf netwerk</th><th></th></tr></thead>
           <tbody id="pf-rows"></tbody>
         </table>
         <button type="button" id="pf-add" class="mini">+ Regel toevoegen</button>
+      </div>
+      <div class="tab hidden" data-tab="usb">
+        <p class="muted small">Aangevinkte apparaten gaan bij het starten naar de VM, en ook als je ze later insteekt.</p>
+        <ul id="usb-rows" class="plain-list"></ul>
+        <p id="usb-help" class="muted small"></p>
+      </div>
+      <div class="tab hidden" data-tab="mappen">
+        <p class="muted small">Mappen van deze computer die de VM ziet. Na het starten toont YorVM hoe je ze in de VM opent.</p>
+        <table class="pf-table">
+          <thead><tr><th>Naam in de VM</th><th>Map op deze computer</th><th>Alleen-lezen</th><th></th></tr></thead>
+          <tbody id="share-rows"></tbody>
+        </table>
+        <button type="button" id="share-add" class="mini">+ Map toevoegen</button>
+      </div>
+      <div class="tab hidden" data-tab="beeld">
+        <label class="check big"><input type="checkbox" id="s-sound"> Geluid (luidsprekers en microfoon)</label>
+        <label class="check big"><input type="checkbox" id="s-resize"> Schermresolutie automatisch aanpassen aan het venster</label>
+        <p class="muted small">Automatisch aanpassen werkt met de virtio-GPU-driver: standaard in Linux, in Windows via de virtio-win-drivers + SPICE-guest-tools.</p>
       </div>
       <div class="tab hidden" data-tab="geavanceerd">
         <label>Extra QEMU-argumenten (één per regel)
@@ -215,12 +294,12 @@
       <p class="muted small">Je data is van jou: neem deze VM mee naar elke andere hypervisor.</p>
       <label>Formaat
         <select id="e-format">
-          <option value="vmdk">VMDK — VMware Workstation, Fusion, ESXi</option>
-          <option value="vdi">VDI — VirtualBox</option>
-          <option value="vhdx">VHDX — Hyper-V</option>
-          <option value="vhd">VHD — Azure, oudere Hyper-V</option>
-          <option value="qcow2">QCOW2 — QEMU/KVM, Proxmox, UTM</option>
-          <option value="raw">RAW — ruwe image (dd)</option>
+          <option value="vmdk">VMDK: VMware Workstation, Fusion, ESXi</option>
+          <option value="vdi">VDI: VirtualBox</option>
+          <option value="vhdx">VHDX: Hyper-V</option>
+          <option value="vhd">VHD: Azure, oudere Hyper-V</option>
+          <option value="qcow2">QCOW2: QEMU/KVM, Proxmox, UTM</option>
+          <option value="raw">RAW: ruwe image (dd)</option>
         </select>
       </label>
       <p id="e-error" class="error"></p>
@@ -229,6 +308,92 @@
         <button type="submit" class="primary" id="e-go">Kies locatie en exporteer…</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Wachtwoord vragen (versleutelde VM's) -->
+  <dialog id="pw-dialog">
+    <form id="pw-form" method="dialog">
+      <h2 id="pw-title">Wachtwoord</h2>
+      <p id="pw-text" class="muted small"></p>
+      <label>Wachtwoord <input id="pw-input" type="password" autocomplete="current-password"></label>
+      <label id="pw-again-row" class="hidden">Nog eens <input id="pw-again" type="password" autocomplete="new-password"></label>
+      <p id="pw-error" class="error"></p>
+      <div class="row end">
+        <button type="button" class="cancel">Annuleren</button>
+        <button type="submit" class="primary" id="pw-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Zelftest: automatische controle van deze computer -->
+  <dialog id="selftest-dialog" class="wide-dialog">
+    <form method="dialog">
+      <h2>Zelftest</h2>
+      <p class="muted small">YorVM start een kleine test-VM en controleert versnelling, TPM, netwerk, gedeelde mappen, versleuteling, geluid en USB. Duurt ongeveer een halve minuut.</p>
+      <ul id="selftest-list" class="selftest-list"></ul>
+      <p id="selftest-saved" class="muted small"></p>
+      <div class="row end">
+        <button type="button" id="selftest-copy">Kopiëren</button>
+        <button type="button" id="selftest-run" class="primary">Opnieuw</button>
+        <button type="submit">Sluiten</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- YorNet-editor (zoals de Virtual Network Editor van VMware) -->
+  <dialog id="nets-dialog" class="wide-dialog xl">
+    <div class="nets-layout">
+      <div>
+        <h2>YorNet-editor</h2>
+        <p class="muted small">Eigen virtuele netwerken. VM's op hetzelfde netwerk zien elkaar. Geen admin-rechten nodig.</p>
+        <table class="pf-table nets-table">
+          <thead><tr><th>Naam</th><th>Type</th><th>Subnet</th><th>Status</th></tr></thead>
+          <tbody id="net-rows"></tbody>
+        </table>
+        <div class="row">
+          <select id="net-new-kind" style="width:auto">
+            <option value="nat">NAT</option><option value="host-only">Host-only</option><option value="segment">Segment</option>
+          </select>
+          <button type="button" id="net-add" class="mini">+ Netwerk toevoegen</button>
+          <span style="flex:1"></span>
+          <button type="button" id="net-reset" class="mini danger">Standaard herstellen</button>
+        </div>
+      </div>
+      <form id="net-form" class="net-edit hidden">
+        <h3 id="ne-title"></h3>
+        <label>Naam <input id="ne-name" required></label>
+        <label>Type
+          <select id="ne-kind">
+            <option value="nat">NAT: VM's samen, met internet</option>
+            <option value="host-only">Host-only: VM's samen, zonder internet</option>
+            <option value="segment">Segment: alleen een kabel, geen DHCP</option>
+          </select>
+        </label>
+        <div class="row">
+          <label>Subnet <input id="ne-subnet" placeholder="10.77.8.0"></label>
+          <label style="max-width:110px">Prefix <input id="ne-prefix" type="number" min="16" max="28"></label>
+        </div>
+        <p id="ne-info" class="muted small"></p>
+        <div class="row">
+          <label>Bandbreedte per VM (kbit/s, 0 = onbeperkt) <input id="ne-bw" type="number" min="0"></label>
+          <label>Pakketverlies (%) <input id="ne-loss" type="number" min="0" max="100" step="0.1"></label>
+        </div>
+        <h3>Port forwarding <span class="muted small">(hostpoort → VM in dit netwerk)</span></h3>
+        <table class="pf-table">
+          <thead><tr><th>Protocol</th><th>Hostpoort</th><th>VM-IP</th><th>VM-poort</th><th>Ook vanaf netwerk</th><th></th></tr></thead>
+          <tbody id="nf-rows"></tbody>
+        </table>
+        <button type="button" id="nf-add" class="mini">+ Regel</button>
+        <h3>Apparaten op dit netwerk</h3>
+        <ul id="ne-devices" class="plain-list small"></ul>
+        <p id="ne-error" class="error"></p>
+        <div class="row end">
+          <button type="button" id="ne-delete" class="danger">Verwijderen</button>
+          <button type="submit" class="primary">Opslaan</button>
+        </div>
+      </form>
+    </div>
+    <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
   </dialog>
 
   <div id="busy" class="busy hidden"><div class="busy-box"><span class="spinner"></span><span id="busy-text">Bezig…</span></div></div>

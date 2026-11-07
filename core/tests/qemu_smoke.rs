@@ -128,7 +128,7 @@ fn windows11_without_swtpm_uses_setup_bypass() {
 
     let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, true, DisplayMode::Headless).unwrap();
     assert_eq!(r.info.tpm, TpmMode::Bypass);
-    let xml = std::fs::read_to_string(store.vm_dir(&vm.id).join("unattend/autounattend.xml")).unwrap();
+    let xml = std::fs::read_to_string(store.vm_dir(&vm.id).join("unattend-bypass/autounattend.xml")).unwrap();
     assert!(xml.contains("BypassTPMCheck"));
 
     // De antwoord-"USB-stick" is echt aan de VM gekoppeld.

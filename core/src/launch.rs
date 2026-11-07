@@ -13,8 +13,29 @@ use crate::host::HostInfo;
 use crate::qemu::{self, Display, LaunchOptions, QemuLocator};
 use crate::qmp::Qmp;
 use crate::store::Store;
-use crate::vm::VmConfig;
+use crate::vm::{NetMode, VmConfig};
+use crate::yornet::{YorNetKind, YorNetManager, YorNetStore};
 use crate::{Error, Result};
+
+/// Extra's bij het starten die niet in de VM-config staan.
+#[derive(Default, Clone, Copy)]
+pub struct StartContext<'a> {
+    /// Wachtwoord van een versleutelde VM (wordt nergens bewaard).
+    pub password: Option<&'a str>,
+    /// Beheer van de YorNet-netwerken (switches en routers).
+    pub nets: Option<&'a YorNetManager>,
+}
+
+/// Een gedeelde map zoals de VM hem ziet.
+#[derive(Debug, Clone, Serialize)]
+pub struct ShareView {
+    pub name: String,
+    pub read_only: bool,
+    /// WebDAV-adres in de VM (Windows, Linux, macOS), als de VM via NAT de host bereikt.
+    pub webdav_url: Option<String>,
+    /// Mount-opdracht voor Linux-guests via virtio-9p (als de host dat ondersteunt).
+    pub mount_9p: Option<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayMode {
@@ -53,6 +74,16 @@ pub struct RuntimeInfo {
     pub accel_fallback: bool,
     pub tpm: TpmMode,
     pub secure_boot: bool,
+    #[serde(default)]
+    pub shares: Vec<ShareView>,
+    /// Gebruikte audio-backend (b.v. "pa"), of geen geluid.
+    pub audio: Option<String>,
+    /// USB-doorgifte werkt met deze QEMU.
+    pub usb_host: bool,
+    /// Hoe USB doorgegeven wordt: "host" (libusb) of "redir" (Windows: UsbDk).
+    pub usb_mode: Option<String>,
+    /// Deze start is een automatische installatie.
+    pub unattended: bool,
 }
 
 pub struct RunningVm {
@@ -66,6 +97,31 @@ pub struct RunningVm {
     pub restart_requested: Arc<AtomicBool>,
     /// Logbestand van QEMU.
     pub log: PathBuf,
+    /// WebDAV-server voor gedeelde mappen (stopt samen met de VM).
+    pub share_server: Option<crate::share::ShareServer>,
+    /// Windows: uitleningen per USB-apparaat (QEMU-id -> usbredirect of USB/IP-brug).
+    pub usb_redirs: std::collections::HashMap<String, crate::usbredir::Redirector>,
+    /// macOS: USB-sticks die als schijf aan de VM hangen (QEMU-id -> "diskN").
+    pub usb_disks: std::collections::HashMap<String, String>,
+}
+
+impl RunningVm {
+    /// USB-apparaten teruggeven aan de host (Windows: usbredirect stoppen,
+    /// macOS: sticks opnieuw koppelen).
+    fn release_usb(&mut self) {
+        for (_, mut r) in self.usb_redirs.drain() {
+            r.stop();
+        }
+        for (_, disk) in self.usb_disks.drain() {
+            crate::macusb::release(&disk);
+        }
+    }
+}
+
+impl Drop for RunningVm {
+    fn drop(&mut self) {
+        self.release_usb();
+    }
 }
 
 impl RunningVm {
@@ -77,11 +133,13 @@ impl RunningVm {
     /// Is QEMU nog actief? Ruimt swtpm op als QEMU gestopt is.
     pub fn alive(&mut self) -> bool {
         let alive = matches!(self.qemu.try_wait(), Ok(None));
-        if !alive {
-            if let Some(t) = &mut self.swtpm {
+        if !alive
+            && let Some(t) = &mut self.swtpm {
                 let _ = t.kill();
                 let _ = t.wait();
             }
+        if !alive {
+            self.release_usb();
         }
         alive
     }
@@ -95,12 +153,130 @@ pub fn start(
     boot_iso: bool,
     mode: DisplayMode,
 ) -> Result<RunningVm> {
+    start_with(store, loc, host, vm, boot_iso, mode, StartContext::default())
+}
+
+/// IP-adres van de host zoals de VM het ziet (voor WebDAV), als er een NAT-kaart is.
+fn host_ip_for_guest(vm: &VmConfig, nets: &YorNetStore) -> Option<String> {
+    vm.nics().into_iter().find_map(|n| match n {
+        NetMode::Nat => Some("10.0.2.2".to_string()),
+        NetMode::Yornet(id) => nets.get(id).ok().filter(|y| y.kind == YorNetKind::Nat).map(|y| y.gateway().to_string()),
+        _ => None,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn start_with(
+    store: &Store,
+    loc: &QemuLocator,
+    host: &HostInfo,
+    vm: &VmConfig,
+    boot_iso: bool,
+    mode: DisplayMode,
+    ctx: StartContext,
+) -> Result<RunningVm> {
     let dir = store.vm_dir(&vm.id);
     let boot_iso = boot_iso && vm.iso.is_some();
     let mut opts = LaunchOptions::simple(qemu::free_port()?, Display::Headless);
     opts.boot_from_iso = boot_iso;
     opts.data_dir = loc.data_dir();
     opts.clipboard = vm.clipboard && qemu::supports_chardev(loc, vm.arch, "qemu-vdagent");
+
+    // --- Apparaten die van de host en de QEMU-build afhangen ---
+    use crate::devices;
+    opts.usb_host = devices::supports_device(loc, vm.arch, "usb-host");
+    let redir_backend = crate::usbredir::backend(loc, host, vm.arch);
+    let redir = redir_backend.is_some();
+    if redir {
+        for d in &vm.usb_devices {
+            opts.usb_redir_ports.insert(d.qemu_id(), qemu::free_port()?);
+        }
+    }
+    // macOS: USB-sticks (opslag) als schijf; macOS houdt die anders zelf vast.
+    let mut mac_disks = std::collections::HashMap::new();
+    if host.os == crate::host::HostOs::MacOs {
+        for d in &vm.usb_devices {
+            if let Some(disk) = crate::macusb::disk_for(d) {
+                crate::macusb::prepare(&disk)?;
+                opts.usb_disks.insert(d.qemu_id(), crate::macusb::raw_path(&disk));
+                mac_disks.insert(d.qemu_id(), disk);
+            }
+        }
+    }
+    opts.audio = if vm.sound { devices::audio_backend(loc, host, vm.arch) } else { None };
+    opts.virtfs = !vm.shares.is_empty() && devices::supports_virtfs(loc, host, vm.arch);
+    for sf in &vm.shares {
+        if !sf.path.is_dir() {
+            return Err(Error::Invalid(format!("gedeelde map '{}' bestaat niet (meer): {}", sf.name, sf.path.display())));
+        }
+    }
+
+    // --- YorNet: switch en router starten (of hergebruiken) ---
+    let net_store = YorNetStore::at(store.root());
+    for n in vm.nics() {
+        if let NetMode::Yornet(id) = n {
+            let mgr = ctx.nets.ok_or_else(|| Error::Invalid("YorNet-netwerken werken alleen vanuit de app".into()))?;
+            let net = net_store.get(id)?;
+            opts.yornet_ports.insert(id.clone(), mgr.ensure(&net, loc, host)?);
+        }
+    }
+
+    // --- Bridged: TAP-adapter/brug/dienst automatisch klaarzetten ---
+    for (i, n) in vm.nics().into_iter().enumerate() {
+        if let NetMode::Bridged(value) = n {
+            crate::hostsetup::ensure_bridge(host, loc, &vm.id, i, value)?;
+            if host.os == crate::host::HostOs::Linux && crate::hostsetup::is_wifi(value) {
+                let mgr = ctx.nets.ok_or_else(|| Error::Invalid("bridged via wifi werkt alleen vanuit de app".into()))?;
+                opts.yornet_ports.insert(format!("wifi:{value}"), mgr.ensure_wifi(value)?);
+            }
+        }
+    }
+
+    // --- Versleutelde schijf: wachtwoord in een tijdelijk bestand, gewist na de start ---
+    let key = store.key_for(vm, ctx.password, loc)?;
+    opts.secret_file = key.as_ref().map(|k| k.path().to_path_buf());
+
+    // --- Gedeelde mappen: WebDAV-server vóór QEMU, zodat het YorVM-station in de
+    //     guest meteen de juiste adressen kent ---
+    let host_ip = host_ip_for_guest(vm, &net_store);
+    let mut share_server = match (&host_ip, vm.shares.is_empty()) {
+        (Some(_), false) => Some(crate::share::ShareServer::start(
+            &vm.shares,
+            crate::share::preferred_port(&vm.id),
+            crate::share::token_for(&dir)?,
+        )?),
+        _ => None,
+    };
+    let share_urls: Vec<(String, String)> = match (&share_server, &host_ip) {
+        (Some(srv), Some(ip)) => vm.shares.iter().map(|sf| (sf.name.clone(), srv.url(ip, &sf.name))).collect(),
+        _ => Vec::new(),
+    };
+
+    // --- YorVM-station in de guest ---
+    // Windows-guest: altijd (drivers + gedeelde mappen), plus de virtio-win-cd.
+    // Linux-guest: alleen als 9p niet kan (Windows-host), voor gedeelde mappen via WebDAV.
+    let needs_tools = vm.windows_guest || (!share_urls.is_empty() && !opts.virtfs);
+    if needs_tools {
+        let td = dir.join("guest-tools");
+        crate::guest::write_tools_dir(&td, &share_urls)?;
+        opts.tools_dir = Some(td);
+    }
+    if vm.windows_guest {
+        opts.extra_cd = crate::guest::virtio_win(store.root());
+    }
+
+    // --- Automatische installatie (alleen de eerste start vanaf de ISO) ---
+    let mut unattended = false;
+    if boot_iso && vm.unattended_pending {
+        if let Some(p) = crate::unattend::prepared(&dir) {
+            opts.unattend_dir = Some(p.media_dir);
+            opts.direct_kernel = p.kernel;
+            unattended = true;
+        }
+    } else if !vm.unattended_pending {
+        // Installatie voorbij: bestanden met wachtwoordgegevens opruimen.
+        crate::unattend::cleanup(&dir);
+    }
 
     // --- Firmware ---
     let mut secure = false;
@@ -123,15 +299,15 @@ pub fn start(
     }
 
     // --- Antwoordbestand (alleen nodig bij Windows-installatie zonder TPM/SB) ---
-    let swtpm_bin = if vm.tpm { loc.swtpm() } else { None };
+    let swtpm_bin = if vm.tpm { loc.tpm(vm.arch) } else { None };
     let tpm_mode = match (vm.tpm, swtpm_bin.is_some(), boot_iso) {
         (false, _, _) => TpmMode::None,
         (true, true, _) => TpmMode::Emulated,
         (true, false, true) => TpmMode::Bypass,
         (true, false, false) => TpmMode::Missing,
     };
-    if boot_iso && (tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure)) {
-        let ud = dir.join("unattend");
+    if !unattended && boot_iso && (tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure)) {
+        let ud = dir.join("unattend-bypass");
         std::fs::create_dir_all(&ud)?;
         std::fs::write(ud.join("autounattend.xml"), qemu::WIN11_BYPASS_UNATTEND)?;
         opts.unattend_dir = Some(ud);
@@ -144,15 +320,66 @@ pub fn start(
     for (i, accel) in candidates.iter().enumerate() {
         let mut o = opts.clone();
         o.accel = Some(*accel);
-        match attempt(store, loc, host, vm, o, mode, swtpm_bin.as_deref(), &dir) {
+        match attempt(store, loc, host, vm, o, mode, swtpm_bin.as_ref(), &dir) {
             Ok(mut run) => {
                 run.info.accel_fallback = i > 0;
                 run.info.tpm = tpm_mode;
                 run.info.secure_boot = secure;
+                run.info.audio = opts.audio.clone();
+                run.info.usb_host = opts.usb_host || redir;
+                run.usb_disks = std::mem::take(&mut mac_disks);
+                run.info.usb_mode = match redir_backend {
+                    Some(crate::usbredir::Backend::UsbDk) => Some("redir".into()),
+                    Some(crate::usbredir::Backend::UsbIp) => Some("usbip".into()),
+                    None if opts.usb_host => Some("host".into()),
+                    None => None,
+                };
+                // Windows: apparaten uitlenen aan de VM (UsbDk of usbipd-win).
+                if let Some(b) = redir_backend {
+                    for d in &vm.usb_devices {
+                        if let Some(port) = opts.usb_redir_ports.get(&d.qemu_id())
+                            && let Ok(r) = crate::usbredir::spawn(loc, d, *port, b) {
+                                run.usb_redirs.insert(d.qemu_id(), r);
+                            }
+                    }
+                }
+                run.info.unattended = unattended;
+                if unattended {
+                    // Eenmalig: na deze start gewoon van de schijf.
+                    let mut saved = store.get(&vm.id)?;
+                    saved.unattended_pending = false;
+                    store.save(&saved)?;
+                }
+                if !vm.shares.is_empty() {
+                    let server = share_server.take();
+                    run.info.shares = vm
+                        .shares
+                        .iter()
+                        .map(|sf| ShareView {
+                            name: sf.name.clone(),
+                            read_only: sf.read_only,
+                            webdav_url: server.as_ref().zip(host_ip.as_deref()).map(|(s, ip)| s.url(ip, &sf.name)),
+                            mount_9p: opts.virtfs.then(|| {
+                                format!("sudo mkdir -p /mnt/{n} && sudo mount -t 9p -o trans=virtio,version=9p2000.L {n} /mnt/{n}", n = sf.name)
+                            }),
+                        })
+                        .collect();
+                    run.share_server = server;
+                }
+                drop(key); // QEMU heeft het wachtwoord gelezen; bestand weg.
                 return Ok(run);
+            }
+            // Fout wachtwoord e.d.: een andere accelerator helpt niet.
+            Err(e @ Error::Invalid(_)) => {
+                last_err = Some(e);
+                break;
             }
             Err(e) => last_err = Some(e),
         }
+    }
+    // Niet gestart: USB-sticks meteen teruggeven aan macOS.
+    for disk in mac_disks.values() {
+        crate::macusb::release(disk);
     }
     Err(last_err.unwrap_or_else(|| Error::Qemu("geen accelerator beschikbaar".into())))
 }
@@ -165,14 +392,14 @@ fn attempt(
     vm: &VmConfig,
     mut opts: LaunchOptions,
     mode: DisplayMode,
-    swtpm: Option<&std::path::Path>,
+    swtpm: Option<&qemu::TpmBin>,
     dir: &std::path::Path,
 ) -> Result<RunningVm> {
     let mut swtpm_child = None;
     if let Some(bin) = swtpm {
-        let (child, sock) = qemu::spawn_swtpm(bin, &dir.join("tpm"))?;
+        let (child, ep) = qemu::spawn_tpm(bin, &dir.join("tpm"))?;
         swtpm_child = Some(child);
-        opts.tpm_socket = Some(sock);
+        opts.tpm = Some(ep);
     }
 
     let password = qemu::random_password();
@@ -198,6 +425,9 @@ fn attempt(
         if let Ok(Some(status)) = child.try_wait() {
             std::thread::sleep(Duration::from_millis(100)); // log laten wegschrijven
             kill(&mut swtpm_child);
+            if std::fs::read_to_string(&log).unwrap_or_default().contains("Invalid password") {
+                return Err(Error::Invalid("verkeerd wachtwoord".into()));
+            }
             return Err(Error::Qemu(format!("QEMU stopte meteen ({status}): {}", qemu::log_tail(&log, 5).trim())));
         }
         match Qmp::connect(opts.qmp_port) {
@@ -241,6 +471,9 @@ fn attempt(
     }
 
     Ok(RunningVm {
+        share_server: None,
+        usb_redirs: Default::default(),
+        usb_disks: Default::default(),
         mode,
         restart_requested,
         log,
@@ -253,6 +486,11 @@ fn attempt(
             accel_fallback: false,
             tpm: TpmMode::None,
             secure_boot: false,
+            shares: Vec::new(),
+            audio: None,
+            usb_host: false,
+            usb_mode: None,
+            unattended: false,
         },
     })
 }

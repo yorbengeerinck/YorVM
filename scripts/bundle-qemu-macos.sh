@@ -15,6 +15,8 @@ IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 brew list qemu >/dev/null 2>&1 || brew install qemu
 brew list dylibbundler >/dev/null 2>&1 || brew install dylibbundler
 brew list swtpm >/dev/null 2>&1 || brew install swtpm || echo "swtpm niet beschikbaar; Windows 11 gebruikt dan de setup-bypass"
+# Bridged netwerk: socket_vmnet gaat mee in de app; YorVM zet de dienst zelf op.
+brew list socket_vmnet >/dev/null 2>&1 || brew install socket_vmnet || echo "socket_vmnet niet beschikbaar; bridged netwerk dan niet"
 
 PREFIX="$(brew --prefix)"
 rm -rf "$DEST"
@@ -26,6 +28,14 @@ for b in "${BINS[@]}"; do
   cp "$PREFIX/bin/$b" "$DEST/bin/"
   chmod u+w "$DEST/bin/$b"
 done
+VMNET="$(brew --prefix socket_vmnet 2>/dev/null)/bin/socket_vmnet"
+if [ -x "$VMNET" ]; then
+  cp "$VMNET" "$DEST/bin/socket_vmnet"
+  chmod u+w "$DEST/bin/socket_vmnet"
+  # Draait als root via launchd: alleen systeemframeworks, geen Homebrew-dylibs.
+  otool -L "$DEST/bin/socket_vmnet" | grep -q "$PREFIX" && { echo "FOUT: socket_vmnet hangt af van Homebrew"; exit 1; }
+  codesign --force --timestamp=none -s "$IDENTITY" "$DEST/bin/socket_vmnet"
+fi
 
 # Homebrew-dylibs meenemen en de verwijzingen ombuigen naar ../lib
 for b in "${BINS[@]}"; do

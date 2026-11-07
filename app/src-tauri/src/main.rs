@@ -7,8 +7,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use yorvm_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo};
-use yorvm_core::{disk, host::HostInfo, import, qemu, qmp::Qmp, store::Store, templates, vm::VmConfig};
+use yorvm_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo, StartContext};
+use yorvm_core::yornet::{YorNet, YorNetKind, YorNetManager, YorNetStatus, YorNetStore};
+use yorvm_core::{devices, disk, host::HostInfo, import, qemu, qmp::Qmp, store::Store, templates, unattend, vm::VmConfig};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
@@ -17,6 +18,14 @@ struct AppState {
     loc: qemu::QemuLocator,
     store: Store,
     running: Mutex<HashMap<String, RunningVm>>,
+    /// Draaiende YorNet-switches en -routers.
+    nets: YorNetManager,
+    net_store: YorNetStore,
+    /// Wachtwoorden van draaiende versleutelde VM's, alleen in het geheugen,
+    /// zodat een reboot in de VM zonder opnieuw vragen werkt. Weg zodra de VM stopt.
+    passwords: Mutex<HashMap<String, String>>,
+    /// Download van de virtio-win-cd (drivers voor Windows-VM's).
+    guest_dl: std::sync::Arc<yorvm_core::guest::Download>,
 }
 
 impl AppState {
@@ -25,21 +34,38 @@ impl AppState {
     /// als vers QEMU-proces (zonder ISO, dus vanaf de schijf).
     fn reap(&self) {
         let mut restart = Vec::new();
+        let mut stopped = Vec::new();
         self.running.lock().unwrap().retain(|id, v| {
             if v.alive() {
                 return true;
             }
             if v.wants_restart() {
                 restart.push((id.clone(), v.mode));
+            } else {
+                stopped.push(id.clone());
             }
             false
         });
+        for id in stopped {
+            self.passwords.lock().unwrap().remove(&id);
+        }
         for (id, mode) in restart {
             let Ok(vm) = self.store.get(&id) else { continue };
-            if let Ok(run) = launch::start(&self.store, &self.loc, &self.host, &vm, false, mode) {
-                self.running.lock().unwrap().insert(id, run);
+            let pw = self.passwords.lock().unwrap().get(&id).cloned();
+            match self.start(&vm, false, mode, pw.as_deref()) {
+                Ok(run) => {
+                    self.running.lock().unwrap().insert(id, run);
+                }
+                Err(_) => {
+                    self.passwords.lock().unwrap().remove(&id);
+                }
             }
         }
+    }
+
+    fn start(&self, vm: &VmConfig, boot_iso: bool, mode: DisplayMode, password: Option<&str>) -> yorvm_core::Result<RunningVm> {
+        let ctx = StartContext { password, nets: Some(&self.nets) };
+        launch::start_with(&self.store, &self.loc, &self.host, vm, boot_iso, mode, ctx)
     }
 
     fn qmp(&self, id: &str) -> Result<Option<Qmp>, String> {
@@ -68,16 +94,21 @@ struct HostView {
 }
 
 #[tauri::command]
-fn host_info(s: State<AppState>) -> HostView {
+async fn host_info(app: tauri::AppHandle) -> Result<HostView, String> {
+    blocking(app, move |s| {
+        Ok({
     HostView {
         info: s.host.clone(),
         app_name: yorvm_core::APP_NAME,
         qemu_found: s.loc.img().is_ok(),
         qemu_bundled: s.loc.bundled.is_some(),
-        swtpm_found: s.loc.swtpm().is_some(),
+        swtpm_found: s.loc.tpm(s.host.arch.unwrap_or(yorvm_core::vm::Arch::X86_64)).is_some(),
         data_dir: s.store.root().display().to_string(),
         accel_help: launch::accel_help(&s.host),
     }
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -93,10 +124,13 @@ struct VmView {
     paused: bool,
     native: bool,
     runtime: Option<RuntimeInfo>,
+    /// MAC-adres per netwerkkaart (om IP's in YorNet aan VM's te koppelen)
+    mac_addresses: Vec<String>,
 }
 
 #[tauri::command]
-fn list_vms(s: State<AppState>) -> Result<Vec<VmView>, String> {
+async fn list_vms(app: tauri::AppHandle) -> Result<Vec<VmView>, String> {
+    blocking(app, move |s| {
     s.reap();
     let runtimes: HashMap<String, RuntimeInfo> =
         s.running.lock().unwrap().iter().map(|(k, v)| (k.clone(), v.info.clone())).collect();
@@ -111,9 +145,12 @@ fn list_vms(s: State<AppState>) -> Result<Vec<VmView>, String> {
                 .and_then(|r| Qmp::connect(r.qmp_port).ok())
                 .and_then(|mut q| q.status().ok())
                 .is_some_and(|st| st == "paused");
-            VmView { running: rt.is_some(), paused, native: s.host.is_native(c.arch), runtime: rt, config: c }
+            let mac_addresses = (0..c.nics().len()).map(|i| c.mac(i)).collect();
+            VmView { running: rt.is_some(), paused, native: s.host.is_native(c.arch), runtime: rt, mac_addresses, config: c }
         })
         .collect())
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -124,23 +161,66 @@ struct CreateRequest {
     cpus: Option<u32>,
     memory_mb: Option<u32>,
     disk_gb: Option<u32>,
+    /// Wachtwoord om de schijf te versleutelen (leeg/afwezig = niet versleuteld).
+    encrypt_password: Option<String>,
+    /// Automatische installatie.
+    unattended: Option<unattend::UnattendedSetup>,
+    network: Option<yorvm_core::vm::NetMode>,
 }
 
 #[tauri::command]
-fn create_vm(s: State<AppState>, req: CreateRequest) -> Result<VmConfig, String> {
-    let t = templates::find(&req.template).ok_or("onbekend template")?;
-    let mut vm = t.instantiate(&req.name);
-    vm.iso = req.iso.filter(|p| !p.is_empty()).map(Into::into);
-    if let Some(v) = req.cpus { vm.cpus = v; }
-    if let Some(v) = req.memory_mb { vm.memory_mb = v; }
-    if let Some(v) = req.disk_gb { vm.disk_gb = v; }
-    s.store.create(vm, &s.loc).map_err(err)
+async fn create_vm(app: tauri::AppHandle, req: CreateRequest) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        let t = templates::find(&req.template).ok_or("onbekend template")?;
+        let mut vm = t.instantiate(&req.name);
+        vm.iso = req.iso.filter(|p| !p.is_empty()).map(Into::into);
+        if let Some(v) = req.cpus { vm.cpus = v; }
+        if let Some(v) = req.memory_mb { vm.memory_mb = v; }
+        if let Some(v) = req.disk_gb { vm.disk_gb = v; }
+        if let Some(n) = req.network { vm.network = n; }
+        if let Some(u) = &req.unattended {
+            // Eerst controleren, zodat er geen halve VM achterblijft.
+            u.validate()?;
+            if vm.iso.is_none() {
+                return Err("kies een ISO voor de automatische installatie".into());
+            }
+        }
+        if vm.windows_guest {
+            // Drivers voor Windows alvast op de achtergrond ophalen.
+            s.guest_dl.ensure(s.store.root());
+        }
+        let pw = req.encrypt_password.filter(|p| !p.is_empty());
+        let mut vm = s.store.create_with_password(vm, &s.loc, pw.as_deref()).map_err(err)?;
+        if let Some(u) = &req.unattended {
+            let res = unattend::prepare(&vm, &s.store.vm_dir(&vm.id), u).and_then(|_| {
+                vm.unattended_pending = true;
+                s.store.save(&vm)
+            });
+            if let Err(e) = res {
+                let _ = s.store.delete(&vm.id);
+                return Err(err(e));
+            }
+        }
+        Ok(vm)
+    })
+    .await
+}
+
+/// Herkent de ISO een automatische installatie? (Windows, Ubuntu, Debian of niets)
+#[tauri::command]
+fn detect_installer(path: String) -> Option<unattend::Installer> {
+    unattend::detect(std::path::Path::new(&path)).ok().flatten()
+}
+
+#[tauri::command]
+fn list_regions() -> Vec<unattend::Region> {
+    unattend::regions()
 }
 
 /// Start een VM. `window = true` opent een apart QEMU-venster, anders
 /// verschijnt het beeld in de app zelf.
 #[tauri::command]
-async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Option<bool>) -> Result<RuntimeInfo, String> {
+async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Option<bool>, password: Option<String>) -> Result<RuntimeInfo, String> {
     // Opstarten kan even duren (swtpm, terugval naar TCG); niet op de UI-thread.
     tauri::async_runtime::spawn_blocking(move || {
         let s = app.state::<AppState>();
@@ -150,7 +230,10 @@ async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Opt
         }
         let vm = s.store.get(&id).map_err(err)?;
         let mode = if window.unwrap_or(false) { DisplayMode::Window } else { DisplayMode::InApp };
-        let run = launch::start(&s.store, &s.loc, &s.host, &vm, boot_iso, mode).map_err(err)?;
+        let run = s.start(&vm, boot_iso, mode, password.as_deref()).map_err(err)?;
+        if let (true, Some(pw)) = (vm.encrypted, password) {
+            s.passwords.lock().unwrap().insert(id.clone(), pw);
+        }
         let info = run.info.clone();
         s.running.lock().unwrap().insert(id, run);
         Ok(info)
@@ -160,9 +243,12 @@ async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Opt
 }
 
 #[tauri::command]
-fn stop_vm(s: State<AppState>, id: String, force: bool) -> Result<(), String> {
+async fn stop_vm(app: tauri::AppHandle, id: String, force: bool) -> Result<(), String> {
+    blocking(app, move |s| {
     let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
     if force { q.quit().map_err(err) } else { q.powerdown().map_err(err) }
+    })
+    .await
 }
 
 /// Herstart de VM (zoals de resetknop van een pc): QEMU sluit af en YorVM
@@ -193,19 +279,28 @@ async fn reset_vm(app: tauri::AppHandle, id: String) -> Result<(), String> {
 
 /// Pad naar het QEMU-logbestand van een VM (voor probleemoplossing).
 #[tauri::command]
-fn log_path(s: State<AppState>, id: String) -> String {
+async fn log_path(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    blocking(app, move |s| {
+        Ok({
     s.store.vm_dir(&id).join("qemu.log").display().to_string()
+        })
+    })
+    .await
 }
 
 #[tauri::command]
-fn pause_vm(s: State<AppState>, id: String, pause: bool) -> Result<(), String> {
+async fn pause_vm(app: tauri::AppHandle, id: String, pause: bool) -> Result<(), String> {
+    blocking(app, move |s| {
     let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
     if pause { q.pause().map_err(err) } else { q.resume().map_err(err) }
+    })
+    .await
 }
 
 /// Stuur Ctrl+Alt+Del (kan niet via het toetsenbord: het OS vangt die af).
 #[tauri::command]
-fn send_ctrl_alt_del(s: State<AppState>, id: String) -> Result<(), String> {
+async fn send_ctrl_alt_del(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    blocking(app, move |s| {
     let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
     q.execute(
         "send-key",
@@ -215,40 +310,66 @@ fn send_ctrl_alt_del(s: State<AppState>, id: String) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(err)
+    })
+    .await
 }
 
 #[tauri::command]
-fn list_snapshots(s: State<AppState>, id: String) -> Result<Vec<String>, String> {
+async fn list_snapshots(app: tauri::AppHandle, id: String) -> Result<Vec<String>, String> {
+    blocking(app, move |s| {
     s.store.list_snapshots(&id, &s.loc).map_err(err)
+    })
+    .await
+}
+
+/// Snapshots als boom (met ouder en "je bent hier").
+#[tauri::command]
+async fn snapshot_tree(app: tauri::AppHandle, id: String) -> Result<Vec<yorvm_core::store::SnapNode>, String> {
+    blocking(app, move |s| {
+    s.store.snapshot_tree(&id, &s.loc).map_err(err)
+    })
+    .await
 }
 
 /// Snapshot maken/terugzetten/verwijderen. Live via QMP als de VM draait,
 /// anders offline via qemu-img.
 #[tauri::command]
-fn snapshot(s: State<AppState>, id: String, action: String, name: String) -> Result<(), String> {
-    match s.qmp(&id)? {
-        Some(mut q) => match action.as_str() {
-            "create" => q.save_snapshot(&name).map_err(err),
-            "apply" => {
-                // Vangnet: eerst de huidige toestand bewaren
-                q.save_snapshot(&yorvm_core::store::safety_snapshot_name()).map_err(err)?;
-                q.load_snapshot(&name).map_err(err)
+async fn snapshot(app: tauri::AppHandle, id: String, action: String, name: String, password: Option<String>) -> Result<(), String> {
+    blocking(app, move |s| {
+        match s.qmp(&id)? {
+            Some(mut q) => {
+                match action.as_str() {
+                    "create" => q.save_snapshot(&name).map_err(err)?,
+                    "apply" => {
+                        // Vangnet: eerst de huidige toestand bewaren
+                        let safety = yorvm_core::store::safety_snapshot_name();
+                        q.save_snapshot(&safety).map_err(err)?;
+                        s.store.snapshot_event(&id, "create", &safety);
+                        q.load_snapshot(&name).map_err(err)?
+                    }
+                    "delete" => {
+                        yorvm_core::qmp::check_name(&name).map_err(err)?;
+                        q.hmp(&format!("delvm {name}")).map_err(err)?;
+                    }
+                    _ => return Err("onbekende actie".into()),
+                }
+                s.store.snapshot_event(&id, &action, &name);
+                Ok(())
             }
-            "delete" => {
-                yorvm_core::qmp::check_name(&name).map_err(err)?;
-                q.hmp(&format!("delvm {name}")).map(|_| ()).map_err(err)
-            }
-            _ => Err("onbekende actie".into()),
-        },
-        None if action == "apply" => s.store.apply_snapshot_safely(&id, &name, &s.loc).map(|_| ()).map_err(err),
-        None => s.store.offline_snapshot(&id, &action, &name, &s.loc).map_err(err),
-    }
+            None if action == "apply" => s.store.apply_snapshot_safely_with_password(&id, &name, &s.loc, password.as_deref()).map(|_| ()).map_err(err),
+            None => s.store.offline_snapshot_with_password(&id, &action, &name, &s.loc, password.as_deref()).map_err(err),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
-fn delete_vm(s: State<AppState>, id: String) -> Result<(), String> {
-    ensure_stopped(&s, &id)?;
+async fn delete_vm(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    blocking(app, move |s| {
+    ensure_stopped(s, &id)?;
     s.store.delete_and_gc(&id, &s.loc).map_err(err)
+    })
+    .await
 }
 
 fn ensure_stopped(s: &AppState, id: &str) -> Result<(), String> {
@@ -268,24 +389,37 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[tauri::command]
-fn get_vm(s: State<AppState>, id: String) -> Result<VmConfig, String> {
-    s.store.get(&id).map_err(err)
-}
-
-#[tauri::command]
-async fn update_vm(app: tauri::AppHandle, config: VmConfig) -> Result<VmConfig, String> {
+async fn get_vm(app: tauri::AppHandle, id: String) -> Result<VmConfig, String> {
     blocking(app, move |s| {
-        ensure_stopped(s, &config.id)?;
-        s.store.update(&config, &s.loc).map_err(err)
+    s.store.get(&id).map_err(err)
     })
     .await
 }
 
 #[tauri::command]
-async fn clone_vm(app: tauri::AppHandle, id: String, name: String, linked: bool) -> Result<VmConfig, String> {
+async fn update_vm(app: tauri::AppHandle, config: VmConfig, password: Option<String>) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &config.id)?;
+        s.store.update_with_password(&config, &s.loc, password.as_deref()).map_err(err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clone_vm(app: tauri::AppHandle, id: String, name: String, linked: bool, password: Option<String>) -> Result<VmConfig, String> {
     blocking(app, move |s| {
         ensure_stopped(s, &id)?;
-        s.store.clone_vm(&id, &name, linked, &s.loc).map_err(err)
+        s.store.clone_vm_with_password(&id, &name, linked, &s.loc, password.as_deref()).map_err(err)
+    })
+    .await
+}
+
+/// Schijf versleutelen of ontsleutelen.
+#[tauri::command]
+async fn set_encryption(app: tauri::AppHandle, id: String, encrypt: bool, password: String) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &id)?;
+        s.store.set_encryption(&id, encrypt, &password, &s.loc).map_err(err)
     })
     .await
 }
@@ -320,37 +454,330 @@ async fn import_vm(app: tauri::AppHandle, path: String, name: String) -> Result<
 }
 
 #[tauri::command]
-async fn export_vm(app: tauri::AppHandle, id: String, format: disk::ExportFormat, dest: String) -> Result<(), String> {
+async fn export_vm(app: tauri::AppHandle, id: String, format: disk::ExportFormat, dest: String, password: Option<String>) -> Result<(), String> {
     blocking(app, move |s| {
         ensure_stopped(s, &id)?;
-        s.store.export_disk(&id, std::path::Path::new(&dest), format, &s.loc).map_err(err)
+        s.store.export_disk_with_password(&id, std::path::Path::new(&dest), format, &s.loc, password.as_deref()).map_err(err)
     })
     .await
 }
 
 #[tauri::command]
-async fn check_disk(app: tauri::AppHandle, id: String, repair: bool) -> Result<disk::CheckReport, String> {
+async fn check_disk(app: tauri::AppHandle, id: String, repair: bool, password: Option<String>) -> Result<disk::CheckReport, String> {
     blocking(app, move |s| {
         ensure_stopped(s, &id)?;
-        disk::check(&s.loc, &s.store.disk_path(&id), repair).map_err(err)
+        let vm = s.store.get(&id).map_err(err)?;
+        let key = s.store.key_for(&vm, password.as_deref(), &s.loc).map_err(err)?;
+        disk::check_with_key(&s.loc, &s.store.disk_path(&id), key.as_ref(), repair).map_err(err)
     })
     .await
 }
 
+// ---------- YorNet (eigen virtuele netwerken) ----------
+
+#[derive(Serialize)]
+struct YorNetView {
+    #[serde(flatten)]
+    net: YorNet,
+    gateway: String,
+    netmask: String,
+    dhcp_start: String,
+    status: YorNetStatus,
+    /// VM's die dit netwerk gebruiken (naam)
+    used_by: Vec<String>,
+}
+
+fn net_users(s: &AppState, id: &str) -> Vec<String> {
+    s.store
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|vm| vm.nics().iter().any(|n| matches!(n, yorvm_core::vm::NetMode::Yornet(x) if x == id)))
+        .map(|vm| vm.name)
+        .collect()
+}
+
+#[tauri::command]
+async fn list_yornets(app: tauri::AppHandle) -> Result<Vec<YorNetView>, String> {
+    blocking(app, move |s| {
+    Ok(s.net_store
+        .list()
+        .map_err(err)?
+        .into_iter()
+        .map(|n| YorNetView {
+            gateway: n.gateway().to_string(),
+            netmask: n.netmask().to_string(),
+            dhcp_start: n.dhcp_start().to_string(),
+            status: s.nets.status(&n.id),
+            used_by: net_users(s, &n.id),
+            net: n,
+        })
+        .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn create_yornet(app: tauri::AppHandle, kind: YorNetKind, name: Option<String>) -> Result<YorNet, String> {
+    blocking(app, move |s| {
+    s.net_store.create(kind, name).map_err(err)
+    })
+    .await
+}
+
+/// Netwerk wijzigen; draait het, dan krijgt de router meteen de nieuwe instellingen.
+#[tauri::command]
+async fn update_yornet(app: tauri::AppHandle, net: YorNet) -> Result<(), String> {
+    blocking(app, move |s| {
+    s.net_store.update(&net).map_err(err)?;
+    s.nets.apply(&net, &s.loc, &s.host).map_err(err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_yornet(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    blocking(app, move |s| {
+    let users = net_users(s, &id);
+    if !users.is_empty() {
+        return Err(format!("nog in gebruik door: {}", users.join(", ")));
+    }
+    s.nets.stop(&id);
+    s.net_store.delete(&id).map_err(err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn reset_yornets(app: tauri::AppHandle) -> Result<(), String> {
+    blocking(app, move |s| {
+    s.reap();
+    if !s.running.lock().unwrap().is_empty() {
+        return Err("stop eerst alle VM's".into());
+    }
+    s.nets.stop_all();
+    s.net_store.reset().map_err(err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn bridge_info(app: tauri::AppHandle) -> Result<devices::BridgeInfo, String> {
+    blocking(app, move |s| {
+        Ok({
+    devices::bridges(&s.host)
+        })
+    })
+    .await
+}
+
+/// Status van de drivers voor Windows-VM's (virtio-win-cd).
+#[tauri::command]
+fn guest_tools_status(s: State<AppState>) -> yorvm_core::guest::DownloadStatus {
+    // Nog niet klaar (b.v. eerder geen internet): opnieuw proberen, met wachttijd.
+    s.guest_dl.ensure(s.store.root());
+    s.guest_dl.status(s.store.root())
+}
+
+// ---------- Systeemcontrole: alles wat de host nodig heeft ----------
+
+#[tauri::command]
+async fn host_checks(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup::Check>, String> {
+    blocking(app, |s| Ok(yorvm_core::hostsetup::checks(&s.host, &s.loc))).await
+}
+
+#[derive(Serialize)]
+struct SelftestView {
+    report: yorvm_core::selftest::Report,
+    text: String,
+    saved: Option<String>,
+}
+
+/// Zelftest van deze computer; het rapport komt ook op het bureaublad.
+#[tauri::command]
+async fn run_selftest(app: tauri::AppHandle) -> Result<SelftestView, String> {
+    let version = app.package_info().version.to_string();
+    blocking(app, move |s| {
+        let report = yorvm_core::selftest::run(&s.loc, &s.host, &version, &|_| {});
+        let saved = yorvm_core::selftest::save_to_desktop(&report).ok().map(|p| p.display().to_string());
+        Ok(SelftestView { text: report.text(), report, saved })
+    })
+    .await
+}
+
+/// Los alles op wat automatisch kan (één toestemmingsvenster van het OS).
+#[tauri::command]
+async fn host_fix(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup::Check>, String> {
+    blocking(app, |s| {
+        yorvm_core::hostsetup::fix(&s.host).map_err(err)?;
+        Ok(yorvm_core::hostsetup::checks(&s.host, &s.loc))
+    })
+    .await
+}
+
+// ---------- USB ----------
+
+#[derive(Serialize)]
+struct UsbView {
+    devices: Vec<devices::HostUsbDevice>,
+    help: &'static str,
+}
+
+#[tauri::command]
+async fn host_usb(app: tauri::AppHandle) -> Result<UsbView, String> {
+    blocking(app, |s| Ok(UsbView { devices: devices::usb_devices(), help: devices::usb_help(s.host.os) })).await
+}
+
+/// USB-apparaat nu aan een draaiende VM geven (of terugnemen).
+/// Windows: via UsbDk + usbredirect (x64) of usbipd-win + de eigen USB/IP-brug
+/// (ARM64); het apparaat wordt uitgeleend en komt daarna vanzelf terug.
+/// Elders via QEMU's usb-host.
+#[tauri::command]
+async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id: u16, attach: bool) -> Result<(), String> {
+    blocking(app, move |s| {
+        let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+        let dev = yorvm_core::vm::UsbDevice { vendor_id, product_id, name: String::new() };
+        let mode = s.running.lock().unwrap().get(&id).and_then(|r| r.info.usb_mode.clone());
+        let backend = match mode.as_deref() {
+            Some("redir") => Some(yorvm_core::usbredir::Backend::UsbDk),
+            Some("usbip") => Some(yorvm_core::usbredir::Backend::UsbIp),
+            _ => None,
+        };
+        let redir = backend.is_some();
+        // macOS: USB-sticks als schijf (macOS houdt opslag anders zelf vast)
+        use yorvm_core::macusb;
+        if attach {
+            if let Some(disk) = macusb::disk_for(&dev) {
+                macusb::prepare(&disk).map_err(err)?;
+                let raw = macusb::raw_path(&disk);
+                let res = q
+                    .execute("blockdev-add", Some(macusb::qmp_blockdev_add(&dev, &raw)))
+                    .and_then(|_| q.execute("device_add", Some(macusb::qmp_device_add(&dev))));
+                if let Err(e) = res {
+                    macusb::release(&disk);
+                    return Err(err(e));
+                }
+                if let Some(r) = s.running.lock().unwrap().get_mut(&id) {
+                    r.usb_disks.insert(dev.qemu_id(), disk);
+                }
+                return Ok(());
+            }
+        } else if let Some(disk) = s.running.lock().unwrap().get_mut(&id).and_then(|r| r.usb_disks.remove(&dev.qemu_id())) {
+            let _ = q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() })));
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = q.execute("blockdev-del", Some(serde_json::json!({ "node-name": format!("disk-{}", dev.qemu_id()) })));
+            macusb::release(&disk);
+            return Ok(());
+        }
+        if !redir {
+            return if attach {
+                q.execute(
+                    "device_add",
+                    Some(serde_json::json!({
+                        "driver": "usb-host", "id": dev.qemu_id(), "bus": "xhci.0",
+                        "vendorid": vendor_id, "productid": product_id
+                    })),
+                )
+                .map(|_| ())
+                .map_err(err)
+            } else {
+                q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() }))).map(|_| ()).map_err(err)
+            };
+        }
+        use yorvm_core::usbredir;
+        if attach {
+            let port = qemu::free_port().map_err(err)?;
+            q.execute("chardev-add", Some(usbredir::qmp_chardev_add(&dev, port))).map_err(err)?;
+            if let Err(e) = q.execute("device_add", Some(usbredir::qmp_device_add(&dev))) {
+                let _ = q.execute("chardev-remove", Some(serde_json::json!({ "id": usbredir::chardev_id(&dev) })));
+                return Err(err(e));
+            }
+            let lent = match usbredir::spawn(&s.loc, &dev, port, backend.unwrap_or(usbredir::Backend::UsbDk)) {
+                Ok(l) => l,
+                Err(e) => {
+                    let _ = q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() })));
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    let _ = q.execute("chardev-remove", Some(serde_json::json!({ "id": usbredir::chardev_id(&dev) })));
+                    return Err(err(e));
+                }
+            };
+            if let Some(r) = s.running.lock().unwrap().get_mut(&id) {
+                r.usb_redirs.insert(dev.qemu_id(), lent);
+            }
+            Ok(())
+        } else {
+            // Eerst de uitlening stoppen: Windows krijgt het apparaat dan terug.
+            if let Some(mut l) = s.running.lock().unwrap().get_mut(&id).and_then(|r| r.usb_redirs.remove(&dev.qemu_id())) {
+                l.stop();
+            }
+            let _ = q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() })));
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let _ = q.execute("chardev-remove", Some(serde_json::json!({ "id": usbredir::chardev_id(&dev) })));
+            Ok(())
+        }
+    })
+    .await
+}
+
+// ---------- Updates van YorVM zelf ----------
+
+#[derive(Serialize)]
+struct UpdateView {
+    version: String,
+    notes: Option<String>,
+}
+
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle) -> Result<Option<UpdateView>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app.updater().map_err(err)?.check().await.map_err(err)?;
+    Ok(update.map(|u| UpdateView { version: u.version.clone(), notes: u.body.clone() }))
+}
+
+/// Download, controleer de handtekening, installeer en herstart.
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    {
+        let s = app.state::<AppState>();
+        s.reap();
+        if !s.running.lock().unwrap().is_empty() {
+            return Err("stop eerst alle VM's; de update herstart YorVM".into());
+        }
+    }
+    let update = app.updater().map_err(err)?.check().await.map_err(err)?.ok_or("geen update beschikbaar")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(err)?;
+    app.restart();
+}
+
 fn main() {
+    let store = Store::default_location().expect("kan data-map niet aanmaken");
     let state = AppState {
         host: HostInfo::detect(),
         loc: qemu::QemuLocator::default(),
-        store: Store::default_location().expect("kan data-map niet aanmaken"),
+        net_store: YorNetStore::at(store.root()),
+        store,
         running: Mutex::new(HashMap::new()),
+        nets: YorNetManager::default(),
+        passwords: Mutex::new(HashMap::new()),
+        guest_dl: Default::default(),
     };
+    // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
+    if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
+        state.guest_dl.ensure(state.store.root());
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             host_info, list_templates, list_vms, create_vm, start_vm, stop_vm,
             pause_vm, reset_vm, log_path, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
-            get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk
+            get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk,
+            detect_installer, list_regions, snapshot_tree, set_encryption,
+            list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
+            host_usb, usb_live, check_update, install_update, host_checks, host_fix, guest_tools_status,
+            run_selftest
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
@@ -367,6 +794,7 @@ fn main() {
                 let _ = vm.qemu.wait();
                 vm.alive();
             }
+            s.nets.stop_all();
         }
     });
 }

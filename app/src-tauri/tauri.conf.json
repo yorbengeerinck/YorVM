@@ -39,11 +39,20 @@
     "linux": {
       "deb": {
         "depends": [
-          "qemu-system-x86",
+          "libcap2-bin",
+          "ovmf",
+          "qemu-efi-aarch64",
           "qemu-system-arm",
+          "qemu-system-gui",
+          "qemu-system-x86",
           "qemu-utils",
-          "qemu-efi-aarch64"
-        ]
+          "swtpm",
+          "swtpm-tools"
+        ],
+        "postInstallScript": "../../core/scripts/linux-setup.sh"
+      },
+      "rpm": {
+        "postInstallScript": "../../core/scripts/linux-setup.sh"
       }
     },
     "macOS": {
@@ -53,6 +62,17 @@
     "windows": {
       "wix": {
         "language": "nl-NL"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBM0MyOUJEMDBCQkUxOTIKUldTUzRic0F2U2s4bXNrajVseHhvRGpaQnNCSTBnUnlVMXlTRy9ZSnMvZ2cyb3NGY0dRWUNYZkMK",
+      "endpoints": [
+        "https://github.com/geerinckyorben-ux/YorVM/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

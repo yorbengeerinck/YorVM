@@ -1,5 +1,8 @@
 {
   "bundle": {
-    "resources": { "qemu/": "qemu/" }
+    "resources": {
+      "qemu/": "qemu/",
+      "../../firmware/x86_64/": "firmware/x86_64/"
+    }
   }
 }
