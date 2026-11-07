@@ -14,6 +14,8 @@ Zonder `data-addr` verandert er niets (POSIX, swtpm zoals voorheen).
 - tpm_emulator.c: data-addr, versieproef via het QIOChannel, SET_DATAFD
   alleen vereist zonder data-addr; op Windows is data-addr verplicht.
 - qapi/tpm.json, qemu-options.hx: optie beschreven.
+- tests/qtest/tpm-util.c: testhulp ook bouwbaar op Windows (de TPM-tests
+  worden daar nu mee gecompileerd; TerminateProcess in plaats van kill).
 
 Getest (Linux, QEMU master 11.1.50 en past op 11.1.3) met yorvm-tpm en
 OVMF: TPM2_Startup, PCR_Extend, snapshot-save/-load (state blobs).
@@ -277,3 +279,30 @@ index 5fe9d73..817d984 100644
      To create a TPM emulator backend device with chardev socket backend:
  
      ::
+diff --git a/tests/qtest/tpm-util.c b/tests/qtest/tpm-util.c
+index d2042ed..724d3f1 100644
+--- a/tests/qtest/tpm-util.c
++++ b/tests/qtest/tpm-util.c
+@@ -310,6 +310,14 @@ gboolean tpm_util_swtpm_start(const char *path, GPid *pid,
+ 
+ void tpm_util_swtpm_kill(GPid pid)
+ {
++#ifdef _WIN32
++    /* GPid is a process HANDLE on Windows; there is no kill()/SIGKILL. */
++    if (!pid) {
++        return;
++    }
++    TerminateProcess(pid, 1);
++    g_spawn_close_pid(pid);
++#else
+     int n;
+ 
+     if (!pid) {
+@@ -324,6 +332,7 @@ void tpm_util_swtpm_kill(GPid pid)
+     }
+ 
+     kill(pid, SIGKILL);
++#endif
+ }
+ 
+ void tpm_util_migrate(QTestState *who, const char *uri)
