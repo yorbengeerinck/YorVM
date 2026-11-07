@@ -10,6 +10,8 @@ let host = null;
 let templates = [];
 let vms = [];
 let selected = null;
+let regions = [];
+let yornets = [];
 
 // ---------- Hulpfuncties ----------
 function toast(msg, isError = false) {
@@ -43,6 +45,52 @@ async function confirmBox(msg) {
   return window.confirm(msg);
 }
 
+/**
+ * Vraag een wachtwoord. `confirm` = twee keer laten typen (nieuw wachtwoord).
+ * Geeft de tekst terug, of null bij Annuleren.
+ */
+function askPassword({ title = 'Wachtwoord', text = '', confirm = false } = {}) {
+  return new Promise((resolve) => {
+    const d = $('pw-dialog');
+    $('pw-title').textContent = title;
+    $('pw-text').textContent = text;
+    $('pw-input').value = '';
+    $('pw-again').value = '';
+    $('pw-error').textContent = '';
+    $('pw-again-row').classList.toggle('hidden', !confirm);
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    $('pw-form').onsubmit = (e) => {
+      e.preventDefault();
+      const v = $('pw-input').value;
+      if (!v) { $('pw-error').textContent = 'Vul een wachtwoord in'; return; }
+      if (confirm && v !== $('pw-again').value) { $('pw-error').textContent = 'De wachtwoorden verschillen'; return; }
+      d.close();
+      finish(v);
+    };
+    d.onclose = () => finish(null);
+    d.showModal();
+    $('pw-input').focus();
+  });
+}
+
+/** Wachtwoord als de VM versleuteld is; `undefined` als de gebruiker annuleert. */
+async function vmPassword(vm, why) {
+  if (!vm?.encrypted) return null;
+  const pw = await askPassword({ title: `🔒 ${vm.name}`, text: why || 'Deze VM is versleuteld.' });
+  return pw === null ? undefined : pw;
+}
+
+const netName = (id) => yornets.find((n) => n.id === id)?.name ?? id;
+function netLabel(m) {
+  if (m === 'nat') return 'NAT';
+  if (m === 'none') return 'geen';
+  if (m?.yornet) return netName(m.yornet);
+  if (m?.bridged) return `bridged (${m.bridged})`;
+  return String(m);
+}
+const hex4 = (n) => n.toString(16).padStart(4, '0');
+
 document.querySelectorAll('dialog .cancel').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
 
 const ARCH_LABEL = { x86_64: 'x86_64', aarch64: 'ARM64', riscv64: 'RISC-V' };
@@ -59,8 +107,16 @@ async function init() {
   $('host-line').innerHTML = `${OS_LABEL[host.info.os]} · ${ARCH_LABEL[host.info.arch] ?? '?'}<br>Accelerator: ${accel}`;
   $('qemu-warning').classList.toggle('hidden', host.qemu_found);
   $('n-template').innerHTML = templates.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join('');
+  regions = await call('list_regions');
+  $('n-region').innerHTML = regions.map((r) => `<option value="${r.key}">${esc(r.label)}</option>`).join('');
+  await loadNets();
   await refresh();
   setInterval(refresh, 3000);
+  checkUpdate();
+}
+
+async function loadNets() {
+  yornets = await invoke('list_yornets').catch(() => yornets);
 }
 
 async function refresh() {
@@ -105,6 +161,8 @@ function renderDetail(forceSnaps = false) {
     rt?.secure_boot ? '<span class="badge ok">Secure Boot</span>' : '',
     rt && TPM_LABEL[rt.tpm] ? `<span class="badge ${rt.tpm === 'emulated' ? 'ok' : 'slow'}">${TPM_LABEL[rt.tpm]}</span>` : '',
     vm.cloned_from ? `<span class="badge">kloon van ${esc(vm.cloned_from)}</span>` : '',
+    vm.encrypted ? '<span class="badge ok">🔒 versleuteld</span>' : '',
+    rt?.unattended ? '<span class="badge ok">automatische installatie</span>' : '',
     vm.paused ? '<span class="badge slow">gepauzeerd</span>'
       : vm.running ? '<span class="badge ok">draait</span>' : '<span class="badge">uit</span>',
   ].join('');
@@ -117,7 +175,7 @@ function renderDetail(forceSnaps = false) {
   $('d-resume').classList.toggle('hidden', !r || !vm.paused);
   $('d-delete').disabled = r;
   $('d-window').parentElement.classList.toggle('hidden', r);
-  for (const id of ['t-settings', 't-clone', 't-export', 't-check']) $(id).disabled = r;
+  for (const id of ['t-settings', 't-clone', 't-export', 't-check', 't-crypt']) $(id).disabled = r;
   $('tools-hint').classList.toggle('hidden', !r);
 
   const warn = $('accel-warning');
@@ -131,9 +189,13 @@ function renderDetail(forceSnaps = false) {
     ['Geheugen', `${vm.memory_mb} MB`],
     ['Schijf', `${vm.disk_gb} GB (${vm.disk_bus})`],
     ['Firmware', fw + (vm.tpm ? ' + TPM' : '')],
-    ['Netwerk', vm.network === 'none' ? 'geen' : `NAT (${vm.nic})`],
+    ['Netwerk', [vm.network, ...vm.extra_nics].map(netLabel).join(' + ') + ` (${vm.nic})`],
     ['Poorten', pf || '–'],
+    ['USB', vm.usb_devices.map((d) => d.name || `${hex4(d.vendor_id)}:${hex4(d.product_id)}`).join(', ') || '–'],
+    ['Gedeelde mappen', vm.shares.map((x) => x.name + (x.read_only ? ' (alleen-lezen)' : '')).join(', ') || '–'],
+    ['Geluid', vm.sound ? (rt ? (rt.audio ? `aan (${rt.audio})` : 'aan, maar geen geluidssysteem gevonden') : 'aan') : 'uit'],
     ['Klembord', vm.clipboard ? 'gedeeld' : 'uit'],
+    ['Versleuteling', vm.encrypted ? 'AES-256 (LUKS)' : 'uit'],
     ['ISO', vm.iso ?? '–'],
     ['Notities', vm.notes || '–'],
     ['QEMU-log', `${host.data_dir}/${vm.id}/qemu.log`],
@@ -142,6 +204,7 @@ function renderDetail(forceSnaps = false) {
   $('d-config').querySelectorAll('dd').forEach((dd, i) => (dd.textContent = rows[i][1]));
 
   updateScreen(vm);
+  renderShares(vm);
   if (forceSnaps || lastDetailId !== vm.id) loadSnapshots();
   lastDetailId = vm.id;
 }
@@ -149,32 +212,52 @@ function renderDetail(forceSnaps = false) {
 async function loadSnapshots() {
   const id = selected;
   const list = $('snap-list');
-  let snaps = [];
-  try { snaps = await invoke('list_snapshots', { id }); } catch { /* schijf bezet of QEMU ontbreekt */ }
+  let nodes = [];
+  try { nodes = await invoke('snapshot_tree', { id }); } catch { /* schijf bezet of QEMU ontbreekt */ }
   if (id !== selected) return;
-  if (!snaps.length) { list.innerHTML = '<li class="muted">Nog geen snapshots</li>'; return; }
-  list.replaceChildren(...snaps.map((name) => {
+  if (!nodes.length) { list.innerHTML = '<li class="muted">Nog geen snapshots</li>'; return; }
+  const kids = (p) => nodes.filter((n) => (n.parent ?? null) === p);
+  const build = (parent) => kids(parent).map((n) => {
     const li = document.createElement('li');
-    const span = document.createElement('span');
-    span.textContent = name;
-    if (name.startsWith('auto-')) span.className = 'muted';
+    const row = document.createElement('div');
+    row.className = 'snap-node' + (n.current ? ' current' : '');
+    const label = document.createElement('span');
+    const name = Object.assign(document.createElement('span'), { className: 'name' + (n.auto ? ' muted' : ''), textContent: n.name });
+    const when = Object.assign(document.createElement('div'), {
+      className: 'when',
+      textContent: new Date(n.date * 1000).toLocaleString() + (n.with_memory ? ' · met geheugen' : ''),
+    });
+    label.append(name, when);
     const btns = document.createElement('span');
     btns.className = 'row';
     const apply = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Terugzetten' });
-    apply.onclick = async () => {
-      if (!(await confirmBox(`VM terugzetten naar "${name}"?\nDe huidige toestand wordt eerst automatisch bewaard als vangnet.`))) return;
-      await busy('Snapshot terugzetten…', call('snapshot', { id, action: 'apply', name }, 'Teruggezet (vangnet-snapshot gemaakt)'));
-      loadSnapshots();
-    };
+    apply.onclick = () => snapAction(id, 'apply', n.name);
     const del = Object.assign(document.createElement('button'), { className: 'mini danger', textContent: 'Verwijder' });
-    del.onclick = async () => {
-      await call('snapshot', { id, action: 'delete', name }, 'Snapshot verwijderd');
-      loadSnapshots();
-    };
+    del.onclick = () => snapAction(id, 'delete', n.name);
     btns.append(apply, del);
-    li.append(span, btns);
+    row.append(label, btns);
+    li.append(row);
+    const sub = build(n.name);
+    if (sub.length) {
+      const ul = document.createElement('ul');
+      ul.append(...sub);
+      li.append(ul);
+    }
     return li;
-  }));
+  });
+  list.replaceChildren(...build(null));
+}
+
+async function snapAction(id, action, name) {
+  const vm = vms.find((v) => v.id === id);
+  if (action === 'apply' && !(await confirmBox(`VM terugzetten naar "${name}"?\nDe huidige toestand wordt eerst automatisch bewaard als vangnet.`))) return;
+  if (action === 'delete' && !(await confirmBox(`Snapshot "${name}" verwijderen?`))) return;
+  const password = vm?.running ? null : await vmPassword(vm);
+  if (password === undefined) return;
+  const msg = { create: 'Snapshot gemaakt', apply: 'Teruggezet (vangnet-snapshot gemaakt)', delete: 'Snapshot verwijderd' }[action];
+  const busyText = { create: 'Snapshot maken…', apply: 'Snapshot terugzetten…', delete: 'Snapshot verwijderen…' }[action];
+  try { await busy(busyText, call('snapshot', { id, action, name, password }, msg)); } catch { /* al getoond */ }
+  loadSnapshots();
 }
 
 // ---------- VM-acties ----------
@@ -185,7 +268,9 @@ async function startVm(bootIso) {
   btns.forEach((b) => (b.disabled = true));
   toast('VM wordt gestart…');
   try {
-    const info = await call('start_vm', { id: selected, bootIso, window: $('d-window').checked });
+    const password = await vmPassword(current(), 'Deze VM is versleuteld. Geef het wachtwoord om te starten.');
+    if (password === undefined) return;
+    const info = await call('start_vm', { id: selected, bootIso, window: $('d-window').checked, password });
     toast(info.accel_fallback ? 'Gestart, maar zonder hardwareversnelling' : 'VM gestart', info.accel_fallback);
   } finally {
     btns.forEach((b) => (b.disabled = false));
@@ -216,9 +301,8 @@ $('d-delete').onclick = act(async () => {
 $('snap-form').onsubmit = async (e) => {
   e.preventDefault();
   const name = $('snap-name').value.trim();
-  await busy('Snapshot maken…', call('snapshot', { id: selected, action: 'create', name }, 'Snapshot gemaakt'));
+  await snapAction(selected, 'create', name);
   $('snap-name').value = '';
-  loadSnapshots();
 };
 $('s-cad').onclick = () => call('send_ctrl_alt_del', { id: selected });
 $('s-full').onclick = () => $('screen').requestFullscreen?.();
@@ -235,24 +319,76 @@ function applyTemplate() {
     ? '✓ Draait op native snelheid op deze computer.'
     : '⚠ Deze architectuur wordt geëmuleerd op deze computer en is merkbaar trager.';
 }
-$('n-template').onchange = applyTemplate;
-$('btn-new').onclick = () => {
+$('n-template').onchange = () => { applyTemplate(); detectInstaller(); };
+$('btn-new').onclick = async () => {
   $('new-form').reset();
   $('n-error').textContent = '';
+  await loadNets();
+  $('n-net').innerHTML = '<option value="nat">NAT (internet via deze computer)</option>'
+    + yornets.map((n) => `<option value="yornet:${esc(n.id)}">${esc(n.name)} — ${esc(n.subnet)}/${n.prefix}</option>`).join('')
+    + '<option value="none">Geen netwerk</option>';
+  $('n-auto-fields').classList.add('hidden');
+  $('n-crypt-fields').classList.add('hidden');
+  $('n-region').value = 'nl-BE';
   applyTemplate();
+  detectInstaller();
   $('new-dialog').showModal();
 };
+$('n-auto').onchange = () => $('n-auto-fields').classList.toggle('hidden', !$('n-auto').checked);
+$('n-crypt').onchange = () => $('n-crypt-fields').classList.toggle('hidden', !$('n-crypt').checked);
+$('n-iso').onchange = detectInstaller;
+$('n-name').oninput = () => {
+  if (!$('n-host').dataset.touched) $('n-host').value = $('n-name').value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 15);
+};
+$('n-host').oninput = () => { $('n-host').dataset.touched = '1'; };
+const INSTALLER_LABEL = { windows: 'Windows', ubuntu: 'Ubuntu', debian: 'Debian' };
+async function detectInstaller() {
+  const iso = $('n-iso').value.trim();
+  const t = templates.find((x) => x.key === $('n-template').value);
+  $('n-key-row').classList.toggle('hidden', !t?.windows_guest);
+  $('n-desktop-row').classList.toggle('hidden', !!t?.windows_guest);
+  if (!iso) { $('n-auto-detect').textContent = 'Kies eerst een ISO. Ondersteund: Windows 10/11, Ubuntu 22.04+ en Debian.'; return; }
+  const kind = await invoke('detect_installer', { path: iso }).catch(() => null);
+  $('n-auto-detect').textContent = kind
+    ? `✓ ${INSTALLER_LABEL[kind]}-installatie herkend: kan volledig automatisch.`
+    : '⚠ Deze ISO wordt niet herkend voor automatische installatie (dan installeer je zoals gewoonlijk).';
+  $('n-auto').disabled = !kind;
+  if (!kind) { $('n-auto').checked = false; $('n-auto-fields').classList.add('hidden'); }
+}
+function parseNet(v) {
+  if (v === 'nat' || v === 'none') return v;
+  if (v.startsWith('yornet:')) return { yornet: v.slice(7) };
+  if (v.startsWith('bridged:')) return { bridged: v.slice(8) };
+  return 'nat';
+}
 async function browseIso(input) {
   if (!T.dialog?.open) { input.focus(); return; }
   const p = await T.dialog.open({ filters: [{ name: 'Schijfimage', extensions: ['iso', 'img'] }] });
   if (p) input.value = p;
 }
-$('n-browse').onclick = () => browseIso($('n-iso'));
+$('n-browse').onclick = async () => { await browseIso($('n-iso')); detectInstaller(); };
 $('new-form').onsubmit = async (e) => {
   e.preventDefault();
+  if ($('n-crypt').checked && $('n-cpass').value !== $('n-cpass2').value) {
+    $('n-error').textContent = 'De versleutelingswachtwoorden verschillen';
+    return;
+  }
+  if ($('n-crypt').checked && !$('n-cpass').value) {
+    $('n-error').textContent = 'Kies een wachtwoord voor de versleuteling';
+    return;
+  }
+  const auto = $('n-auto').checked ? {
+    username: $('n-user').value.trim(),
+    password: $('n-pass').value,
+    full_name: $('n-full').value.trim(),
+    hostname: $('n-host').value.trim(),
+    region: $('n-region').value,
+    product_key: $('n-key').value.trim().toUpperCase(),
+    desktop: $('n-desktop').checked,
+  } : null;
   $('n-create').disabled = true;
   try {
-    const vm = await invoke('create_vm', {
+    const vm = await busy('VM aanmaken…', invoke('create_vm', {
       req: {
         template: $('n-template').value,
         name: $('n-name').value.trim(),
@@ -260,11 +396,14 @@ $('new-form').onsubmit = async (e) => {
         cpus: +$('n-cpus').value,
         memory_mb: +$('n-mem').value,
         disk_gb: +$('n-disk').value,
+        encrypt_password: $('n-crypt').checked ? $('n-cpass').value : null,
+        unattended: auto,
+        network: parseNet($('n-net').value),
       },
-    });
+    }));
     $('new-dialog').close();
     selected = vm.id;
-    toast(`"${vm.name}" aangemaakt`);
+    toast(auto ? `"${vm.name}" aangemaakt. Klik "Starten vanaf ISO": de installatie loopt vanzelf.` : `"${vm.name}" aangemaakt`);
     await refresh();
   } catch (err) {
     $('n-error').textContent = String(err);
@@ -314,8 +453,17 @@ $('t-settings').onclick = async () => {
   $('s-fw').disabled = v.arch !== 'x86_64';
   $('s-bus').querySelector('[value=sata]').disabled = v.arch !== 'x86_64';
   $('s-tpm').checked = v.tpm;
-  $('s-net').value = v.network;
+  await loadNets();
+  bridges = await invoke('bridge_info').catch(() => ({ options: [], help: '' }));
+  $('nic-rows').replaceChildren(...[v.network, ...v.extra_nics].map((m) => nicRow(m)));
+  renumberNics();
+  $('bridge-help').textContent = bridges.help;
+  $('bridge-help').classList.toggle('hidden', !bridges.help);
   $('pf-rows').replaceChildren(...v.port_forwards.map(pfRow));
+  $('share-rows').replaceChildren(...v.shares.map(shareRow));
+  $('s-sound').checked = v.sound;
+  $('s-resize').checked = v.auto_resize;
+  loadUsbSettings(v);
   $('s-extra').value = v.extra_args.join('\n');
   $('s-error').textContent = '';
   document.querySelector('#set-tabs button').click();
@@ -339,7 +487,16 @@ $('set-form').onsubmit = async (e) => {
     uefi: fw !== 'bios',
     secure_boot: fw === 'uefi-sb',
     tpm: $('s-tpm').checked,
-    network: $('s-net').value,
+    network: nicValues()[0] ?? 'none',
+    extra_nics: nicValues().slice(1),
+    shares: [...$('share-rows').children].map((tr) => ({
+      name: tr.querySelector('.sh-name').value.trim(),
+      path: tr.querySelector('.sh-path').value.trim(),
+      read_only: tr.querySelector('.sh-ro').checked,
+    })),
+    usb_devices: [...$('usb-rows').querySelectorAll('input:checked')].map((c) => JSON.parse(c.value)),
+    sound: $('s-sound').checked,
+    auto_resize: $('s-resize').checked,
     port_forwards: [...$('pf-rows').children].map((tr) => ({
       protocol: tr.querySelector('.pf-proto').value,
       host_port: +tr.querySelector('.pf-host').value,
@@ -351,7 +508,10 @@ $('set-form').onsubmit = async (e) => {
   $('s-save').disabled = true;
   try {
     const grows = config.disk_gb > editing.disk_gb;
-    await busy(grows ? 'Schijf vergroten…' : 'Opslaan…', invoke('update_vm', { config }));
+    const password = grows ? await vmPassword(editing, 'De schijf wordt vergroot; daarvoor is het wachtwoord nodig.') : null;
+    if (password === undefined) return;
+    await busy(grows ? 'Schijf vergroten…' : 'Opslaan…', invoke('update_vm', { config, password }));
+    await loadNets();
     $('set-dialog').close();
     toast(grows ? 'Opgeslagen. Vergroot nu ook de partitie in de VM.' : 'Instellingen opgeslagen');
     refresh();
@@ -371,9 +531,11 @@ $('t-clone').onclick = () => {
 $('clone-form').onsubmit = async (e) => {
   e.preventDefault();
   const linked = document.querySelector('input[name=c-type]:checked').value === 'linked';
+  const password = await vmPassword(current(), 'De kloon blijft versleuteld met hetzelfde wachtwoord.');
+  if (password === undefined) return;
   try {
     const vm = await busy(linked ? 'Gekoppelde kloon maken…' : 'Volledige kopie maken…',
-      invoke('clone_vm', { id: selected, name: $('c-name').value.trim(), linked }));
+      invoke('clone_vm', { id: selected, name: $('c-name').value.trim(), linked, password }));
     $('clone-dialog').close();
     selected = vm.id;
     toast(`"${vm.name}" gemaakt`);
@@ -439,8 +601,10 @@ $('export-form').onsubmit = async (e) => {
   if (!T.dialog?.save) { $('e-error').textContent = 'Opslaan-dialoog niet beschikbaar'; return; }
   const dest = await T.dialog.save({ defaultPath: `${selected}.${EXT[format]}`, filters: [{ name: format.toUpperCase(), extensions: [EXT[format]] }] });
   if (!dest) return;
+  const password = await vmPassword(current(), 'Let op: de export is niet versleuteld (andere hypervisors kunnen dat niet lezen).');
+  if (password === undefined) return;
   try {
-    await busy('Exporteren…', invoke('export_vm', { id: selected, format, dest }));
+    await busy('Exporteren…', invoke('export_vm', { id: selected, format, dest, password }));
     $('export-dialog').close();
     toast(`Geëxporteerd naar ${dest}`);
   } catch (err) {
@@ -451,10 +615,12 @@ $('export-form').onsubmit = async (e) => {
 // ---------- Schijf controleren ----------
 $('t-check').onclick = async () => {
   let r;
-  try { r = await busy('Schijf controleren…', call('check_disk', { id: selected, repair: false })); } catch { return; }
+  const password = await vmPassword(current());
+  if (password === undefined) return;
+  try { r = await busy('Schijf controleren…', call('check_disk', { id: selected, repair: false, password })); } catch { return; }
   if (r.ok) { toast(r.message); return; }
   if (await confirmBox(`${r.message}\n\nNu herstellen? (Maak bij twijfel eerst een export als back-up.)`)) {
-    const fixed = await busy('Schijf herstellen…', call('check_disk', { id: selected, repair: true }));
+    const fixed = await busy('Schijf herstellen…', call('check_disk', { id: selected, repair: true, password }));
     toast(fixed.message, !fixed.ok);
   }
 };
@@ -477,7 +643,8 @@ function updateScreen(vm) {
   $('screen-status').textContent = 'Verbinden…';
   rfb = new RFB($('screen'), `ws://127.0.0.1:${vnc.ws_port}`, { credentials: { password: vnc.password } });
   rfb.scaleViewport = true;
-  rfb.resizeSession = false;
+  // Resolutie van de VM laten meeschalen met het venster (SetDesktopSize).
+  rfb.resizeSession = !!vm.auto_resize;
   rfb.focusOnClick = true;
   rfb.addEventListener('connect', () => { $('screen-status').textContent = 'Verbonden'; });
   rfb.addEventListener('disconnect', () => {
@@ -491,6 +658,27 @@ function updateScreen(vm) {
   });
 }
 $('s-clip').onclick = () => $('clip-panel').classList.toggle('hidden');
+$('s-usb').onclick = async () => {
+  const panel = $('usb-panel');
+  panel.classList.toggle('hidden');
+  if (panel.classList.contains('hidden')) return;
+  const vm = current();
+  const r = await call('host_usb');
+  const attached = new Set(vm.usb_devices.map((d) => `${d.vendor_id}:${d.product_id}`));
+  $('usb-live').replaceChildren(...(r.devices.length ? r.devices.map((d) => {
+    const li = document.createElement('li');
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: attached.has(`${d.vendor_id}:${d.product_id}`) });
+    cb.onchange = async () => {
+      try {
+        await call('usb_live', { id: vm.id, vendorId: d.vendor_id, productId: d.product_id, attach: cb.checked },
+          cb.checked ? `${d.name} → VM` : `${d.name} terug naar je computer`);
+      } catch { cb.checked = !cb.checked; }
+    };
+    li.append(cb, Object.assign(document.createElement('span'), { textContent: `${d.name} (${hex4(d.vendor_id)}:${hex4(d.product_id)})` }));
+    return li;
+  }) : [Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Geen USB-apparaten gevonden.' })]));
+  if (!vm.runtime?.usb_host) toast('Deze QEMU-build ondersteunt geen USB-doorgifte', true);
+};
 $('clip-send').onclick = () => {
   if (!rfb) return;
   rfb.clipboardPasteFrom($('clip-text').value);
@@ -499,6 +687,252 @@ $('clip-send').onclick = () => {
 $('clip-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('clip-text').value); toast('Gekopieerd'); }
   catch { $('clip-text').select(); document.execCommand('copy'); toast('Gekopieerd'); }
+};
+
+// ---------- Gedeelde mappen: hoe open je ze in de VM ----------
+let sharesKey = null;
+function renderShares(vm) {
+  const shares = vm.running ? vm.runtime?.shares ?? [] : [];
+  $('shares-card').classList.toggle('hidden', !shares.length);
+  const key = JSON.stringify(shares);
+  if (key === sharesKey) return;
+  sharesKey = key;
+  $('shares-info').replaceChildren(...shares.map((sh) => {
+    const box = document.createElement('div');
+    box.className = 'share-box';
+    const h = Object.assign(document.createElement('b'), { textContent: sh.name + (sh.read_only ? ' (alleen-lezen)' : '') });
+    box.append(h);
+    const add = (label, code) => {
+      box.append(Object.assign(document.createElement('div'), { className: 'muted small', textContent: label }));
+      box.append(Object.assign(document.createElement('code'), { textContent: code }));
+    };
+    if (sh.mount_9p) add('Linux (snelst):', sh.mount_9p);
+    if (sh.webdav_url) {
+      add('Windows (opdrachtprompt):', `net use * "${sh.webdav_url}" /persistent:yes`);
+      add('Linux / macOS (bestandsbeheer → verbinden met server):', sh.webdav_url.replace('http://', 'dav://'));
+    }
+    if (!sh.mount_9p && !sh.webdav_url) add('', 'Niet bereikbaar: geef de VM een NAT-netwerkkaart (of een NAT-YorNet).');
+    return box;
+  }));
+}
+
+// ---------- Instellingen: netwerkkaarten, USB, mappen ----------
+let bridges = { options: [], help: '' };
+function nicOptions() {
+  return [
+    ['nat', 'NAT (internet via deze computer)'],
+    ['none', 'Niet aangesloten'],
+    ...yornets.map((n) => [`yornet:${n.id}`, `${n.name} — ${n.subnet}/${n.prefix}`]),
+    ...bridges.options.map((b) => [`bridged:${b.value}`, `Bridged: ${b.label}${b.ready ? '' : ' (nog niet klaar, zie uitleg)'}`]),
+  ];
+}
+function nicValue(m) {
+  if (typeof m === 'string') return m;
+  if (m.yornet) return `yornet:${m.yornet}`;
+  if (m.bridged) return `bridged:${m.bridged}`;
+  return 'nat';
+}
+function nicRow(mode = 'nat') {
+  const tr = document.createElement('tr');
+  const sel = document.createElement('select');
+  sel.className = 'nic-mode';
+  const opts = nicOptions();
+  const v = nicValue(mode);
+  if (!opts.some(([k]) => k === v)) opts.push([v, netLabel(mode)]);
+  sel.innerHTML = opts.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('');
+  sel.value = v;
+  tr.innerHTML = '<td class="nic-no"></td><td></td><td class="mono nic-mac"></td><td><button type="button" class="mini danger">✕</button></td>';
+  tr.children[1].append(sel);
+  tr.querySelector('button').onclick = () => { tr.remove(); renumberNics(); };
+  return tr;
+}
+function renumberNics() {
+  [...$('nic-rows').children].forEach((tr, i) => {
+    tr.querySelector('.nic-no').textContent = i + 1;
+    tr.querySelector('.nic-mac').textContent = i === 0 ? 'automatisch, vast per VM' : '';
+  });
+  $('nic-add').disabled = $('nic-rows').children.length >= 8;
+}
+$('nic-add').onclick = () => { $('nic-rows').append(nicRow('nat')); renumberNics(); };
+const nicValues = () => [...$('nic-rows').querySelectorAll('.nic-mode')].map((s) => parseNet(s.value));
+
+async function loadUsbSettings(v) {
+  $('usb-rows').innerHTML = '<li class="muted">Apparaten zoeken…</li>';
+  const r = await invoke('host_usb').catch(() => ({ devices: [], help: '' }));
+  $('usb-help').textContent = r.help;
+  const chosen = new Map(v.usb_devices.map((d) => [`${d.vendor_id}:${d.product_id}`, d]));
+  const all = [...r.devices];
+  for (const d of v.usb_devices) {
+    if (!all.some((x) => x.vendor_id === d.vendor_id && x.product_id === d.product_id)) all.push({ ...d, name: `${d.name || 'Apparaat'} (nu niet aangesloten)` });
+  }
+  $('usb-rows').replaceChildren(...(all.length ? all.map((d) => {
+    const li = document.createElement('li');
+    const cb = Object.assign(document.createElement('input'), {
+      type: 'checkbox',
+      checked: chosen.has(`${d.vendor_id}:${d.product_id}`),
+      value: JSON.stringify({ vendor_id: d.vendor_id, product_id: d.product_id, name: d.name.replace(' (nu niet aangesloten)', '') }),
+    });
+    li.append(cb, Object.assign(document.createElement('span'), { textContent: `${d.name} (${hex4(d.vendor_id)}:${hex4(d.product_id)})` }));
+    return li;
+  }) : [Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Geen USB-apparaten gevonden.' })]));
+}
+
+function shareRow(sh = { name: '', path: '', read_only: false }) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input class="sh-name" required pattern="[A-Za-z0-9_\\-]{1,31}" placeholder="documenten"></td>
+    <td><span class="row"><input class="sh-path" required><button type="button" class="mini sh-browse">…</button></span></td>
+    <td><input class="sh-ro" type="checkbox"></td>
+    <td><button type="button" class="mini danger sh-del">✕</button></td>`;
+  tr.querySelector('.sh-name').value = sh.name;
+  tr.querySelector('.sh-path').value = sh.path;
+  tr.querySelector('.sh-ro').checked = sh.read_only;
+  tr.querySelector('.sh-del').onclick = () => tr.remove();
+  tr.querySelector('.sh-browse').onclick = async () => {
+    if (!T.dialog?.open) return;
+    const p = await T.dialog.open({ directory: true });
+    if (!p) return;
+    tr.querySelector('.sh-path').value = p;
+    const n = tr.querySelector('.sh-name');
+    if (!n.value) n.value = String(p).split(/[\\/]/).filter(Boolean).pop().replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 31);
+  };
+  return tr;
+}
+$('share-add').onclick = () => $('share-rows').append(shareRow());
+
+// ---------- Versleuteling ----------
+$('t-crypt').onclick = async () => {
+  const vm = current();
+  if (!vm.encrypted) {
+    if (!(await confirmBox(`"${vm.name}" versleutelen?\n\n• De hele schijf wordt omgezet (kan even duren).\n• Snapshots moeten eerst verwijderd zijn.\n• Vergeet je het wachtwoord, dan is de VM niet meer te openen.`))) return;
+    const pw = await askPassword({ title: '🔒 Nieuw wachtwoord', text: 'Kies een sterk wachtwoord. YorVM bewaart het nergens.', confirm: true });
+    if (!pw) return;
+    await busy('Schijf versleutelen…', call('set_encryption', { id: vm.id, encrypt: true, password: pw }, 'VM is nu versleuteld'));
+  } else {
+    const pw = await askPassword({ title: '🔓 Versleuteling uitzetten', text: 'Geef het huidige wachtwoord. De schijf wordt daarna onversleuteld bewaard.' });
+    if (!pw) return;
+    await busy('Schijf ontsleutelen…', call('set_encryption', { id: vm.id, encrypt: false, password: pw }, 'Versleuteling uitgezet'));
+  }
+  refresh();
+};
+
+// ---------- YorNet-editor ----------
+let netSel = null;
+const KIND = { nat: 'NAT', 'host-only': 'Host-only', segment: 'Segment' };
+async function renderNets() {
+  await loadNets();
+  $('net-rows').replaceChildren(...yornets.map((n) => {
+    const tr = document.createElement('tr');
+    tr.className = n.id === netSel ? 'sel' : '';
+    const st = n.status.running ? `actief · ${Math.max(0, n.status.connections - (n.status.router ? 1 : 0))} VM('s)` : 'uit';
+    tr.innerHTML = '<td></td><td></td><td class="mono"></td><td class="small"></td>';
+    [n.name, KIND[n.kind], `${n.subnet}/${n.prefix}`, st].forEach((t, i) => (tr.children[i].textContent = t));
+    tr.onclick = () => { netSel = n.id; renderNets(); };
+    return tr;
+  }));
+  const n = yornets.find((x) => x.id === netSel);
+  $('net-form').classList.toggle('hidden', !n);
+  if (n && $('net-form').dataset.id !== n.id) fillNet(n);
+  if (n) fillNetDevices(n);
+}
+function fillNet(n) {
+  $('net-form').dataset.id = n.id;
+  $('ne-title').textContent = `${n.id}`;
+  $('ne-name').value = n.name;
+  $('ne-kind').value = n.kind;
+  $('ne-subnet').value = n.subnet;
+  $('ne-prefix').value = n.prefix;
+  $('ne-bw').value = n.bandwidth_kbps;
+  $('ne-loss').value = n.packet_loss_pct;
+  $('nf-rows').replaceChildren(...n.forwards.map(nfRow));
+  $('ne-error').textContent = '';
+  $('ne-info').textContent = n.kind === 'segment'
+    ? 'Geen router: geef de VM\'s zelf een vast IP-adres in dit subnet.'
+    : `Gateway/DNS ${n.gateway} · masker ${n.netmask} · DHCP vanaf ${n.dhcp_start}. Je computer bereikt VM's via port forwarding.`;
+  $('ne-delete').disabled = n.used_by.length > 0;
+  $('ne-delete').title = n.used_by.length ? `In gebruik door ${n.used_by.join(', ')}` : '';
+}
+function fillNetDevices(n) {
+  const macs = Object.entries(n.status.addresses);
+  const byMac = {};
+  for (const vm of vms) [vm.network, ...vm.extra_nics].forEach((m, i) => { byMac[vm.mac_addresses?.[i] ?? ''] = vm.name; });
+  const items = [];
+  if (n.used_by.length) items.push(`Ingesteld bij: ${n.used_by.join(', ')}`);
+  for (const [mac, ip] of macs) items.push(`${ip} — ${mac}${byMac[mac] ? ` (${byMac[mac]})` : ''}`);
+  if (!items.length) items.push(n.status.running ? 'Nog geen apparaten gezien.' : 'Het netwerk start zodra een VM erop start.');
+  $('ne-devices').replaceChildren(...items.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+}
+function nfRow(f = { protocol: 'tcp', host_port: '', guest_ip: '', guest_port: '', expose_to_lan: false }) {
+  const tr = pfRow(f);
+  const td = document.createElement('td');
+  td.innerHTML = '<input class="nf-ip" required placeholder="10.77.8.128">';
+  td.firstChild.value = f.guest_ip;
+  tr.insertBefore(td, tr.children[2]);
+  return tr;
+}
+$('nf-add').onclick = () => $('nf-rows').append(nfRow());
+$('btn-nets').onclick = async () => { netSel = netSel ?? 'yornet8'; $('net-form').dataset.id = ''; await renderNets(); $('nets-dialog').showModal(); };
+$('net-add').onclick = async () => {
+  const n = await call('create_yornet', { kind: $('net-new-kind').value, name: null }, 'Netwerk toegevoegd');
+  netSel = n.id;
+  $('net-form').dataset.id = '';
+  renderNets();
+};
+$('net-reset').onclick = async () => {
+  if (!(await confirmBox('Alle YorNets terugzetten naar de standaard (YorNet1 host-only, YorNet8 NAT)? Eigen netwerken verdwijnen.'))) return;
+  try { await call('reset_yornets', {}, 'Standaard hersteld'); } catch { return; }
+  netSel = 'yornet8';
+  $('net-form').dataset.id = '';
+  renderNets();
+};
+$('ne-delete').onclick = async () => {
+  if (!(await confirmBox(`Netwerk "${$('ne-name').value}" verwijderen?`))) return;
+  try { await call('delete_yornet', { id: netSel }, 'Netwerk verwijderd'); } catch { return; }
+  netSel = null;
+  renderNets();
+};
+$('net-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const net = {
+    id: netSel,
+    name: $('ne-name').value.trim(),
+    kind: $('ne-kind').value,
+    subnet: $('ne-subnet').value.trim(),
+    prefix: +$('ne-prefix').value,
+    bandwidth_kbps: +$('ne-bw').value || 0,
+    packet_loss_pct: +$('ne-loss').value || 0,
+    forwards: [...$('nf-rows').children].map((tr) => ({
+      protocol: tr.querySelector('.pf-proto').value,
+      host_port: +tr.querySelector('.pf-host').value,
+      guest_ip: tr.querySelector('.nf-ip').value.trim(),
+      guest_port: +tr.querySelector('.pf-guest').value,
+      expose_to_lan: tr.querySelector('.pf-lan').checked,
+    })),
+  };
+  try {
+    await invoke('update_yornet', { net });
+    toast('Netwerk opgeslagen');
+    $('net-form').dataset.id = '';
+    renderNets();
+  } catch (err) {
+    $('ne-error').textContent = String(err);
+  }
+};
+setInterval(() => { if ($('nets-dialog').open) { loadNets().then(() => { const n = yornets.find((x) => x.id === netSel); if (n) fillNetDevices(n); }); } }, 3000);
+
+// ---------- Updates van YorVM ----------
+async function checkUpdate() {
+  try {
+    const u = await invoke('check_update');
+    if (!u) return;
+    $('update-text').textContent = `YorVM ${u.version} is beschikbaar.`;
+    $('update-banner').classList.remove('hidden');
+  } catch { /* offline of geen updateserver: stil negeren */ }
+}
+$('update-later').onclick = () => $('update-banner').classList.add('hidden');
+$('update-go').onclick = async () => {
+  if (!(await confirmBox('YorVM bijwerken? De update wordt gecontroleerd op de handtekening, geïnstalleerd, en YorVM herstart.'))) return;
+  try { await busy('Update downloaden en installeren…', call('install_update')); } catch { /* al getoond */ }
 };
 
 init().catch((e) => toast('Opstarten mislukt: ' + e, true));

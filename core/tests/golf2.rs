@@ -1,0 +1,245 @@
+//! End-to-end tests van golf 2 met echte QEMU-processen: YorNet (switch +
+//! router + DHCP), versleutelde VM's, gedeelde mappen, USB-doorgifte,
+//! geluid, meerdere netwerkkaarten en automatische installatie.
+//! Worden overgeslagen als QEMU niet geïnstalleerd is.
+
+use std::io::{Read, Write};
+use std::time::{Duration, Instant};
+
+use yorvm_core::host::HostInfo;
+use yorvm_core::launch::{self, DisplayMode, StartContext};
+use yorvm_core::qemu::QemuLocator;
+use yorvm_core::qmp::Qmp;
+use yorvm_core::store::Store;
+use yorvm_core::templates;
+use yorvm_core::vm::{Arch, NetMode, SharedFolder, UsbDevice};
+use yorvm_core::yornet::{YorNetManager, YorNetStore};
+
+fn setup() -> Option<(QemuLocator, tempfile::TempDir, Store)> {
+    let loc = QemuLocator::default();
+    if loc.system(Arch::X86_64).is_err() || loc.img().is_err() {
+        eprintln!("QEMU niet gevonden, test overgeslagen");
+        return None;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::at(dir.path().join("vms")).unwrap();
+    Some((loc, dir, store))
+}
+
+fn small(name: &str) -> yorvm_core::vm::VmConfig {
+    let mut vm = templates::find("linux-x86").unwrap().instantiate(name);
+    vm.memory_mb = 256;
+    vm.cpus = 1;
+    vm.disk_gb = 1;
+    vm
+}
+
+fn stop(r: &mut launch::RunningVm) {
+    if let Ok(mut q) = Qmp::connect(r.info.qmp_port) {
+        let _ = q.quit();
+    }
+    let _ = r.qemu.wait();
+    r.alive();
+}
+
+/// Twee lege VM's op YorNet8 (NAT). Zonder besturingssysteem probeert de BIOS
+/// via het netwerk op te starten (iPXE): dat vraagt een adres via DHCP. Komt
+/// dat aan, dan werken switch, router en DHCP samen, precies zoals voor een echte guest.
+#[test]
+fn yornet_two_vms_get_dhcp_addresses_through_switch_and_router() {
+    let Some((loc, _dir, store)) = setup() else { return };
+    let host = HostInfo::detect();
+    let nets = YorNetManager::default();
+    let ctx = StartContext { password: None, nets: Some(&nets) };
+    let mut running = Vec::new();
+    let mut macs = Vec::new();
+    for name in ["Net A", "Net B"] {
+        let mut vm = small(name);
+        vm.network = NetMode::Yornet("yornet8".into());
+        let vm = store.create(vm, &loc).unwrap();
+        macs.push(vm.mac(0));
+        running.push(launch::start_with(&store, &loc, &host, &vm, false, DisplayMode::Headless, ctx).unwrap());
+    }
+    let net = YorNetStore::at(store.root()).get("yornet8").unwrap();
+    let start = Instant::now();
+    let mut st = nets.status("yornet8");
+    while start.elapsed() < Duration::from_secs(120) {
+        st = nets.status("yornet8");
+        if macs.iter().all(|m| st.addresses.contains_key(m)) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    eprintln!("YorNet8: {st:?}");
+    assert!(st.running && st.router);
+    assert_eq!(st.connections, 3, "2 VM's + router op de switch");
+    let ips: Vec<_> = macs.iter().map(|m| *st.addresses.get(m).expect("VM kreeg geen adres via DHCP")).collect();
+    assert_ne!(ips[0], ips[1], "elke VM een eigen adres");
+    for ip in &ips {
+        assert!(net.contains(*ip) && *ip >= net.dhcp_start(), "{ip} uit het DHCP-bereik van {}", net.subnet);
+    }
+    for r in &mut running {
+        stop(r);
+    }
+    nets.stop_all();
+}
+
+#[test]
+fn encrypted_vm_starts_only_with_the_right_password() {
+    let Some((loc, _dir, store)) = setup() else { return };
+    let host = HostInfo::detect();
+    let vm = store.create_with_password(small("Kluis"), &loc, Some("juist")).unwrap();
+    let err = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).err().unwrap();
+    assert!(err.to_string().contains("wachtwoord nodig"), "{err}");
+    let bad = StartContext { password: Some("fout"), nets: None };
+    let err = launch::start_with(&store, &loc, &host, &vm, false, DisplayMode::Headless, bad).err().unwrap();
+    assert!(err.to_string().contains("verkeerd wachtwoord"), "{err}");
+    let good = StartContext { password: Some("juist"), nets: None };
+    let mut r = launch::start_with(&store, &loc, &host, &vm, false, DisplayMode::Headless, good).unwrap();
+    let mut q = Qmp::connect(r.info.qmp_port).unwrap();
+    let blocks = q.execute("query-block", None).unwrap().to_string();
+    assert!(blocks.contains("\"encrypted\":true"), "{blocks}");
+    // Het wachtwoordbestand is weg zodra de VM draait.
+    let keys = std::fs::read_dir(store.vm_dir(&vm.id)).unwrap().flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".key-")).count();
+    assert_eq!(keys, 0);
+    drop(q); // QEMU accepteert één QMP-verbinding tegelijk
+    stop(&mut r);
+}
+
+#[test]
+fn shares_usb_sound_and_extra_nics_are_attached() {
+    let Some((loc, dir, store)) = setup() else { return };
+    let host = HostInfo::detect();
+    let shared = dir.path().join("gedeeld");
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::write(shared.join("lees-mij.txt"), "van de host").unwrap();
+    let mut vm = small("Alles");
+    vm.shares = vec![SharedFolder { name: "docs".into(), path: shared.clone(), read_only: false }];
+    vm.usb_devices = vec![UsbDevice { vendor_id: 0x1234, product_id: 0x5678, name: "test".into() }];
+    vm.extra_nics = vec![NetMode::None, NetMode::Nat];
+    let vm = store.create(vm, &loc).unwrap();
+    let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
+    let mut q = Qmp::connect(r.info.qmp_port).unwrap();
+    let periph = q.execute("qom-list", Some(serde_json::json!({ "path": "/machine/peripheral" }))).unwrap().to_string();
+    assert!(periph.contains("yorvm-nic0") && periph.contains("yorvm-nic2") && !periph.contains("yorvm-nic1"), "{periph}");
+    if r.info.usb_host {
+        assert!(periph.contains("usb-1234-5678"), "{periph}");
+    }
+
+    // Gedeelde map: 9p-mount (Linux/macOS-host) en WebDAV-adres voor elke guest.
+    let sv = &r.info.shares[0];
+    assert!(sv.mount_9p.as_deref().unwrap_or("").contains("mount -t 9p") || cfg!(windows));
+    let url = sv.webdav_url.clone().expect("NAT-kaart => WebDAV-adres");
+    assert!(url.starts_with("http://10.0.2.2:"), "{url}");
+    // Vanaf de host bereikbaar op 127.0.0.1 (de guest ziet dat als 10.0.2.2).
+    let path_and_port = url.trim_start_matches("http://10.0.2.2:");
+    let (port, path) = path_and_port.split_once('/').unwrap();
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).unwrap();
+    write!(s, "GET /{path}/lees-mij.txt HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).unwrap();
+    assert!(resp.ends_with("van de host"), "{resp}");
+    drop(q);
+    stop(&mut r);
+    // Na het stoppen is de share weg.
+    drop(r);
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).is_err());
+}
+
+#[test]
+fn qemu_accepts_sound_arguments() {
+    // De echte backend hangt van de host af; "none" bewijst dat QEMU de kaart zelf accepteert.
+    let Some((loc, _dir, store)) = setup() else { return };
+    let host = HostInfo::detect();
+    for tpl in ["linux-x86", "linux-arm"] {
+        let mut vm = templates::find(tpl).unwrap().instantiate(&format!("Geluid {tpl}"));
+        vm.memory_mb = 256;
+        vm.disk_gb = 1;
+        if loc.system(vm.arch).is_err() {
+            continue;
+        }
+        let vm = store.create(vm, &loc).unwrap();
+        let mut o = yorvm_core::qemu::LaunchOptions::simple(yorvm_core::qemu::free_port().unwrap(), yorvm_core::qemu::Display::Headless);
+        o.audio = Some("none".into());
+        o.accel = Some(yorvm_core::host::Accelerator::Tcg);
+        if vm.uses_uefi() {
+            let fw = loc.uefi(vm.arch, false).expect("firmware");
+            let vars = store.vm_dir(&vm.id).join("vars.fd");
+            std::fs::copy(&fw.vars_template, &vars).unwrap();
+            o.firmware = Some((fw.code, vars));
+        }
+        let args = yorvm_core::qemu::build_args(&vm, &store.disk_path(&vm.id), &host, &o);
+        let log = store.vm_dir(&vm.id).join("q.log");
+        let mut child = yorvm_core::qemu::spawn(&loc, vm.arch, &args, &log).unwrap();
+        let start = Instant::now();
+        let mut q = loop {
+            assert!(child.try_wait().unwrap().is_none(), "QEMU stopte: {}", yorvm_core::qemu::log_tail(&log, 5));
+            if let Ok(q) = Qmp::connect(o.qmp_port) {
+                break q;
+            }
+            assert!(start.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        let periph = q.execute("qom-list", Some(serde_json::json!({ "path": "/machine/peripheral-anon" }))).unwrap().to_string();
+        let audio = q.hmp("info qtree").unwrap();
+        assert!(audio.contains("hda-duplex") || audio.contains("usb-audio"), "{tpl}: {periph}");
+        let _ = q.quit();
+        let _ = child.wait();
+    }
+}
+
+#[test]
+fn unattended_media_only_on_first_install_boot() {
+    let Some((loc, dir, store)) = setup() else { return };
+    let Some(tool) = ["xorriso", "genisoimage"].into_iter().find(|t| std::process::Command::new(t).arg("-version").output().is_ok()) else {
+        eprintln!("geen ISO-maker, test overgeslagen");
+        return;
+    };
+    // Nep-Windows-ISO: genoeg om herkend te worden.
+    let src = dir.path().join("iso");
+    std::fs::create_dir_all(src.join("sources")).unwrap();
+    std::fs::write(src.join("sources/boot.wim"), b"wim").unwrap();
+    std::fs::write(src.join("sources/lang.ini"), "[Available UI Languages]\nnl-NL = 3\n").unwrap();
+    let iso = dir.path().join("win.iso");
+    let mut c = std::process::Command::new(tool);
+    if tool == "xorriso" {
+        c.args(["-as", "mkisofs"]);
+    }
+    assert!(c.args(["-J", "-r", "-quiet", "-o"]).arg(&iso).arg(&src).status().unwrap().success());
+
+    let host = HostInfo::detect();
+    let mut vm = templates::find("windows10").unwrap().instantiate("Auto Win");
+    vm.memory_mb = 512;
+    vm.disk_gb = 1;
+    vm.iso = Some(iso);
+    let mut vm = store.create(vm, &loc).unwrap();
+    let setup = yorvm_core::unattend::UnattendedSetup {
+        username: "jan".into(), password: "test1234".into(), full_name: "Jan".into(), hostname: "pc-jan".into(),
+        region: "nl-BE".into(), product_key: String::new(), desktop: false,
+    };
+    let kind = yorvm_core::unattend::prepare(&vm, &store.vm_dir(&vm.id), &setup).unwrap();
+    assert_eq!(kind, yorvm_core::unattend::Installer::Windows);
+    let xml = std::fs::read_to_string(store.vm_dir(&vm.id).join("unattend/autounattend.xml")).unwrap();
+    assert!(xml.contains("<UILanguage>nl-NL</UILanguage>") && xml.contains("<Name>jan</Name>"));
+    vm.unattended_pending = true;
+    store.save(&vm).unwrap();
+
+    let mut r = launch::start(&store, &loc, &host, &vm, true, DisplayMode::Headless).unwrap();
+    assert!(r.info.unattended);
+    let mut q = Qmp::connect(r.info.qmp_port).unwrap();
+    assert!(q.hmp("info usb").unwrap().contains("QEMU USB MSD"), "antwoordbestand als USB-stick");
+    drop(q);
+    stop(&mut r);
+    assert!(!store.get(&vm.id).unwrap().unattended_pending, "maar één keer");
+
+    // Volgende start (vanaf schijf): geen stick meer, bestanden met wachtwoord weg.
+    let vm = store.get(&vm.id).unwrap();
+    let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
+    assert!(!r.info.unattended);
+    let mut q = Qmp::connect(r.info.qmp_port).unwrap();
+    assert!(!q.hmp("info usb").unwrap().contains("QEMU USB MSD"));
+    assert!(!store.vm_dir(&vm.id).join("unattend").exists());
+    drop(q);
+    stop(&mut r);
+}

@@ -55,5 +55,16 @@
         "language": "nl-NL"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBM0MyOUJEMDBCQkUxOTIKUldTUzRic0F2U2s4bXNrajVseHhvRGpaQnNCSTBnUnlVMXlTRy9ZSnMvZ2cyb3NGY0dRWUNYZkMK",
+      "endpoints": [
+        "https://github.com/geerinckyorben-ux/YorVM/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

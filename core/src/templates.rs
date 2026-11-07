@@ -139,6 +139,13 @@ impl Template {
             clipboard: true,
             cloned_from: None,
             notes: String::new(),
+            extra_nics: Vec::new(),
+            usb_devices: Vec::new(),
+            shares: Vec::new(),
+            sound: true,
+            auto_resize: true,
+            encrypted: false,
+            unattended_pending: false,
         }
     }
 }

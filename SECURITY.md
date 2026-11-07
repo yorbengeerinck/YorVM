@@ -31,3 +31,11 @@ Zie `deny.toml`. Elke uitzondering staat erin met een reden. Op dit moment:
 - Port forwarding is standaard alleen lokaal; blootstellen aan het netwerk is een bewuste keuze per regel.
 - Snapshotnamen en paden worden gevalideerd voordat ze naar QEMU gaan.
 - Geen telemetrie, geen account, geen netwerkverkeer naar YorVM-servers.
+
+## Golf 2: bewuste keuzes
+
+- **Gedeelde mappen (WebDAV)** luisteren alleen op `127.0.0.1`. Elke URL begint met een geheim token van 128 bit per VM (`share-token` in de VM-map). Zonder token geeft de server niets terug. Alleen-lezen mappen weigeren elke schrijfopdracht. Uit de map breken (`../`) wordt geweigerd.
+- **YorNet-switches** luisteren alleen op `127.0.0.1`. Een ander programma op dezelfde pc zou zich kunnen aansluiten (zoals bij elke lokale dienst). Een virtueel netwerk is geen grens tegen software die al op je pc draait.
+- **Versleutelde VM's**: qcow2 met LUKS (AES-256-XTS, PBKDF2 met ~2 s rekentijd per poging). Het wachtwoord staat nooit in een configuratiebestand of op een opdrachtregel. Het gaat via een tijdelijk bestand (alleen leesbaar voor jou), dat gewist wordt zodra QEMU het gelezen heeft. Zolang de VM draait, staat het in het geheugen van YorVM, zodat een herstart in de VM werkt. De TPM-staat en de UEFI-variabelen zijn (nog) niet versleuteld.
+- **Automatische installatie**: Linux krijgt een SHA-512-crypt-hash, nooit het wachtwoord zelf. Windows vereist zijn eigen codering (base64, geen echte beveiliging). Alle installatiebestanden worden gewist bij de eerste start na de installatie.
+- **Updates** zijn ondertekend (minisign/ed25519). De app installeert alleen een update met een geldige handtekening van de YorVM-sleutel. De geheime sleutel staat nooit in de repository.

@@ -100,3 +100,30 @@ h3 { font-size: 14px; margin: 14px 0 4px; }
 .busy-box { background: var(--panel); padding: 18px 24px; border-radius: 12px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 30px rgb(0 0 0 / .25); }
 .spinner { width: 18px; height: 18px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* --- Golf 2 --- */
+.update-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; margin: -8px 0 18px; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.plain-list { list-style: none; padding: 0; margin: 6px 0; }
+.plain-list li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.plain-list li:first-child { border-top: none; }
+.plain-list input[type=checkbox] { width: auto; }
+.snap-tree, .snap-tree ul { list-style: none; padding: 0; margin: 10px 0 0; }
+.snap-tree ul { margin: 0 0 0 18px; border-left: 2px solid var(--line); padding-left: 10px; }
+.snap-node { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; }
+.snap-node .when { font-size: 11px; color: var(--muted); }
+.snap-node.current .name::after { content: " ← je bent hier"; color: var(--accent); font-size: 12px; }
+.check.big { font-size: 13px; color: var(--text); margin: 8px 0; }
+details { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+summary { cursor: pointer; }
+dialog { max-height: 92vh; overflow-y: auto; }
+.wide-dialog.xl { width: min(980px, 96vw); }
+.nets-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 800px) { .nets-layout { grid-template-columns: 1fr; } }
+.nets-table tr { cursor: pointer; }
+.nets-table tr.sel td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.net-edit { border-left: 1px solid var(--line); padding-left: 20px; }
+.pre { white-space: pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
+.share-box { padding: 8px 0; border-top: 1px solid var(--line); }
+.share-box:first-child { border-top: none; }
+.share-box code { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: var(--bg); font-size: 12px; word-break: break-all; user-select: all; }
+.pf-table select { min-width: 74px; }

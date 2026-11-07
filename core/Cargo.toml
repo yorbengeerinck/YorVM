@@ -6,11 +6,19 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [dependencies]
+dav-server = { version = "0.11", default-features = false, features = ["localfs"] }
 dirs = "7.0.0"
+getrandom = "0.3"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+nusb = "0.2"
 roxmltree = "0.21.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha-crypt = "0.6"
 thiserror = "2.0.21"
+tokio = { version = "1", features = ["rt", "net", "sync", "macros"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

@@ -70,7 +70,10 @@ impl NicModel {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+/// Waarop een netwerkkaart van de VM is aangesloten.
+///
+/// In JSON: `"nat"`, `"none"`, `{"yornet": "yornet8"}` of `{"bridged": "br0"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum NetMode {
     /// NAT via QEMU user-netwerk: werkt overal, zonder admin-rechten.
@@ -78,6 +81,39 @@ pub enum NetMode {
     Nat,
     /// Geen netwerk (volledig geïsoleerd).
     None,
+    /// Een eigen virtueel netwerk van YorVM (zoals vmnet bij VMware), op id.
+    Yornet(String),
+    /// Bridged: de VM hangt rechtstreeks aan het netwerk van de host en krijgt
+    /// een eigen IP van je router. Waarde = brug (Linux), TAP-adapter (Windows)
+    /// of socket_vmnet-socket (macOS).
+    Bridged(String),
+}
+
+/// Een USB-apparaat van de host dat aan de VM gegeven wordt (op vendor/product-id,
+/// zodat het ook na opnieuw insteken weer naar de VM gaat).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsbDevice {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    #[serde(default)]
+    pub name: String,
+}
+
+impl UsbDevice {
+    /// QEMU-id van het apparaat, b.v. "usb-046d-c52b".
+    pub fn qemu_id(&self) -> String {
+        format!("usb-{:04x}-{:04x}", self.vendor_id, self.product_id)
+    }
+}
+
+/// Een map van de host die in de VM zichtbaar is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedFolder {
+    /// Korte naam (ook de naam in de VM), b.v. "documenten".
+    pub name: String,
+    pub path: PathBuf,
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -148,11 +184,51 @@ pub struct VmConfig {
     /// (ramfb) nodig om tijdens het opstarten beeld te tonen.
     #[serde(default)]
     pub windows_guest: bool,
+    /// Extra netwerkkaarten (kaart 2, 3, ...). Kaart 1 is `network`.
+    #[serde(default)]
+    pub extra_nics: Vec<NetMode>,
+    /// USB-apparaten die bij het starten aan de VM gegeven worden.
+    #[serde(default)]
+    pub usb_devices: Vec<UsbDevice>,
+    /// Gedeelde mappen.
+    #[serde(default)]
+    pub shares: Vec<SharedFolder>,
+    /// Geluidskaart (uitvoer en microfoon).
+    #[serde(default)]
+    pub sound: bool,
+    /// Schermresolutie van de VM laten meeschalen met het venster.
+    #[serde(default = "yes")]
+    pub auto_resize: bool,
+    /// Schijf versleuteld (qcow2 + LUKS, AES-256). Het wachtwoord wordt nooit opgeslagen.
+    #[serde(default)]
+    pub encrypted: bool,
+    /// Er staat een automatische installatie klaar voor de volgende start vanaf ISO.
+    #[serde(default)]
+    pub unattended_pending: bool,
 }
 
 impl VmConfig {
     pub fn uses_uefi(&self) -> bool {
         self.uefi || self.arch.needs_uefi()
+    }
+
+    /// Alle netwerkkaarten, kaart 1 eerst.
+    pub fn nics(&self) -> Vec<&NetMode> {
+        std::iter::once(&self.network).chain(self.extra_nics.iter()).collect()
+    }
+
+    /// Vast, uniek MAC-adres per VM en kaart. Nodig zodra VM's een netwerk delen
+    /// (QEMU geeft anders elke VM hetzelfde adres). Afgeleid van de id, dus
+    /// stabiel over herstarts heen (zelfde IP via DHCP); een kloon krijgt een nieuw.
+    pub fn mac(&self, index: usize) -> String {
+        // FNV-1a: stabiel over Rust-versies heen (in tegenstelling tot DefaultHasher).
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in self.id.bytes().chain([0xff, index as u8]) {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        let b = h.to_be_bytes();
+        format!("52:54:00:{:02x}:{:02x}:{:02x}", b[5], b[6], b[7])
     }
 }
 
@@ -182,8 +258,34 @@ impl VmConfig {
                 return Err(format!("hostpoort {} wordt dubbel gebruikt", pf.host_port));
             }
         }
-        if self.network == NetMode::None && !self.port_forwards.is_empty() {
-            return Err("port forwarding vereist netwerk (NAT)".into());
+        if self.network != NetMode::Nat && !self.port_forwards.is_empty() {
+            return Err("port forwarding werkt op kaart 1 met NAT; bij een YorNet stel je het in op het netwerk zelf".into());
+        }
+        if self.extra_nics.len() > 7 {
+            return Err("maximaal 8 netwerkkaarten".into());
+        }
+        for n in self.nics() {
+            match n {
+                NetMode::Yornet(id) | NetMode::Bridged(id) if id.trim().is_empty() => {
+                    return Err("kies een netwerk voor elke netwerkkaart".into());
+                }
+                _ => {}
+            }
+        }
+        let mut names = std::collections::HashSet::new();
+        for sf in &self.shares {
+            let ok = !sf.name.is_empty()
+                && sf.name.len() <= 31
+                && sf.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            if !ok {
+                return Err(format!("ongeldige naam voor gedeelde map '{}': gebruik letters, cijfers, - en _ (max. 31)", sf.name));
+            }
+            if !names.insert(sf.name.to_lowercase()) {
+                return Err(format!("gedeelde map '{}' bestaat al", sf.name));
+            }
+            if sf.path.as_os_str().is_empty() {
+                return Err(format!("kies een map voor '{}'", sf.name));
+            }
         }
         if self.extra_args.iter().any(|a| a == "-qmp" || a == "-vnc") {
             return Err("-qmp en -vnc worden door YorVM zelf beheerd".into());
@@ -215,6 +317,30 @@ pub fn slugify(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn macs_are_stable_and_unique() {
+        let a = crate::templates::find("linux-x86").unwrap().instantiate("A");
+        let mut b = a.clone();
+        b.id = "b".into();
+        assert_eq!(a.mac(0), a.mac(0));
+        assert_ne!(a.mac(0), a.mac(1));
+        assert_ne!(a.mac(0), b.mac(0));
+        assert!(a.mac(0).starts_with("52:54:00:"));
+    }
+
+    #[test]
+    fn netmode_json_is_backwards_compatible() {
+        assert_eq!(serde_json::from_str::<NetMode>("\"nat\"").unwrap(), NetMode::Nat);
+        assert_eq!(serde_json::to_string(&NetMode::Yornet("yornet8".into())).unwrap(), r#"{"yornet":"yornet8"}"#);
+        // Oude vm.json zonder nieuwe velden blijft laden.
+        let mut v = serde_json::to_value(crate::templates::find("linux-x86").unwrap().instantiate("x")).unwrap();
+        for k in ["extra_nics", "usb_devices", "shares", "sound", "auto_resize", "encrypted", "unattended_pending"] {
+            v.as_object_mut().unwrap().remove(k);
+        }
+        let vm: VmConfig = serde_json::from_value(v).unwrap();
+        assert!(vm.auto_resize && !vm.sound && vm.shares.is_empty());
+    }
 
     #[test]
     fn slug() {

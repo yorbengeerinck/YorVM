@@ -79,11 +79,10 @@ impl HostInfo {
     /// `-accel`-opties op volgorde, dus TCG staat altijd als vangnet achteraan.
     pub fn accelerators_for(&self, guest: Arch) -> Vec<Accelerator> {
         let mut list = Vec::new();
-        if self.arch == Some(guest) {
-            if let Some(a) = self.native_accel {
+        if self.arch == Some(guest)
+            && let Some(a) = self.native_accel {
                 list.push(a);
             }
-        }
         list.push(Accelerator::Tcg);
         list
     }

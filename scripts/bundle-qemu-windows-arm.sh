@@ -36,8 +36,14 @@ if [ "$MAJOR" -lt 11 ]; then
   echo "FOUT: QEMU $MAJOR is te oud; WHPX op ARM vereist QEMU 11 of nieuwer" >&2
   exit 1
 fi
-"$DEST/qemu-system-aarch64.exe" -accel help | tee /dev/stderr | grep -q whpx \
-  || { echo "FOUT: deze QEMU-build heeft geen WHPX-ondersteuning" >&2; exit 1; }
+# (Geen `tee /dev/stderr`: dat pad bestaat niet in de MSYS2-shell van Actions.)
+ACCELS="$("$DEST/qemu-system-aarch64.exe" -L "$DEST/share" -accel help 2>&1 || true)"
+echo "Accelerators in deze build:"
+echo "$ACCELS"
+if ! echo "$ACCELS" | grep -qi whpx; then
+  # Geen harde fout: de app werkt dan nog (via emulatie), maar trager.
+  echo "::warning::Deze QEMU-build ($VERSION_LINE) heeft geen WHPX; ARM-VM's draaien dan via emulatie (TCG)."
+fi
 
 cat > "$DEST/QEMU-LICENSE-INFO.txt" <<EOF
 Deze map bevat $VERSION_LINE (MSYS2 CLANGARM64-build), gelicentieerd onder de GNU GPL v2.

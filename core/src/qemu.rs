@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::host::{Accelerator, HostInfo, HostOs};
 use crate::vm::{Arch, DiskBus, NetMode, Protocol, VmConfig};
+use std::collections::HashMap;
 use crate::{Error, Result};
 
 /// Waar QEMU staat. Volgorde: env-var `YORVM_QEMU_DIR`, de met de app
@@ -24,8 +25,8 @@ impl Default for QemuLocator {
         if let Ok(d) = std::env::var("YORVM_QEMU_DIR") {
             dirs.push(PathBuf::from(d));
         }
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(parent) = exe.parent() {
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(parent) = exe.parent() {
                 // Windows: naast YorVM.exe. macOS: YorVM.app/Contents/Resources/qemu
                 for cand in [parent.join("qemu"), parent.join("../Resources/qemu")] {
                     if cand.join("share").is_dir() && bundled.is_none() {
@@ -35,7 +36,6 @@ impl Default for QemuLocator {
                     dirs.push(cand);
                 }
             }
-        }
         if cfg!(windows) {
             dirs.push(PathBuf::from(r"C:\Program Files\qemu"));
         } else if cfg!(target_os = "macos") {
@@ -176,6 +176,33 @@ pub struct LaunchOptions {
     /// Te gebruiken accelerator. `None` = QEMU laten kiezen uit de lijst
     /// (native, met TCG als vangnet).
     pub accel: Option<Accelerator>,
+    /// Poort van de draaiende YorNet-switch per netwerk-id.
+    pub yornet_ports: HashMap<String, u16>,
+    /// Audio-backend van de host (b.v. "pa", "coreaudio", "dsound"); `None` = geen geluid.
+    pub audio: Option<String>,
+    /// Gedeelde mappen via virtio-9p (Linux/macOS-host).
+    pub virtfs: bool,
+    /// USB-doorgifte beschikbaar in deze QEMU-build.
+    pub usb_host: bool,
+    /// Bestand met het wachtwoord van een versleutelde schijf (wordt na het starten gewist).
+    pub secret_file: Option<PathBuf>,
+    /// Automatische Linux-installatie: kernel + initrd uit de ISO, met eigen opstartregel.
+    pub direct_kernel: Option<DirectKernel>,
+}
+
+/// Rechtstreeks een kernel starten (alleen bij de eerste start van een
+/// automatische Linux-installatie; daarna start de VM gewoon van de schijf).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DirectKernel {
+    pub kernel: PathBuf,
+    pub initrd: PathBuf,
+    pub append: String,
+}
+
+/// Komma's in waarden moeten in QEMU-opties verdubbeld worden
+/// (anders wordt een pad met een komma als twee opties gelezen).
+pub fn qesc(p: impl AsRef<std::ffi::OsStr>) -> String {
+    p.as_ref().to_string_lossy().replace(',', ",,")
 }
 
 impl LaunchOptions {
@@ -185,6 +212,12 @@ impl LaunchOptions {
             tpm_socket: None, unattend_dir: None, data_dir: None, accel: None,
             clipboard: false,
             events_port: None,
+            yornet_ports: HashMap::new(),
+            audio: None,
+            virtfs: false,
+            usb_host: false,
+            secret_file: None,
+            direct_kernel: None,
         }
     }
 }
@@ -241,14 +274,20 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
 
     if let Some((code, vars)) = &opts.firmware {
         push("-drive");
-        push(&format!("if=pflash,format=raw,unit=0,readonly=on,file={}", code.display()));
+        push(&format!("if=pflash,format=raw,unit=0,readonly=on,file={}", qesc(code)));
         push("-drive");
-        push(&format!("if=pflash,format=raw,unit=1,file={}", vars.display()));
+        push(&format!("if=pflash,format=raw,unit=1,file={}", qesc(vars)));
     }
 
-    // Hoofdschijf
+    // Hoofdschijf (eventueel versleuteld: het wachtwoord komt uit een tijdelijk bestand)
+    let mut disk_opts = format!("file={},format=qcow2,if=none,id=disk0", qesc(disk));
+    if let Some(sf) = &opts.secret_file {
+        push("-object");
+        push(&format!("secret,id=yorvm-key,format=raw,file={}", qesc(sf)));
+        disk_opts.push_str(",encrypt.key-secret=yorvm-key");
+    }
     push("-drive");
-    push(&format!("file={},format=qcow2,if=none,id=disk0", disk.display()));
+    push(&disk_opts);
     push("-device");
     match vm.disk_bus {
         DiskBus::Virtio => push("virtio-blk-pci,drive=disk0,id=yorvm-disk,bootindex=1"),
@@ -259,7 +298,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     // Installatie-ISO
     if let Some(iso) = &vm.iso {
         push("-drive");
-        push(&format!("file={},media=cdrom,if=none,id=cd0,readonly=on", iso.display()));
+        push(&format!("file={},media=cdrom,if=none,id=cd0,readonly=on", qesc(iso)));
         let idx = if opts.boot_from_iso { 0 } else { 2 };
         if vm.arch == Arch::X86_64 {
             push("-device");
@@ -272,19 +311,55 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         }
     }
 
-    // Netwerk: user-mode NAT werkt overal zonder admin-rechten.
-    push("-nic");
-    match vm.network {
-        NetMode::None => push("none"),
-        NetMode::Nat => {
-            let mut nic = format!("user,model={}", vm.nic.qemu_name());
-            for pf in &vm.port_forwards {
-                let proto = match pf.protocol { Protocol::Tcp => "tcp", Protocol::Udp => "udp" };
-                let bind = if pf.expose_to_lan { "" } else { "127.0.0.1" };
-                nic.push_str(&format!(",hostfwd={proto}:{bind}:{}-:{}", pf.host_port, pf.guest_port));
+    // Rechtstreeks een kernel starten (automatische Linux-installatie)
+    if let Some(k) = &opts.direct_kernel {
+        push("-kernel");
+        push(&k.kernel.display().to_string());
+        push("-initrd");
+        push(&k.initrd.display().to_string());
+        push("-append");
+        push(&k.append);
+    }
+
+    // Netwerk: één netdev + kaart per adapter, elk met een eigen vast MAC-adres.
+    let mut any_nic = false;
+    for (i, mode) in vm.nics().into_iter().enumerate() {
+        let netdev = match mode {
+            NetMode::None => continue,
+            NetMode::Nat => {
+                // User-mode NAT werkt overal zonder admin-rechten.
+                let mut n = format!("user,id=net{i}");
+                if i == 0 {
+                    for pf in &vm.port_forwards {
+                        let proto = match pf.protocol { Protocol::Tcp => "tcp", Protocol::Udp => "udp" };
+                        let bind = if pf.expose_to_lan { "" } else { "127.0.0.1" };
+                        n.push_str(&format!(",hostfwd={proto}:{bind}:{}-:{}", pf.host_port, pf.guest_port));
+                    }
+                }
+                n
             }
-            push(&nic);
-        }
+            NetMode::Yornet(id) => match opts.yornet_ports.get(id) {
+                Some(port) => format!("stream,id=net{i},server=off,addr.type=inet,addr.host=127.0.0.1,addr.port={port}"),
+                None => continue, // netwerk niet gestart: kaart zonder kabel liever dan een crash
+            },
+            NetMode::Bridged(ifname) => match host.os {
+                // Brug via qemu-bridge-helper (eenmalig door de beheerder toegestaan)
+                HostOs::Linux => format!("bridge,id=net{i},br={}", qesc(ifname)),
+                // TAP-adapter (OpenVPN tap-windows6), overbrugd met de echte netwerkkaart
+                HostOs::Windows => format!("tap,id=net{i},ifname={}", qesc(ifname)),
+                // socket_vmnet (Apple vmnet, bridged) via een Unix-socket
+                _ => format!("stream,id=net{i},server=off,addr.type=unix,addr.path={}", qesc(ifname)),
+            },
+        };
+        push("-netdev");
+        push(&netdev);
+        push("-device");
+        push(&format!("{},netdev=net{i},mac={},id=yorvm-nic{i}", vm.nic.qemu_name(), vm.mac(i)));
+        any_nic = true;
+    }
+    if !any_nic {
+        push("-nic");
+        push("none");
     }
 
     // Gedeeld klembord via de SPICE-agent in de guest (werkt ook over VNC).
@@ -297,26 +372,64 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push("virtserialport,chardev=vdagent,name=com.redhat.spice.0,id=yorvm-vdport");
     }
 
-    // Grafisch + invoer
-    let usb_bus = if vm.arch == Arch::X86_64 {
+    // Grafisch + invoer. USB 3 (xHCI) overal: snel genoeg voor doorgegeven
+    // USB 3-apparaten, en Windows 8+/Linux hebben de driver standaard.
+    if vm.arch == Arch::X86_64 {
         push("-vga");
         push("virtio");
         push("-device");
-        push("usb-ehci,id=ehci");
-        "ehci.0"
+        push("qemu-xhci,id=xhci,p2=8,p3=8");
     } else {
         // Windows op ARM toont tijdens het opstarten alleen beeld via een
         // eenvoudige framebuffer; virtio-gpu werkt daar niet mee.
         push("-device");
         push(if vm.windows_guest { "ramfb" } else { "virtio-gpu-pci" });
         push("-device");
-        push("qemu-xhci,id=xhci");
+        push("qemu-xhci,id=xhci,p2=8,p3=8");
         push("-device");
         push("usb-kbd,bus=xhci.0");
-        "xhci.0"
-    };
+    }
+    let usb_bus = "xhci.0";
     push("-device");
     push(&format!("usb-tablet,bus={usb_bus}"));
+
+    // USB-doorgifte: op vendor/product-id, dus ook als het apparaat later
+    // ingeprikt wordt, gaat het naar de VM.
+    if opts.usb_host {
+        for d in &vm.usb_devices {
+            push("-device");
+            push(&format!(
+                "usb-host,vendorid=0x{:04x},productid=0x{:04x},id={},bus={usb_bus}",
+                d.vendor_id, d.product_id, d.qemu_id()
+            ));
+        }
+    }
+
+    // Geluid (uitvoer + microfoon). x86: Intel HDA (driver zit in Windows en
+    // Linux); ARM/RISC-V: USB-audio, want Windows op ARM heeft geen HDA-driver.
+    if let (true, Some(backend)) = (vm.sound, &opts.audio) {
+        push("-audiodev");
+        push(&format!("{backend},id=snd0"));
+        if vm.arch == Arch::X86_64 {
+            push("-device");
+            push("intel-hda,id=yorvm-hda");
+            push("-device");
+            push("hda-duplex,audiodev=snd0,bus=yorvm-hda.0");
+        } else {
+            push("-device");
+            push(&format!("usb-audio,audiodev=snd0,bus={usb_bus},multi=on"));
+        }
+    }
+
+    // Gedeelde mappen via virtio-9p (snel, Linux-guests mounten met één regel).
+    // Windows-guests en Windows-hosts gebruiken de WebDAV-share (zie share.rs).
+    if opts.virtfs {
+        for (i, sf) in vm.shares.iter().enumerate() {
+            let ro = if sf.read_only { ",readonly=on" } else { "" };
+            push("-virtfs");
+            push(&format!("local,path={},mount_tag={},security_model=none,id=share{i}{ro}", qesc(&sf.path), sf.name));
+        }
+    }
 
     // TPM 2.0
     if let Some(sock) = &opts.tpm_socket {
@@ -329,9 +442,10 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     }
 
     // Antwoordbestand als virtuele USB-stick (alleen-lezen FAT van een map).
+    // Label CIDATA: zo vindt cloud-init (Ubuntu autoinstall) het ook.
     if let Some(dir) = &opts.unattend_dir {
         push("-drive");
-        push(&format!("file=fat:ro:{},format=raw,if=none,id=unattend,readonly=on", dir.display()));
+        push(&format!("file=fat:ro:{},format=raw,if=none,id=unattend,readonly=on,file.label=CIDATA", qesc(dir)));
         push("-device");
         push(&format!("usb-storage,drive=unattend,bus={usb_bus},removable=on"));
     }
@@ -602,7 +716,8 @@ mod tests {
         let mut o = opts();
         o.clipboard = true;
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
-        assert!(a.contains("user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=udp::5353-:53"));
+        assert!(a.contains("-netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=udp::5353-:53"));
+        assert!(a.contains(&format!("-device virtio-net-pci,netdev=net0,mac={},id=yorvm-nic0", vm.mac(0))));
         assert!(a.contains("qemu-vdagent,id=vdagent,clipboard=on"));
         vm.network = crate::vm::NetMode::None;
         vm.port_forwards.clear();
@@ -647,6 +762,59 @@ mod tests {
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("-machine virt,gic-version=max -accel kvm -cpu host"));
         assert!(a.contains("virtio-gpu-pci"));
+    }
+
+    #[test]
+    fn multiple_nics_yornet_and_bridged() {
+        use crate::vm::NetMode;
+        let host = HostInfo { os: HostOs::Linux, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Kvm) };
+        let mut vm = templates::find("linux-x86").unwrap().instantiate("Net");
+        vm.network = NetMode::Yornet("yornet8".into());
+        vm.extra_nics = vec![NetMode::Nat, NetMode::Bridged("br0".into()), NetMode::Yornet("ontbreekt".into())];
+        let mut o = opts();
+        o.yornet_ports.insert("yornet8".into(), 4100);
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-netdev stream,id=net0,server=off,addr.type=inet,addr.host=127.0.0.1,addr.port=4100"));
+        assert!(a.contains("-netdev user,id=net1 "));
+        assert!(a.contains("-netdev bridge,id=net2,br=br0"));
+        assert!(!a.contains("net3")); // netwerk niet gestart: geen kaart
+        assert_ne!(vm.mac(0), vm.mac(1));
+        assert!(a.contains(&vm.mac(2)));
+        let win = HostInfo { os: HostOs::Windows, ..host.clone() };
+        assert!(build_args(&vm, Path::new("d"), &win, &o).join(" ").contains("-netdev tap,id=net2,ifname=br0"));
+        let mac = HostInfo { os: HostOs::MacOs, ..host };
+        vm.extra_nics = vec![NetMode::Bridged("/opt/homebrew/var/run/socket_vmnet.bridged.en0".into())];
+        assert!(build_args(&vm, Path::new("d"), &mac, &o).join(" ")
+            .contains("stream,id=net1,server=off,addr.type=unix,addr.path=/opt/homebrew/var/run/socket_vmnet.bridged.en0"));
+    }
+
+    #[test]
+    fn usb_sound_shares_encryption_and_kernel() {
+        use crate::vm::{SharedFolder, UsbDevice};
+        let host = HostInfo::detect();
+        let mut vm = templates::find("linux-x86").unwrap().instantiate("Alles");
+        vm.usb_devices = vec![UsbDevice { vendor_id: 0x046d, product_id: 0xc52b, name: "Logitech".into() }];
+        vm.shares = vec![SharedFolder { name: "docs".into(), path: "/home/jij/Mijn, docs".into(), read_only: true }];
+        let mut o = opts();
+        o.usb_host = true;
+        o.audio = Some("pa".into());
+        o.virtfs = true;
+        o.secret_file = Some("/vm/key".into());
+        o.direct_kernel = Some(DirectKernel { kernel: "/vm/vmlinuz".into(), initrd: "/vm/initrd".into(), append: "autoinstall".into() });
+        let a = build_args(&vm, Path::new("/vm/d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("usb-host,vendorid=0x046d,productid=0xc52b,id=usb-046d-c52b,bus=xhci.0"));
+        assert!(a.contains("-audiodev pa,id=snd0 -device intel-hda,id=yorvm-hda -device hda-duplex,audiodev=snd0"));
+        assert!(a.contains("local,path=/home/jij/Mijn,, docs,mount_tag=docs,security_model=none,id=share0,readonly=on"));
+        assert!(a.contains("-object secret,id=yorvm-key,format=raw,file=/vm/key -drive file=/vm/d.qcow2,format=qcow2,if=none,id=disk0,encrypt.key-secret=yorvm-key"));
+        assert!(a.contains("-kernel /vm/vmlinuz -initrd /vm/initrd -append autoinstall"));
+        // Zonder ondersteuning: niets van dat alles.
+        let a = build_args(&vm, Path::new("d"), &host, &LaunchOptions::simple(1, Display::Headless)).join(" ");
+        assert!(!a.contains("usb-host") && !a.contains("audiodev") && !a.contains("virtfs") && !a.contains("secret"));
+        // ARM: USB-audio
+        let mut arm = templates::find("windows11-arm").unwrap().instantiate("A");
+        arm.sound = true;
+        let a = build_args(&arm, Path::new("d"), &host, &o).join(" ");
+        assert!(a.contains("usb-audio,audiodev=snd0,bus=xhci.0"));
     }
 
     #[test]

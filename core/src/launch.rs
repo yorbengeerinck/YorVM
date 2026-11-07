@@ -13,8 +13,29 @@ use crate::host::HostInfo;
 use crate::qemu::{self, Display, LaunchOptions, QemuLocator};
 use crate::qmp::Qmp;
 use crate::store::Store;
-use crate::vm::VmConfig;
+use crate::vm::{NetMode, VmConfig};
+use crate::yornet::{YorNetKind, YorNetManager, YorNetStore};
 use crate::{Error, Result};
+
+/// Extra's bij het starten die niet in de VM-config staan.
+#[derive(Default, Clone, Copy)]
+pub struct StartContext<'a> {
+    /// Wachtwoord van een versleutelde VM (wordt nergens bewaard).
+    pub password: Option<&'a str>,
+    /// Beheer van de YorNet-netwerken (switches en routers).
+    pub nets: Option<&'a YorNetManager>,
+}
+
+/// Een gedeelde map zoals de VM hem ziet.
+#[derive(Debug, Clone, Serialize)]
+pub struct ShareView {
+    pub name: String,
+    pub read_only: bool,
+    /// WebDAV-adres in de VM (Windows, Linux, macOS), als de VM via NAT de host bereikt.
+    pub webdav_url: Option<String>,
+    /// Mount-opdracht voor Linux-guests via virtio-9p (als de host dat ondersteunt).
+    pub mount_9p: Option<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayMode {
@@ -53,6 +74,14 @@ pub struct RuntimeInfo {
     pub accel_fallback: bool,
     pub tpm: TpmMode,
     pub secure_boot: bool,
+    #[serde(default)]
+    pub shares: Vec<ShareView>,
+    /// Gebruikte audio-backend (b.v. "pa"), of geen geluid.
+    pub audio: Option<String>,
+    /// USB-doorgifte werkt met deze QEMU.
+    pub usb_host: bool,
+    /// Deze start is een automatische installatie.
+    pub unattended: bool,
 }
 
 pub struct RunningVm {
@@ -66,6 +95,8 @@ pub struct RunningVm {
     pub restart_requested: Arc<AtomicBool>,
     /// Logbestand van QEMU.
     pub log: PathBuf,
+    /// WebDAV-server voor gedeelde mappen (stopt samen met de VM).
+    pub share_server: Option<crate::share::ShareServer>,
 }
 
 impl RunningVm {
@@ -77,12 +108,11 @@ impl RunningVm {
     /// Is QEMU nog actief? Ruimt swtpm op als QEMU gestopt is.
     pub fn alive(&mut self) -> bool {
         let alive = matches!(self.qemu.try_wait(), Ok(None));
-        if !alive {
-            if let Some(t) = &mut self.swtpm {
+        if !alive
+            && let Some(t) = &mut self.swtpm {
                 let _ = t.kill();
                 let _ = t.wait();
             }
-        }
         alive
     }
 }
@@ -95,12 +125,72 @@ pub fn start(
     boot_iso: bool,
     mode: DisplayMode,
 ) -> Result<RunningVm> {
+    start_with(store, loc, host, vm, boot_iso, mode, StartContext::default())
+}
+
+/// IP-adres van de host zoals de VM het ziet (voor WebDAV), als er een NAT-kaart is.
+fn host_ip_for_guest(vm: &VmConfig, nets: &YorNetStore) -> Option<String> {
+    vm.nics().into_iter().find_map(|n| match n {
+        NetMode::Nat => Some("10.0.2.2".to_string()),
+        NetMode::Yornet(id) => nets.get(id).ok().filter(|y| y.kind == YorNetKind::Nat).map(|y| y.gateway().to_string()),
+        _ => None,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn start_with(
+    store: &Store,
+    loc: &QemuLocator,
+    host: &HostInfo,
+    vm: &VmConfig,
+    boot_iso: bool,
+    mode: DisplayMode,
+    ctx: StartContext,
+) -> Result<RunningVm> {
     let dir = store.vm_dir(&vm.id);
     let boot_iso = boot_iso && vm.iso.is_some();
     let mut opts = LaunchOptions::simple(qemu::free_port()?, Display::Headless);
     opts.boot_from_iso = boot_iso;
     opts.data_dir = loc.data_dir();
     opts.clipboard = vm.clipboard && qemu::supports_chardev(loc, vm.arch, "qemu-vdagent");
+
+    // --- Apparaten die van de host en de QEMU-build afhangen ---
+    use crate::devices;
+    opts.usb_host = devices::supports_device(loc, vm.arch, "usb-host");
+    opts.audio = if vm.sound { devices::audio_backend(loc, host, vm.arch) } else { None };
+    opts.virtfs = !vm.shares.is_empty() && devices::supports_virtfs(loc, host, vm.arch);
+    for sf in &vm.shares {
+        if !sf.path.is_dir() {
+            return Err(Error::Invalid(format!("gedeelde map '{}' bestaat niet (meer): {}", sf.name, sf.path.display())));
+        }
+    }
+
+    // --- YorNet: switch en router starten (of hergebruiken) ---
+    let net_store = YorNetStore::at(store.root());
+    for n in vm.nics() {
+        if let NetMode::Yornet(id) = n {
+            let mgr = ctx.nets.ok_or_else(|| Error::Invalid("YorNet-netwerken werken alleen vanuit de app".into()))?;
+            let net = net_store.get(id)?;
+            opts.yornet_ports.insert(id.clone(), mgr.ensure(&net, loc, host)?);
+        }
+    }
+
+    // --- Versleutelde schijf: wachtwoord in een tijdelijk bestand, gewist na de start ---
+    let key = store.key_for(vm, ctx.password, loc)?;
+    opts.secret_file = key.as_ref().map(|k| k.path().to_path_buf());
+
+    // --- Automatische installatie (alleen de eerste start vanaf de ISO) ---
+    let mut unattended = false;
+    if boot_iso && vm.unattended_pending {
+        if let Some(p) = crate::unattend::prepared(&dir) {
+            opts.unattend_dir = Some(p.media_dir);
+            opts.direct_kernel = p.kernel;
+            unattended = true;
+        }
+    } else if !vm.unattended_pending {
+        // Installatie voorbij: bestanden met wachtwoordgegevens opruimen.
+        crate::unattend::cleanup(&dir);
+    }
 
     // --- Firmware ---
     let mut secure = false;
@@ -130,8 +220,8 @@ pub fn start(
         (true, false, true) => TpmMode::Bypass,
         (true, false, false) => TpmMode::Missing,
     };
-    if boot_iso && (tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure)) {
-        let ud = dir.join("unattend");
+    if !unattended && boot_iso && (tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure)) {
+        let ud = dir.join("unattend-bypass");
         std::fs::create_dir_all(&ud)?;
         std::fs::write(ud.join("autounattend.xml"), qemu::WIN11_BYPASS_UNATTEND)?;
         opts.unattend_dir = Some(ud);
@@ -149,8 +239,44 @@ pub fn start(
                 run.info.accel_fallback = i > 0;
                 run.info.tpm = tpm_mode;
                 run.info.secure_boot = secure;
+                run.info.audio = opts.audio.clone();
+                run.info.usb_host = opts.usb_host;
+                run.info.unattended = unattended;
+                if unattended {
+                    // Eenmalig: na deze start gewoon van de schijf.
+                    let mut saved = store.get(&vm.id)?;
+                    saved.unattended_pending = false;
+                    store.save(&saved)?;
+                }
+                if !vm.shares.is_empty() {
+                    let host_ip = host_ip_for_guest(vm, &net_store);
+                    let server = match &host_ip {
+                        Some(_) => Some(crate::share::ShareServer::start(
+                            &vm.shares,
+                            crate::share::preferred_port(&vm.id),
+                            crate::share::token_for(&dir)?,
+                        )?),
+                        None => None,
+                    };
+                    run.info.shares = vm
+                        .shares
+                        .iter()
+                        .map(|sf| ShareView {
+                            name: sf.name.clone(),
+                            read_only: sf.read_only,
+                            webdav_url: server.as_ref().zip(host_ip.as_deref()).map(|(s, ip)| s.url(ip, &sf.name)),
+                            mount_9p: opts.virtfs.then(|| {
+                                format!("sudo mkdir -p /mnt/{n} && sudo mount -t 9p -o trans=virtio,version=9p2000.L {n} /mnt/{n}", n = sf.name)
+                            }),
+                        })
+                        .collect();
+                    run.share_server = server;
+                }
+                drop(key); // QEMU heeft het wachtwoord gelezen; bestand weg.
                 return Ok(run);
             }
+            // Fout wachtwoord e.d.: een andere accelerator helpt niet.
+            Err(e @ Error::Invalid(_)) => return Err(e),
             Err(e) => last_err = Some(e),
         }
     }
@@ -198,6 +324,9 @@ fn attempt(
         if let Ok(Some(status)) = child.try_wait() {
             std::thread::sleep(Duration::from_millis(100)); // log laten wegschrijven
             kill(&mut swtpm_child);
+            if std::fs::read_to_string(&log).unwrap_or_default().contains("Invalid password") {
+                return Err(Error::Invalid("verkeerd wachtwoord".into()));
+            }
             return Err(Error::Qemu(format!("QEMU stopte meteen ({status}): {}", qemu::log_tail(&log, 5).trim())));
         }
         match Qmp::connect(opts.qmp_port) {
@@ -241,6 +370,7 @@ fn attempt(
     }
 
     Ok(RunningVm {
+        share_server: None,
         mode,
         restart_requested,
         log,
@@ -253,6 +383,10 @@ fn attempt(
             accel_fallback: false,
             tpm: TpmMode::None,
             secure_boot: false,
+            shares: Vec::new(),
+            audio: None,
+            usb_host: false,
+            unattended: false,
         },
     })
 }
