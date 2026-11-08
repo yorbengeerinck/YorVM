@@ -312,3 +312,29 @@ pub fn check_with_key(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, rep
     };
     Ok(CheckReport { ok, corruptions, leaks, errors, repaired: repair && fixed > 0, message })
 }
+
+/// Is deze qcow2-schijf nog nooit beschreven (net aangemaakt, nog niets
+/// geïnstalleerd)? Leest alleen de onversleutelde metadata: werkt dus ook
+/// voor versleutelde schijven zonder wachtwoord. Een schijf met een
+/// backing-bestand (gekoppelde kloon) of een ander formaat telt als niet leeg.
+pub fn is_blank(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let mut h = [0u8; 48];
+    if f.read_exact(&mut h).is_err() || &h[0..4] != b"QFI\xfb" {
+        return false;
+    }
+    let be64 = |b: &[u8]| u64::from_be_bytes(b.try_into().unwrap());
+    let backing = be64(&h[8..16]);
+    let l1_size = u32::from_be_bytes(h[36..40].try_into().unwrap()) as usize;
+    let l1_off = be64(&h[40..48]);
+    if backing != 0 || l1_size > 1 << 22 {
+        return false;
+    }
+    let mut l1 = vec![0u8; l1_size * 8];
+    if f.seek(SeekFrom::Start(l1_off)).is_err() || f.read_exact(&mut l1).is_err() {
+        return false;
+    }
+    // Een L1-item wijst naar een L2-tabel; zonder L2-tabellen geen data.
+    l1.chunks_exact(8).all(|e| be64(e) & 0x00ff_ffff_ffff_fe00 == 0)
+}

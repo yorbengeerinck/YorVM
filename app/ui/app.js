@@ -176,7 +176,6 @@ function renderDetail(forceSnaps = false) {
 
   const r = vm.running;
   $('d-start').classList.toggle('hidden', r);
-  $('d-start-iso').classList.toggle('hidden', r || !vm.iso);
   for (const id of ['d-stop', 'd-kill', 'd-reset']) $(id).classList.toggle('hidden', !r);
   $('d-pause').classList.toggle('hidden', !r || vm.paused);
   $('d-resume').classList.toggle('hidden', !r || !vm.paused);
@@ -272,7 +271,7 @@ async function snapAction(id, action, name) {
 const act = (fn) => async () => { try { await fn(); } catch { /* al getoond */ } finally { refresh(); } };
 
 async function startVm(bootIso) {
-  const btns = [$('d-start'), $('d-start-iso')];
+  const btns = [$('d-start')];
   btns.forEach((b) => (b.disabled = true));
   toast('VM wordt gestart…');
   try {
@@ -284,8 +283,9 @@ async function startVm(bootIso) {
     btns.forEach((b) => (b.disabled = false));
   }
 }
-$('d-start').onclick = act(() => startVm(false));
-$('d-start-iso').onclick = act(() => startVm(true));
+// Gewoon klikken: YorVM kiest zelf (lege schijf + ISO = installeren).
+// Shift+klik: eenmalig van de ISO, voor specialisten (herstel-ISO e.d.).
+$('d-start').onclick = (e) => act(() => startVm(e.shiftKey && !!current()?.iso))();
 $('d-pause').onclick = act(() => call('pause_vm', { id: selected, pause: true }, 'Gepauzeerd'));
 $('d-resume').onclick = act(() => call('pause_vm', { id: selected, pause: false }, 'Hervat'));
 $('d-reset').onclick = act(async () => {
@@ -417,7 +417,7 @@ $('new-form').onsubmit = async (e) => {
     }));
     $('new-dialog').close();
     selected = vm.id;
-    toast(auto ? `"${vm.name}" aangemaakt. Klik "Starten vanaf ISO": de installatie loopt vanzelf.` : `"${vm.name}" aangemaakt`);
+    toast(auto ? `"${vm.name}" aangemaakt. Klik "Starten": de installatie loopt vanzelf.` : `"${vm.name}" aangemaakt`);
     await refresh();
   } catch (err) {
     $('n-error').textContent = String(err);

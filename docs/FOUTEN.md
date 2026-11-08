@@ -350,3 +350,18 @@ weten waar het mis kan gaan.
 - **Les:** beslissingen baseren op de werkelijke toestand (wat zit erin,
   wat start er echt), niet op welke knop werd ingedrukt. Tests ook via de
   andere knop laten lopen.
+
+## F30. Knop "Starten vanaf ISO" legde techniek bloot (2026-11-08)
+
+- **Symptoom:** twee startknoppen; de gebruiker weet niet welke te kiezen
+  en kiest (logisch) gewoon "Starten".
+- **Oorzaak:** de app liet de gebruiker de opstartvolgorde kiezen, terwijl
+  YorVM zelf kan zien of de schijf nog leeg is.
+- **Gevolg:** verwarring en fouten zoals F29; Windows Setup vroeg bovendien
+  "Press any key to boot from CD", wat zonder toets mislukt.
+- **Oplossing:** één knop "Starten". Lege schijf en een ISO erin: YorVM
+  start vanzelf van de ISO (en drukt de toets voor Windows zelf). Shift+klik
+  is de specialistenroute: eenmalig van de ISO (herstel-ISO).
+- **Les:** wat de app zelf kan weten, vraagt ze niet aan de gebruiker.
+  Specialistenopties bestaan, maar staan niet in de weg (sneltoets, tooltip,
+  instellingen).

@@ -167,6 +167,12 @@ impl Qmp {
         .map(|_| ())
     }
 
+    /// Druk een toets in de VM (QEMU-qcode, b.v. "ret").
+    pub fn send_key(&mut self, qcode: &str) -> Result<()> {
+        self.execute("send-key", Some(json!({ "keys": [{ "type": "qcode", "data": qcode }] })))
+            .map(|_| ())
+    }
+
     pub fn set_vnc_password(&mut self, password: &str) -> Result<()> {
         self.execute("set_password", Some(json!({ "protocol": "vnc", "password": password })))
             .map(|_| ())

@@ -187,7 +187,10 @@ pub fn start_with(
     ctx: StartContext,
 ) -> Result<RunningVm> {
     let dir = store.vm_dir(&vm.id);
-    let boot_iso = boot_iso && vm.iso.is_some();
+    // Gewoon "Starten": is de schijf nog leeg en zit er een ISO in, dan start
+    // de VM vanzelf van de ISO (installatie). Specialisten kunnen een
+    // geïnstalleerde VM eenmalig van de ISO starten (boot_iso = true).
+    let boot_iso = vm.iso.is_some() && (boot_iso || crate::disk::is_blank(&store.disk_path(&vm.id)));
     let mut opts = LaunchOptions::simple(qemu::free_port()?, Display::Headless);
     opts.boot_from_iso = boot_iso;
     opts.data_dir = loc.data_dir();
@@ -316,9 +319,9 @@ pub fn start_with(
     }
 
     // --- Antwoordbestand (alleen nodig bij Windows-installatie zonder TPM/SB) ---
-    // Niet afhangen van de knop "Starten vanaf ISO": met een lege schijf start
-    // de firmware ook bij "Starten" van de ISO (tweede opstartbron), en dan
-    // draait Windows Setup net zo goed. Zit er een ISO in de VM, dan kan er dus
+    // Niet afhangen van hoe er gestart werd: met een lege schijf start de
+    // firmware sowieso van de ISO (tweede opstartbron), en dan draait
+    // Windows Setup net zo goed. Zit er een ISO in de VM, dan kan er dus
     // een installatie lopen. Setup leest dit bestand alleen tijdens de
     // installatie; daarna doet het niets.
     let install_media = boot_iso || vm.iso.is_some();
@@ -478,6 +481,24 @@ fn attempt(
 
     if opts.boot_from_iso {
         q.boot_iso_only_once()?;
+        // Een Windows-ISO vraagt "Press any key to boot from CD or DVD" en
+        // valt na een paar seconden zonder toets terug. YorVM drukt die toets
+        // zelf, alleen kort na de start: Setup verschijnt pas veel later.
+        if vm.windows_guest && opts.direct_kernel.is_none() {
+            let secs = if opts.accel == Some(crate::host::Accelerator::Tcg) { 40 } else { 10 };
+            let port = opts.qmp_port;
+            std::thread::spawn(move || {
+                for _ in 0..secs {
+                    std::thread::sleep(Duration::from_secs(1));
+                    match Qmp::connect(port) {
+                        Ok(mut c) => {
+                            let _ = c.send_key("ret");
+                        }
+                        Err(_) => break, // VM al gestopt
+                    }
+                }
+            });
+        }
     }
 
     let vnc = match opts.display {
