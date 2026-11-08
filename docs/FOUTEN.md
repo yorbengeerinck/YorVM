@@ -333,3 +333,20 @@ weten waar het mis kan gaan.
 - **Gevolg:** niets gestopt; installatie faalde daarna.
 - **Oplossing:** opnieuw één keer uitvoeren.
 - **Les:** commando's voor de gebruiker kort en per regel houden.
+
+## F29. Windows Setup sloeg de Secure Boot-controle niet over (2026-11-08)
+
+- **Symptoom:** in een Windows 11-VM op WHPX meldt Setup "De pc moet
+  beveiligd opstarten ondersteunen". De TPM-controle slaagt wel.
+- **Oorzaak:** de omweg (een stick met `autounattend.xml` die de controle
+  uitzet) werd alleen gekoppeld bij de knop "Starten vanaf ISO". De
+  gebruiker klikte "Starten"; met een lege schijf startte de firmware toch
+  van de ISO (tweede opstartbron), dus Setup draaide zonder de omweg.
+- **Gevolg:** Windows 11 was niet te installeren op WHPX, hoewel alles
+  werkte (WHPX, TPM 2.0).
+- **Oplossing:** de omweg hangt nu af van de echte toestand: zit er een ISO
+  in de VM, dan gaat het antwoordbestand mee. De test start nu bewust met
+  gewoon "Starten".
+- **Les:** beslissingen baseren op de werkelijke toestand (wat zit erin,
+  wat start er echt), niet op welke knop werd ingedrukt. Tests ook via de
+  andere knop laten lopen.

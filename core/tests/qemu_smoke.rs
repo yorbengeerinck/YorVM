@@ -126,7 +126,9 @@ fn windows11_without_swtpm_uses_setup_bypass() {
     vm.iso = Some(Path::new("/dev/null").into()); // lege "ISO" volstaat om te starten
     let vm = store.create(vm, &loc).unwrap();
 
-    let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, true, DisplayMode::Headless).unwrap();
+    // Gewoon "Starten" (niet "vanaf ISO"): met een lege schijf start de
+    // firmware toch van de ISO, dus ook dan moet het antwoordbestand er zijn.
+    let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, false, DisplayMode::Headless).unwrap();
     assert_eq!(r.info.tpm, TpmMode::Bypass);
     let xml = std::fs::read_to_string(store.vm_dir(&vm.id).join("unattend-bypass/autounattend.xml")).unwrap();
     assert!(xml.contains("BypassTPMCheck"));

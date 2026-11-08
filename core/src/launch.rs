@@ -316,14 +316,20 @@ pub fn start_with(
     }
 
     // --- Antwoordbestand (alleen nodig bij Windows-installatie zonder TPM/SB) ---
+    // Niet afhangen van de knop "Starten vanaf ISO": met een lege schijf start
+    // de firmware ook bij "Starten" van de ISO (tweede opstartbron), en dan
+    // draait Windows Setup net zo goed. Zit er een ISO in de VM, dan kan er dus
+    // een installatie lopen. Setup leest dit bestand alleen tijdens de
+    // installatie; daarna doet het niets.
+    let install_media = boot_iso || vm.iso.is_some();
     let swtpm_bin = if vm.tpm { loc.tpm(vm.arch) } else { None };
-    let tpm_mode = match (vm.tpm, swtpm_bin.is_some(), boot_iso) {
+    let tpm_mode = match (vm.tpm, swtpm_bin.is_some(), install_media) {
         (false, _, _) => TpmMode::None,
         (true, true, _) => TpmMode::Emulated,
         (true, false, true) => TpmMode::Bypass,
         (true, false, false) => TpmMode::Missing,
     };
-    if !unattended && boot_iso && (tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure)) {
+    if !unattended && install_media && (tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure)) {
         let ud = dir.join("unattend-bypass");
         std::fs::create_dir_all(&ud)?;
         std::fs::write(ud.join("autounattend.xml"), qemu::WIN11_BYPASS_UNATTEND)?;
