@@ -76,6 +76,29 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 3:** 3D-versnelling, meerdere schermen, drag-and-drop, REST-API, thema's en aanpasbare layout.
 
+**Golf 3 en 4, moet: native eerst, overal.** De troefkaart van YorVM: elke VM
+draait op de native hypervisor van de host (KVM op Linux, HVF/Virtualization
+op macOS, WHPX op Windows), op elk OS en op x64 en ARM64. Emulatie (TCG) is
+alleen het laatste redmiddel als de native start echt faalt, en elke val naar
+TCG telt als een fout die we oplossen. Taken:
+
+1. **Elke val naar TCG zichtbaar en onderzocht.** De reden staat al in de app
+   en de Zelftest (`qemu-<accel>.log`); verzamel ze en los ze op.
+2. **Fouten in QEMU zelf patchen** zoals al gebeurd voor WHPX (TPM-PPI,
+   `0003-whpx-unaligned-unmap.patch`) en ze upstream aanbieden.
+3. **Secure Boot op WHPX:** eigen OVMF-build met Secure Boot zonder SMM, zodat
+   Windows 11 met Secure Boot native draait (nu: zonder Secure Boot).
+4. **Testmatrix:** per host (Windows, macOS, Linux; x64 en ARM64) start een VM
+   met UEFI, TPM, Secure Boot, USB, geluid en meerdere schermen native, in CI
+   en in de Zelftest. Elke combinatie die niet native start, is een open taak.
+5. **Andere architectuur dan de host** (b.v. een x86-gast op een ARM-pc): een
+   CPU kan de instructies van een andere architectuur niet zonder vertaling
+   uitvoeren. Native eerst betekent hier: de gast in de architectuur van de
+   host aanbieden (Windows 11 ARM, Linux ARM64) en alleen de losse apps binnen
+   de gast laten vertalen (Prism in Windows ARM, Rosetta voor Linux op macOS,
+   FEX of box64 op Linux ARM). Een volledige vreemde machine via TCG blijft
+   alleen voor wie dat echt wil (b.v. een oud systeem zonder ARM-versie).
+
 **Golf 4:** seamless-modus, GPU-doorgifte, VM's op afstand beheren.
 
 ## Feedback
