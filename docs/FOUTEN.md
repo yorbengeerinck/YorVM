@@ -1,0 +1,335 @@
+# Foutenlogboek YorVM
+
+Elke fout die we tegenkomen, met symptoom, oorzaak, gevolg, oplossing en de
+les die we ook elders toepassen. Nieuwe fouten komen onderaan, met datum.
+Doel: dezelfde fout nooit twee keer maken, en bij nieuwe onderdelen vooraf
+weten waar het mis kan gaan.
+
+## Algemene lessen (uit alle fouten hieronder)
+
+1. **Nooit een foutmelding weggooien.** Als een poging mislukt en we een
+   volgende proberen, bewaren we de uitvoer van de eerste (zie F19). Een
+   terugval zonder reden is een raadsel; met reden is het een taak.
+2. **Een controle moet hetzelfde doen als het echte gebruik.** Een
+   "werkt het?"-test met andere argumenten dan de echte start geeft valse
+   uitslagen (F17).
+3. **Testen in lagen, van kaal naar volledig.** Eerst QEMU zonder iets, dan
+   met machine, dan met firmware, dan met elk apparaat apart. Zo wijst de
+   eerste test die faalt meteen de oorzaak aan (F16, F20).
+4. **Vergelijken met een referentie.** Faalt onze build, test dan de
+   officiele build met dezelfde opdracht. Faalt die ook, dan ligt het niet
+   aan ons (F16).
+5. **Windows is niet Linux.** Werkmap, hoofdletters in paden, regeleinden,
+   symlinks, processen die niet stoppen, virusscanners: elk onderdeel dat op
+   Windows draait, controleren we op deze punten.
+6. **Een tijdelijke fout eerst opnieuw proberen, met minder druk.** Een
+   compiler die crasht op code die eerder wel lukte, is geen fout in de code
+   (F23).
+7. **Native eerst.** Elke val naar emulatie (TCG) is een fout die we
+   oplossen, geen eindtoestand (zie FEATURES.md, golf 3 en 4).
+
+---
+
+## F01. Patch twee keer toegepast
+
+- **Symptoom:** `git am` meldt "already exists in working directory".
+- **Oorzaak:** dezelfde patch werd een tweede keer toegepast.
+- **Gevolg:** git am blijft halverwege staan; volgende commando's falen.
+- **Oplossing:** `git am --skip` (of `git am --abort`).
+- **Les:** voor het toepassen eerst `git log --oneline -3` bekijken; bij het
+  aanleveren van een patch controleren met `git apply --check`.
+
+## F02. usbredir ontbreekt in MSYS2 MINGW64
+
+- **Symptoom:** CI-fout "target not found: mingw-w64-x86_64-usbredir".
+- **Oorzaak:** MSYS2 bouwt nieuwe pakketten alleen nog voor UCRT64 en
+  CLANG-omgevingen; MINGW64 loopt achter.
+- **Gevolg:** geen usbredirect in de Windows-bundel, dus geen USB-doorgifte.
+- **Oplossing:** UCRT64 gebruiken (`mingw-w64-ucrt-x86_64-...`, paden
+  `/ucrt64`).
+- **Les:** voor Windows x64 altijd UCRT64, voor ARM64 CLANGARM64. Nieuwe
+  MSYS2-afhankelijkheden eerst opzoeken in de pakketlijst van die omgeving.
+
+## F03. Nieuwe clippy-waarschuwing breekt CI
+
+- **Symptoom:** clippy `chunks_exact_to_as_chunks` in unattend.rs.
+- **Oorzaak:** een nieuwere Rust-versie op CI kent een nieuwe lint; CI zet
+  waarschuwingen om in fouten.
+- **Gevolg:** de build faalt zonder dat er iets kapot is.
+- **Oplossing:** `as_chunks::<2>()` gebruiken.
+- **Les:** lokaal met dezelfde toolchain als CI controleren
+  (`cargo clippy --all-targets`) voor elke push.
+
+## F04. Workflows draaien niet op een zijtak
+
+- **Symptoom:** na een push naar `golf-2` gebeurt er niets op GitHub.
+- **Oorzaak:** de workflows reageren alleen op main, pull requests,
+  handmatig starten en `v*`-tags.
+- **Gevolg:** het lijkt alsof CI stuk is.
+- **Oplossing:** een pull request openen of handmatig starten.
+- **Les:** bij twijfel eerst de `on:`-regels van de workflow lezen.
+
+## F05. libtpms: tag en commit verschillen
+
+- **Symptoom:** controle van de bron faalt: de hash van tag v0.10.2 klopt
+  niet.
+- **Oorzaak:** een geannoteerde tag is een eigen object (92ce03...) met een
+  andere hash dan de commit waar hij naar wijst (03ff2481...).
+- **Gevolg:** de build stopt, terecht, want de bron lijkt niet te kloppen.
+- **Oplossing:** controleren op de commit (`git rev-parse tag^{commit}`).
+- **Les:** bij het vastpinnen van bronnen altijd de commit-hash gebruiken,
+  nooit die van de tag.
+
+## F06. pod2man ontbreekt bij het bouwen van libtpms
+
+- **Symptoom:** `make install` faalt op het maken van man-pagina's.
+- **Oorzaak:** de MSYS2-omgeving heeft geen pod2man; de man-pagina's zitten
+  in het standaarddoel.
+- **Gevolg:** geen libtpms, dus geen TPM.
+- **Oplossing:** alleen `make -C src` en `make -C include install`.
+- **Les:** alleen bouwen wat we nodig hebben; documentatie overslaan in
+  bundel-builds.
+
+## F07. .gitignore negeerde patches/qemu
+
+- **Symptoom:** CI vindt `patches/qemu/0001-...patch` niet.
+- **Oorzaak:** de regel `qemu/` in .gitignore negeert elke map die `qemu`
+  heet, ook `patches/qemu`.
+- **Gevolg:** de patch werd nooit gecommit; de TPM-build faalde.
+- **Oplossing:** de regel verankeren: `app/src-tauri/qemu/`.
+- **Les:** ignore-regels altijd met volledig pad; na een nieuwe map
+  controleren met `git status --ignored` of `git check-ignore -v`.
+
+## F08. GitHub Actions-minuten op
+
+- **Symptoom:** jobs starten niet: "spending limit needs to be increased".
+- **Oorzaak:** privé-repo; Windows-minuten tellen dubbel, macOS tienvoudig.
+- **Gevolg:** geen CI en geen releases.
+- **Oplossing:** lokaal bouwen; voorstel voor zuinigere workflows (macOS
+  alleen bij een release, TPM-QEMU-build cachen). Nog niet goedgekeurd.
+- **Les:** dure jobs (macOS, QEMU bouwen) alleen bij een release of
+  handmatig; resultaten cachen.
+
+## F09. PKGBUILD kreeg Windows-regeleinden
+
+- **Symptoom:** makepkg faalt met vreemde fouten in het PKGBUILD.
+- **Oorzaak:** Python onder MSYS2 schrijft standaard CRLF.
+- **Gevolg:** bash leest `\r` mee in elke regel.
+- **Oplossing:** `open(..., newline="\n")` en de checkout herstellen met
+  `git reset --hard`.
+- **Les:** elk script dat op Windows bestanden schrijft voor bash, make of
+  git: regeleinden expliciet op LF zetten.
+
+## F10. curl vertrouwt het certificaat niet (MSYS2)
+
+- **Symptoom:** "unable to get local issuer certificate" bij het
+  downloaden van de QEMU-broncode.
+- **Oorzaak:** de CA-lijst van MSYS2 kent het certificaat niet dat een
+  virusscanner of proxy op de laptop ertussen zet.
+- **Gevolg:** de build stopt bij de download.
+- **Oplossing:** terugvallen op PowerShell `Invoke-WebRequest` (gebruikt de
+  Windows-certificaten) en altijd de sha256 controleren; Rust-crates vooraf
+  ophalen met Windows-cargo.
+- **Les:** downloads in buildscripts altijd met een terugval en altijd met
+  een vaste hash; nooit TLS-controle uitzetten.
+
+## F11. Symlinks maken mag niet (WinError 1314)
+
+- **Symptoom:** het uitpakken of bouwen faalt op een symlink.
+- **Oorzaak:** Windows staat symlinks alleen toe met beheerdersrechten of in
+  ontwikkelaarsmodus.
+- **Gevolg:** de QEMU-build stopt.
+- **Oplossing:** ontwikkelaarsmodus aanzetten.
+- **Les:** in de build-documentatie vermelden; buildscripts vooraf laten
+  controleren of symlinks lukken en anders duidelijk melden waarom.
+
+## F12. QEMU-testhulp gebruikt kill/SIGKILL
+
+- **Symptoom:** compileerfout in `tests/qtest/tpm-util.c` op Windows.
+- **Oorzaak:** onze TPM-patch raakte code die POSIX-signalen gebruikt; die
+  bestaan niet op Windows.
+- **Gevolg:** de QEMU-build faalt.
+- **Oplossing:** een `#ifdef _WIN32`-tak met `TerminateProcess`.
+- **Les:** elke patch op QEMU op alle drie de systemen compileren, ook de
+  tests die meegebouwd worden.
+
+## F13. Installer kan yorvm.exe niet overschrijven
+
+- **Symptoom:** "Error opening file for writing yorvm.exe".
+- **Oorzaak:** de oude YorVM (of een QEMU-proces ervan) draaide nog.
+- **Gevolg:** installatie half af.
+- **Oplossing:** eerst `Stop-Process` op yorvm, qemu-system-*, yorvm-tpm,
+  usbredirect.
+- **Les:** de installer moet zelf een draaiende YorVM afsluiten (open
+  taak).
+
+## F14. Diagnosescript met paden met spaties
+
+- **Symptoom:** QEMU kreeg kapotte argumenten; tests faalden zonder reden.
+- **Oorzaak:** paden onder `C:\Program Files` niet tussen aanhalingstekens,
+  en `$args` gebruikt als eigen variabele (in PowerShell een ingebouwde).
+- **Gevolg:** valse uitslagen in de diagnose.
+- **Oplossing:** elk argument met spaties quoten; variabele hernoemd.
+- **Les:** in PowerShell nooit `$args`, `$input`, `$error` als eigen naam;
+  argumenten voor `Start-Process` altijd zelf quoten.
+
+## F15. VNC: "Could not open 'en-us': Permission denied"
+
+- **Symptoom:** QEMU met `-vnc` start niet.
+- **Oorzaak:** QEMU zoekt een keymap eerst als los bestand in de werkmap.
+  Een PowerShell als beheerder start in `C:\Windows\System32`, en daar staat
+  een map `en-US`. Windows maakt geen onderscheid in hoofdletters, dus QEMU
+  probeert die map als bestand te openen.
+- **Gevolg:** geen scherm in de app.
+- **Oplossing:** QEMU start altijd in de map van de VM (`current_dir`).
+- **Les:** elk extern programma dat we starten krijgt een vaste werkmap.
+  Nooit afhangen van de werkmap van de gebruiker.
+
+## F16. TCG crasht meteen (0xC0000409)
+
+- **Symptoom:** elke VM zonder WHPX stopt meteen, zonder melding. Ook de
+  officiele MSYS2-QEMU.
+- **Oorzaak:** TCG springt uit gegenereerde code terug met `longjmp`. De
+  `longjmp` van de Windows-runtime (ucrtbase) breekt het proces af
+  (`int 0x29`, fast fail) bij een sprong uit code zonder unwind-info. Gezien
+  op Windows 11 build 26300.
+- **Gevolg:** geen emulatie; ARM-VM's op een x64-pc en pc's zonder WHPX
+  konden niets starten.
+- **Oplossing:** QEMU-patch 0002: eigen `setjmp`/`longjmp` in assembly voor
+  Windows x64, zonder stack-afwikkeling (zoals QEMU op ARM al deed).
+- **Les:** systeemfuncties van Windows kunnen per build strenger worden.
+  Bij een crash zonder melding: gdb gebruiken (MSYS2) voor een backtrace,
+  en de volledige uitvoer bewaren (zie F25).
+
+## F17. WHPX-controle gaf een valse uitslag
+
+- **Symptoom:** de app meldt "WHPX aangezet maar nog niet actief", terwijl
+  WHPX werkt.
+- **Oorzaak:** de controle startte QEMU met `-machine none`. WHPX op x86
+  vereist een x86-machine; QEMU crasht dan op een interne controle.
+- **Gevolg:** verkeerde raad aan de gebruiker (herstarten).
+- **Oplossing:** controle met de echte machine (q35/virt), gepauzeerd
+  (`-S`).
+- **Les:** zie algemene les 2.
+
+## F18. Secure Boot werkt niet met WHPX
+
+- **Symptoom:** "System Management Mode not supported by this hypervisor".
+- **Oorzaak:** de Secure Boot-firmware van QEMU vereist SMM; WHPX heeft
+  geen SMM.
+- **Gevolg:** elke Windows 11-VM met Secure Boot viel terug op TCG.
+- **Oplossing:** op WHPX gewone UEFI; het Windows 11-antwoordbestand slaat
+  de Secure Boot-controle over. TPM blijft actief.
+- **Les:** per hypervisor nagaan welke functies ontbreken (SMM, nested,
+  bepaalde apparaten). Open taak: OVMF met Secure Boot zonder SMM.
+
+## F19. Reden van de terugval naar TCG ging verloren
+
+- **Symptoom:** de Zelftest meldde alleen "draait met tcg in plaats van
+  whpx".
+- **Oorzaak:** de TCG-poging overschreef `qemu.log` van de WHPX-poging.
+- **Gevolg:** de echte fout was onzichtbaar; we zochten op de verkeerde
+  plek.
+- **Oplossing:** log per poging bewaren (`qemu-whpx.log`) en de reden tonen
+  in de app en de Zelftest.
+- **Les:** zie algemene les 1.
+
+## F20. WHPX crasht op de TPM ("failed to unmap GPA range")
+
+- **Symptoom:** met `-device tpm-tis` en WHPX stopt QEMU meteen.
+- **Oorzaak:** het PPI-geheugen van de TPM is 0x400 bytes, kleiner dan een
+  pagina. WHPX kan het niet koppelen en probeerde het dan te ontkoppelen,
+  terwijl het nooit gekoppeld was. Windows weigert; QEMU roept abort().
+- **Gevolg:** elke VM met TPM (dus elke Windows 11-VM) viel terug op TCG.
+- **Oplossing:** QEMU-patch 0003: niet-uitgelijnde secties overslaan; QEMU
+  emuleert die toegangen, zoals bij KVM.
+- **Les:** apparaten met kleine geheugenblokken (PPI, ROM's, MMIO-vensters)
+  apart testen per hypervisor. Patch upstream aanbieden.
+
+## F21. Tientallen yorvm.exe die niet te stoppen zijn
+
+- **Symptoom:** 14 tot 15 processen "YorVM" met 0,1 tot 2 MB, geen venster;
+  `Stop-Process -Force` helpt niet.
+- **Oorzaak:** herhaald klikken (gestart door explorer.exe) terwijl de
+  eerste start bleef hangen; de processen zaten vast in een aanroep naar een
+  driver (net na het installeren van drivers, met WHPX nog niet actief).
+  Zo'n proces stopt pas als die aanroep terugkomt.
+- **Gevolg:** geheugen en handles vast tot een herstart.
+- **Oplossing:** herstart; plus `tauri-plugin-single-instance`, zodat een
+  tweede klik het bestaande venster toont.
+- **Les:** elke app maar één keer laten draaien; na het installeren van
+  drivers een herstart aanraden. Bij processen die niet stoppen: herstarten
+  in plaats van blijven proberen.
+
+## F22. Build lijkt te hangen
+
+- **Symptoom:** cargo staat lang stil bij webview2-com-sys, tao en het
+  buildscript van tauri.
+- **Oorzaak:** een nieuwe afhankelijkheid veranderde de features van
+  gedeelde crates, waardoor veel opnieuw gebouwd werd; dit zijn de zwaarste
+  crates. Norton scant elk nieuw bestand.
+- **Gevolg:** het lijkt vast, maar het werkt.
+- **Oplossing:** wachten; in Taakbeheer controleren of rustc CPU gebruikt.
+- **Les:** rustc op 0% CPU betekent vast, anders bezig. Overweeg een
+  Norton-uitzondering voor `target`.
+
+## F23. GCC crasht tijdens de QEMU-build
+
+- **Symptoom:** "internal compiler error: Segmentation fault" in
+  `tcg/tcg-op-gvec.c`.
+- **Oorzaak:** tijdelijke crash van de compiler (geheugendruk met 16
+  gelijktijdige compilaties, of verstoring door een virusscanner). Dezelfde
+  code compileerde eerder wel.
+- **Gevolg:** build na ongeveer 1500 van de 4346 stappen gestopt.
+- **Oplossing:** opnieuw met `MAKEFLAGS=-j8`. Lukte.
+- **Les:** zie algemene les 6.
+
+## F24. Diagnose-uitvoer onleesbaar (spaties tussen elke letter)
+
+- **Symptoom:** het tekstbestand van de diagnose toont "= =   1 .   O n z e".
+- **Oorzaak:** `Tee-Object -Append` schrijft in Windows PowerShell 5.1
+  UTF-16, het eerste deel was UTF-8.
+- **Gevolg:** moeilijk te lezen en te doorzoeken.
+- **Oplossing:** `Add-Content -Encoding UTF8` plus `Write-Host`.
+- **Les:** in scripts voor PowerShell 5.1 altijd expliciet `-Encoding UTF8`.
+
+## F25. Backtrace van gdb weggevallen
+
+- **Symptoom:** de diagnose toonde alleen een lijst DLL's, geen backtrace.
+- **Oorzaak:** het script toonde alleen de laatste 40 regels; de backtrace
+  stond ervoor.
+- **Gevolg:** een extra ronde met de gebruiker.
+- **Oplossing:** het volledige bestand gebruiken.
+- **Les:** volledige uitvoer bewaren in een bestand; alleen in het overzicht
+  inkorten. Het belangrijkste (backtrace) eerst laten afdrukken.
+
+## F26. macOS-build: hdiutil "Resource busy"
+
+- **Symptoom:** de DMG-stap faalt soms op CI.
+- **Oorzaak:** macOS houdt het schijfkopie-volume nog vast (Spotlight of
+  een vorige mount).
+- **Gevolg:** release-job faalt willekeurig.
+- **Oplossing:** voorgesteld: opnieuw proberen met korte pauze (wacht op
+  goedkeuring, want het raakt de workflows).
+- **Les:** stappen die afhangen van het besturingssysteem met een
+  herhaalpoging uitvoeren.
+
+## F27. Lege uitvoer bij omleiden of verouderde mapweergave
+
+- **Symptoom:** `gh ... > bestand` gaf een leeg bestand; een mapweergave
+  via de koppeling toonde oude bestanden.
+- **Oorzaak:** gh schrijft sommige uitvoer naar stderr; de gekoppelde map
+  ververst niet altijd meteen.
+- **Gevolg:** verwarring over wat er echt is.
+- **Oplossing:** `2>&1` mee omleiden; bij twijfel de uitvoer laten plakken
+  of het bestand opnieuw lezen.
+- **Les:** bij omleiden altijd ook stderr meenemen.
+
+## F28. Commando dubbel geplakt
+
+- **Symptoom:** "A parameter cannot be found that matches parameter name
+  'ForceGet-Process'".
+- **Oorzaak:** twee keer hetzelfde commando zonder scheiding geplakt.
+- **Gevolg:** niets gestopt; installatie faalde daarna.
+- **Oplossing:** opnieuw één keer uitvoeren.
+- **Les:** commando's voor de gebruiker kort en per regel houden.
