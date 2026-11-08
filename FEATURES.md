@@ -76,6 +76,18 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 3:** 3D-versnelling, meerdere schermen, drag-and-drop, REST-API, thema's en aanpasbare layout.
 
+**Golf 3, vloeiend scherm in de app.** Het scherm in de app loopt nu via VNC
+(QEMU naar noVNC). Dat hapert soms, ook met de virtio-beelddriver in de
+guest. Taken:
+
+1. Meten: beelden per seconde en vertraging in de app tegenover "apart
+   venster", per host en hypervisor.
+2. Snelle winst: noVNC afstellen voor localhost (geen of lichte compressie),
+   en de adaptieve verversing van QEMU-VNC onderzoeken (vertraagt na stilte).
+3. Structureel: een weergave zonder VNC, met gedeeld geheugen tussen QEMU en
+   de app (QEMU D-Bus-weergave op Linux, SPICE of een eigen kanaal op Windows
+   en macOS), met 3D via virtio-gpu/virgl of Venus waar de guest het kent.
+
 **Golf 3 en 4, moet: native eerst, overal.** De troefkaart van YorVM: elke VM
 draait op de native hypervisor van de host (KVM op Linux, HVF/Virtualization
 op macOS, WHPX op Windows), op elk OS en op x64 en ARM64. Emulatie (TCG) is

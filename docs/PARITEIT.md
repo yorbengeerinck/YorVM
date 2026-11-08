@@ -32,7 +32,7 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
 | Scherm in de app, klembord, automatische resolutie | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Apart venster | ✅ SDL | 🔍 SDL [1] | ✅ Cocoa | ✅ Cocoa | ✅ GTK | ✅ GTK |
 | Windows 11: UEFI + Secure Boot met Microsoft-sleutels | ⚠️ meegeleverd [8] | ✅ meegeleverd | ✅ meegeleverd | ✅ meegeleverd | ✅ ovmf | ✅ ovmf |
-| Virtuele TPM 2.0 | 🔍 yorvm-tpm [2] | 🔍 yorvm-tpm [2] | ✅ swtpm | ✅ swtpm | ✅ swtpm | ✅ swtpm |
+| Virtuele TPM 2.0 | ✅ yorvm-tpm [2] | 🔍 yorvm-tpm [2] | ✅ swtpm | ✅ swtpm | ✅ swtpm | ✅ swtpm |
 | YorNet (eigen netwerken) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Bridged netwerk | ✅ [3] | 🔍 [4] | ✅ | ✅ | ✅ kabel + wifi [5] | ✅ kabel + wifi [5] |
 | USB-doorgifte | ✅ UsbDk | 🔍 usbipd-win [6] | 🔍 [7] | 🔍 [7] | ✅ | ✅ |
@@ -68,6 +68,10 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
    Windows-hardware nog te bevestigen. Zolang de release-build zonder
    `YORVM_QEMU_TPM=1` gebouwd wordt, installeert Windows 11 via de omweg
    (TPM-controle overgeslagen) en meldt de zelftest dat.
+   **Getest op 8 november 2026** op Windows 11 x64 (AMD Ryzen 7 7840HS,
+   build 26300): Windows 11 25H2 geïnstalleerd in een VM met WHPX, `tpm.msc`
+   toont TPM 2.0 klaar voor gebruik. Windows ARM64 nog te testen op echte
+   hardware.
 3. **Bridged op Windows** maakt YorVM zelf (TAP-adapter + netwerkbrug); de
    opdracht daarvoor (`netsh bridge`) bestaat sinds Windows 11 22H2.
 4. **Bridged op Windows ARM64:** te bevestigen of de meegeleverde TAP-driver
