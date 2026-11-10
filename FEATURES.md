@@ -88,6 +88,34 @@ guest. Taken:
    de app (QEMU D-Bus-weergave op Linux, SPICE of een eigen kanaal op Windows
    en macOS), met 3D via virtio-gpu/virgl of Venus waar de guest het kent.
 
+**Golf 3, importeren dat gewoon werkt (de tweede troefkaart).** Importeren uit
+VirtualBox, VMware, OVA en Hyper-V bestaat al (golf 1). Het verschil met de
+rest wordt: een geïmporteerde VM start zonder handwerk, en als dat niet kan
+zegt YorVM eerlijk waarom. Taken:
+
+1. **Compatibiliteitsrapport vóór de import.** Nu zijn er alleen losse
+   waarschuwingen. Het rapport toont per VM: firmware (BIOS of UEFI),
+   schijfcontroller, netwerkkaart, snapshots, TPM en BitLocker, en geeft elk
+   punt een status: Native, Aangepast, Voorwaardelijk of Niet ondersteund,
+   met de reden.
+2. **Teststart na de import** op een kopie, met log. Het origineel blijft
+   onaangeroerd. Mislukt de start, dan zegt de app wat er mis ging.
+3. **Veilige startprofielen voor oude Windows- en Linux-VM's.** Een VM die een
+   andere controller verwachtte (INACCESSIBLE_BOOT_DEVICE), start eerst met
+   SATA/AHCI en e1000 en schakelt pas over naar virtio als de drivers erin
+   zitten. Dit voorkomt het bekendste migratieprobleem.
+4. **Herstelrecepten.** Elke oplossing uit docs/FOUTEN.md die een gebruiker
+   treft, wordt een herkenbaar recept dat de app zelf voorstelt of toepast,
+   alleen als het veilig en omkeerbaar is.
+5. **Snapshotketens en gekoppelde schijven** volledig meenemen (nu: basisschijf
+   of huidige status).
+6. **Onbetrouwbare input.** Een geïmporteerde schijf is onbetrouwbaar. Inspectie
+   en conversie draaien met beperkte rechten in een eigen tijdelijke map en
+   met strikte controle van grootte en formaat.
+7. **Bewijs in plaats van beloftes.** De testmatrix (zie "native eerst") groeit
+   met echte geïmporteerde VM's. Een groen vinkje in de matrix betekent: op
+   die combinatie echt getest, met datum.
+
 **Golf 3 en 4, moet: native eerst, overal.** De troefkaart van YorVM: elke VM
 draait op de native hypervisor van de host (KVM op Linux, HVF/Virtualization
 op macOS, WHPX op Windows), op elk OS en op x64 en ARM64. Emulatie (TCG) is
