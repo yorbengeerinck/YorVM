@@ -23,6 +23,13 @@ installatie). Maak je account aan.
 Mislukt: stuur `yorvm-guest.log` en zeg of "Installeer YorVM.cmd" op het
 YORVMTOOLS-station staat.
 
+**Resultaat 11 november 2026 (Windows 11 25H2, WHPX, TPM 2.0):** `yorvm-guest.log`
+eindigt op "Setup klaar" (virtio-win-guest-tools exitcode 0). Apparaatbeheer:
+geen problemen (alle categorieën dicht bij openen), beeldschermadapter is
+"Red Hat VirtIO GPU DOD controller", audio toont HD Audio-apparaten. Klok
+klopt. Nog te meten door de gebruiker: schermformaat past zich aan bij het
+vergroten van het venster, en of het beeld minder hapert.
+
 ## 2. Geluid
 
 In de VM een video of toon afspelen. Verwacht: geluid op je standaardapparaat.
