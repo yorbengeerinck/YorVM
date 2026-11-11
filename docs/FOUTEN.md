@@ -411,3 +411,33 @@ weten waar het mis kan gaan.
 - **Les:** een test die controleert of iets bestaat, bewijst niet dat het
   werkt. Voor elke belofte hoort een test op de inhoud én een bewijs op de
   echte weg (hier: een installatie zonder antwoordbestand van de gebruiker).
+
+## F32. Windows-VM had de klok op UTC in plaats van de lokale tijd (2026-11-11)
+
+- **Symptoom:** tijdens de eerste inrichting van Windows 11 (na de installatie)
+  verscheen "Oeps, de internetverbinding is verbroken", ook na "Opnieuw
+  proberen". Windows meldde zelf even "Netwerk: verbonden".
+- **Onderzoek:** `diagnose\yorvm-net.ps1` toonde dat het netwerk niet de
+  oorzaak was. QEMU had 48 verbindingen naar buiten en geen enkele bleef
+  hangen, vier gingen naar Microsofts inlogserver (443), en de computer zelf
+  haalde de Microsoft-verbindingscontrole zonder problemen op. Norton en de
+  firewall blokkeerden niets. In de VM had de netwerkkaart een adres
+  (10.0.2.15) en een gateway.
+- **Oorzaak (nog niet bewezen):** in de QEMU-opdracht stond geen `-rtc`. QEMU
+  geeft de hardwareklok dan als UTC door, terwijl Windows verwacht dat hij de
+  lokale tijd toont. De klok in de VM wijkt daardoor af met het verschil met
+  UTC (in België een uur). Microsoft-inloggen en tijdgevoelige controles
+  tijdens de inrichting kunnen daar op stuklopen. Dit is de standaardinstelling
+  voor Windows-gasten (libvirt zet dit ook), maar dat dit de melding hier
+  veroorzaakte, is nog niet gemeten.
+- **Gevolg:** een verkeerde klok in elke Windows-VM, en mogelijk een
+  inrichting die niet door het netwerkscherm komt.
+- **Oplossing:** `-rtc base=localtime` voor Windows-gasten
+  (`core/src/qemu.rs`, test `windows_guests_get_a_local_time_clock`).
+- **Te bevestigen:** een nieuwe Windows-VM; staat de klok goed en komt de
+  inrichting door het netwerkscherm? Zo niet, dan blijft dit een geldige
+  verbetering en zoeken we verder: eerst IPv6 in de NAT (Windows kreeg alleen
+  een lokaal IPv6-adres), dan de DNS-server van de NAT.
+- **Les:** een foutmelding over het netwerk wil niet zeggen dat het netwerk de
+  oorzaak is. Meet eerst de verbindingen aan beide kanten voordat je een
+  firewall of virusscanner de schuld geeft.

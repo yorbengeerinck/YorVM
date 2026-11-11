@@ -277,6 +277,14 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     push("-name");
     push(&vm.name);
 
+    // Windows verwacht dat de hardwareklok de lokale tijd toont (QEMU geeft
+    // standaard UTC door). Zonder dit staat de klok in de VM een of meer uren
+    // fout, wat inloggen bij Microsoft en updates tijdens de installatie
+    // verstoort.
+    if vm.windows_guest {
+        push("-rtc");
+        push("base=localtime");
+    }
     push("-machine");
     if opts.secure_boot {
         push(&format!("{},smm=on", vm.arch.machine()));
@@ -298,6 +306,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push("-accel");
         push(accel.qemu_name());
     }
+
 
     // "host" geeft de beste prestaties, maar werkt niet onder TCG. WHPX
     // ondersteunt "host" niet betrouwbaar, dus daar "max".
@@ -795,6 +804,18 @@ pub fn random_password() -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn windows_guests_get_a_local_time_clock() {
+        let host = HostInfo::detect();
+        let opts = opts();
+        let win = templates::find("windows11").unwrap().instantiate("W");
+        let a = build_args(&win, std::path::Path::new("/d.qcow2"), &host, &opts);
+        let i = a.iter().position(|x| x == "-rtc").expect("-rtc voor Windows");
+        assert_eq!(a[i + 1], "base=localtime");
+        let lin = templates::find("linux-x86").unwrap().instantiate("L");
+        assert!(!build_args(&lin, std::path::Path::new("/d.qcow2"), &host, &opts).contains(&"-rtc".to_string()));
+    }
 
     #[test]
     fn tpm_banner_and_windows_tcp_args() {
