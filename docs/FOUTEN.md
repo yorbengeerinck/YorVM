@@ -487,10 +487,18 @@ weten waar het mis kan gaan.
   op NAT toont Windows "Geen internettoegang, alleen toegang tot andere
   apparaten op het lokale netwerk" (Ethernet verbonden). Ook na een verse
   start zonder USB (20:09). Dit lijkt op de melding tijdens de installatie.
-- **Nog niet bekend:** of de bridged-start (de TAP-adapter of netwerkbrug op de
-  computer) de oorzaak is, of iets anders. De computer zelf heeft gewoon
-  internet.
-- **Meten:** `diagnose\yorvm-net.ps1` draaien terwijl de VM zonder internet
-  loopt; verder in de Netwerkverbindingen van de computer kijken of er nog een
-  "Netwerkbrug" of YorVM-TAP-adapter over is van de bridged-test.
+- **Gemeten op de computer (Netwerkverbindingen, 11 november 2026):** de brug
+  van de bridged-test is blijven staan. Er is een adapter "Netwerkbrug" (naam
+  van het netwerk: `deco geerinck-Paridaens 7`), de Wi-Fi-kaart staat als
+  "Enabled, Bridged" in die brug, en de TAP-adapter "YorVM golf2-test 1"
+  hangt er nog aan. YorVM haalt de brug dus na het stoppen niet weg: de
+  wifi-kaart van de computer blijft overbrugd. Dat is bewust zo ontworpen (een
+  keer toestemming), maar heeft als bijwerking dat de verbinding van de
+  computer nu via de brug loopt.
+- **Nog niet bekend:** of die blijvende brug de oorzaak is van "geen
+  internet" op NAT in de VM. De computer zelf heeft gewoon internet.
+- **Experiment:** de brug op de computer verwijderen, de VM herstarten op NAT
+  en kijken of het internet terugkomt. Komt het terug, dan moet YorVM de brug
+  of de TAP opruimen als er geen VM meer overbrugd draait (of dit uitleggen en
+  een knop "Brug verwijderen" geven).
 
