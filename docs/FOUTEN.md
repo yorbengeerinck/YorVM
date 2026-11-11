@@ -462,6 +462,14 @@ weten waar het mis kan gaan.
   niemand op die poort luistert. QEMU sluit bij een TCP-server zijn luisterpoort
   zodra er een client verbonden is. Er hangt dus waarschijnlijk een verbinding
   vast die na de doorgifte niet meer wordt losgelaten.
+- **Meting (yorvm-usb.ps1, 11 november 2026, 20:06):** QEMU luistert nog op de
+  QMP-poort, maar er staan 29 verbindingen van YorVM met die poort in
+  CLOSE_WAIT (bij QEMU) en FIN_WAIT_2 (bij YorVM). YorVM heeft ze dus gesloten
+  en QEMU heeft ze nooit afgehandeld; er is geen enkele ESTABLISHED verbinding.
+  Scherm en toetsenbord van de VM werkten op dat moment gewoon, dus QEMU's
+  hoofdlus draait, maar de QMP-chardev leest niet. Even later (20:08) werkte
+  "Afsluiten" in YorVM wel weer. Er draaide geen usbredirect en de lijst in de
+  app toonde niets aangevinkt. De hangende toestand komt en gaat dus.
 - **Oorzaak:** nog niet bekend. Verdachten: de QMP-verbinding van de
   doorgifte zelf (hoort aan het einde te sluiten), de usbredirect-hulpproces
   dat de verbinding erft, of een achtergrondverbinding (events, status).
@@ -471,4 +479,18 @@ weten waar het mis kan gaan.
   terugnemen en de VM niet netjes via YorVM stoppen zolang dit niet is opgelost.
 - **Te controleren na het afsluiten van de VM:** of de stick dan weer op de
   computer verschijnt.
+
+## F34. NAT-internet in een bestaande Windows-VM valt weg na een bridged-start (2026-11-11)
+
+- **Symptoom:** de VM `golf2-test` stond op NAT en kreeg eerder wel internet
+  (11 november, na de klokfix). Na een start met bridged Wi-Fi en terugzetten
+  op NAT toont Windows "Geen internettoegang, alleen toegang tot andere
+  apparaten op het lokale netwerk" (Ethernet verbonden). Ook na een verse
+  start zonder USB (20:09). Dit lijkt op de melding tijdens de installatie.
+- **Nog niet bekend:** of de bridged-start (de TAP-adapter of netwerkbrug op de
+  computer) de oorzaak is, of iets anders. De computer zelf heeft gewoon
+  internet.
+- **Meten:** `diagnose\yorvm-net.ps1` draaien terwijl de VM zonder internet
+  loopt; verder in de Netwerkverbindingen van de computer kijken of er nog een
+  "Netwerkbrug" of YorVM-TAP-adapter over is van de bridged-test.
 
