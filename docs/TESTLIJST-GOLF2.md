@@ -1,0 +1,61 @@
+# Testlijst golf 2 (wat alleen op echte hardware te bewijzen is)
+
+Stand: 11 november 2026, Windows 11 x64 (AMD Ryzen 7 7840HS). Alles hieronder
+staat in de tabel nog als 🧪. Zodra een punt gelukt is, wordt het ✅ in
+FEATURES.md en docs/PARITEIT.md, met de datum. Mislukt het, dan komt de fout
+in docs/FOUTEN.md.
+
+Voorbereiding: de nieuwste app (`cd app; npm run tauri build`, installeren) en
+`powershell -ExecutionPolicy Bypass -File diagnose\yorvm-golf2.ps1` voor de
+stand van de computer.
+
+## 1. Drivers en scherm (nieuwe Windows-VM)
+
+Maak een nieuwe Windows 11-VM en klik door Setup zelf (geen automatische
+installatie). Maak je account aan.
+
+- Zie je na de eerste aanmelding binnen enkele minuten dat het scherm zich
+  aanpast als je het venster groter maakt?
+- Apparaatbeheer in de VM: geen gele uitroeptekens?
+- `C:\ProgramData\YorVM\yorvm-guest.log` bestaat en eindigt op "Setup klaar".
+- Het scherm hapert minder dan voorheen?
+
+Mislukt: stuur `yorvm-guest.log` en zeg of "Installeer YorVM.cmd" op het
+YORVMTOOLS-station staat.
+
+## 2. Geluid
+
+In de VM een video of toon afspelen. Verwacht: geluid op je standaardapparaat.
+Mislukt: noteer welk apparaat standaard staat (headset of luidsprekers) en
+stuur `qemu.log`.
+
+## 3. USB-doorgifte (UsbDk)
+
+Steek een USB-stick in (geen toetsenbord of muis). Zet hem in de app aan bij
+de draaiende VM. Verwacht: de stick verschijnt in de VM als schijf, en is bij
+terugnemen weer beschikbaar in Windows. Test ook: aanzetten vóór het starten.
+
+## 4. Bridged netwerk
+
+Deze computer heeft alleen wifi. Windows ondersteunt overbruggen van wifi
+alleen als de driver het toelaat, dus verwacht een foutmelding. Dat is een
+geldige uitkomst: noteer de melding (`%TEMP%\yorvm-bridge.log`). Beter testen
+kan met een netwerkkabel of een USB-netwerkadapter: dan moet de VM een eigen
+adres van je router krijgen.
+
+## 5. Gedeelde mappen (WebDAV)
+
+Voeg een map toe aan de VM. Verwacht: in de VM verschijnt hij vanzelf als
+netwerkschijf. Maak er een bestand in en controleer of het op de computer staat.
+
+## 6. Updates
+
+Gaat pas werken als er een publieke release met `latest.json` bestaat
+(nu 404, de repo is privaat). Test dan: oudere versie installeren, app
+openen, update aanbieden en installeren.
+
+## Niet op deze computer te testen
+
+- Windows ARM64 (usbipd-win, TPM): echte Snapdragon-laptop nodig.
+- macOS (USB-opslag, socket_vmnet, HVF) en Linux (KVM, wifibridge): eigen
+  hardware nodig.

@@ -194,15 +194,24 @@ fn windows_adapters() -> BridgeInfo {
             let low = format!("{conn} {adapter}").to_lowercase();
             (!VIRTUAL.iter().any(|v| low.contains(v)) && !conn.starts_with("YorVM ")).then(|| BridgeOption {
                 value: conn.to_string(),
-                label: format!("{conn} ({adapter})"),
+                label: if is_wifi_adapter_name(&low) {
+                    format!("{conn} ({adapter}), wifi: overbruggen lukt niet met elke driver")
+                } else {
+                    format!("{conn} ({adapter})")
+                },
                 ready: true,
             })
         })
         .collect();
     BridgeInfo {
         options,
-        help: "Kies je netwerkkaart: YorVM maakt zelf een TAP-adapter en zet die met je netwerkkaart in een netwerkbrug (één keer toestemming). Vereist Windows 11 22H2 of nieuwer. Je netwerk valt daarbij enkele seconden weg.".into(),
+        help: "Kies je netwerkkaart: YorVM maakt zelf een TAP-adapter en zet die met je netwerkkaart in een netwerkbrug (één keer toestemming). Vereist Windows 11 22H2 of nieuwer. Je netwerk valt daarbij enkele seconden weg. Een wifi-kaart overbruggen ondersteunt Windows alleen als de driver dat toelaat; lukt het niet, kies dan NAT of een YorNet, of sluit een netwerkkabel aan (ook een USB-netwerkadapter werkt).".into(),
     }
+}
+
+/// Herkent een wifi-kaart aan de naam van de verbinding of de adapter (kleine letters).
+fn is_wifi_adapter_name(low: &str) -> bool {
+    ["wi-fi", "wifi", "wireless", "wlan", "802.11"].iter().any(|k| low.contains(k))
 }
 
 fn macos_interfaces() -> BridgeInfo {
@@ -230,6 +239,13 @@ fn macos_interfaces() -> BridgeInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wifi_adapter_names() {
+        assert!(is_wifi_adapter_name("wi-fi rz616 wi-fi 6e 160mhz"));
+        assert!(is_wifi_adapter_name("wlan intel(r) wireless-ac 9560"));
+        assert!(!is_wifi_adapter_name("ethernet realtek pcie gbe family controller"));
+    }
 
     #[test]
     fn bridge_conf_parsing() {

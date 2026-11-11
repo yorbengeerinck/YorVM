@@ -73,7 +73,12 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
    toont TPM 2.0 klaar voor gebruik. Windows ARM64 nog te testen op echte
    hardware.
 3. **Bridged op Windows** maakt YorVM zelf (TAP-adapter + netwerkbrug); de
-   opdracht daarvoor (`netsh bridge`) bestaat sinds Windows 11 22H2.
+   opdracht daarvoor (`netsh bridge`) bestaat sinds Windows 11 22H2. Een
+   wifi-kaart overbruggen ondersteunt Windows alleen als de driver dat toelaat;
+   de app waarschuwt daarvoor in de lijst met netwerkkaarten. Op Windows is
+   geen MAC-vertaling zoals `yorvm-wifibridge` op Linux. *Plan:* eerst meten
+   (docs/TESTLIJST-GOLF2.md punt 4), daarna beslissen of een eigen oplossing
+   nodig is.
 4. **Bridged op Windows ARM64:** te bevestigen of de meegeleverde TAP-driver
    ARM64 bevat. *Plan:* anders de ARM64-driver uit het OpenVPN-pakket voor ARM64.
 5. **Bridged via wifi onder Linux:** een wifi-kaart laat alleen haar eigen

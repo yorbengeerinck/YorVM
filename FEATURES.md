@@ -72,7 +72,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 1 (klaar):** hernoemen naar YorVM, instellingen wijzigen, klonen (volledig/gekoppeld), import uit VirtualBox/VMware/OVA/Hyper-V, export naar alle formaten, port forwarding, netwerk uit, schijfcontrole en -herstel, vangnet-snapshots, gedeeld klembord, eigen QEMU-argumenten.
 
-**Golf 2 (klaar):** YorNet (eigen virtuele netwerken + editor), meerdere netwerkkaarten, bridged netwerk, USB-doorgifte, gedeelde mappen, geluid, automatische schermresolutie, versleutelde VM's, snapshot-boom, automatische installatie, ondertekende updates.
+**Golf 2 (gebouwd; het bewijs op echte hardware loopt, zie [docs/TESTLIJST-GOLF2.md](docs/TESTLIJST-GOLF2.md)):** YorNet (eigen virtuele netwerken + editor), meerdere netwerkkaarten, bridged netwerk, USB-doorgifte, gedeelde mappen, geluid, automatische schermresolutie, versleutelde VM's, snapshot-boom, automatische installatie, ondertekende updates.
 
 **Golf 3:** 3D-versnelling, meerdere schermen, drag-and-drop, REST-API, thema's en aanpasbare layout.
 
