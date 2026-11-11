@@ -64,7 +64,7 @@ wifi-bridging werkt met deze driver. Het netwerk van de computer viel tijdens
 het starten even weg (enkele tientallen seconden), zoals de app waarschuwt.
 Andere wifi-drivers kunnen anders reageren, dus de waarschuwing blijft staan.
 
-**Opruimen (te testen):** na het stoppen van de overbrugde VM moet YorVM de brug
+**Opruimen (getest 11 november 2026, geslaagd):** na het stoppen van de overbrugde VM moet YorVM de brug
 opruimen (een toestemmingsvenster). Controle: in Netwerkverbindingen is
 "Netwerkbrug" weg en de wifi-kaart staat niet meer als "Bridged". Daarna moet
 een VM op NAT weer internet hebben (zie F34). Mislukt: stuur

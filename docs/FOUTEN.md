@@ -511,7 +511,8 @@ weten waar het mis kan gaan.
   nieuwer), waarvan de GUID uit `netsh bridge list` komt. De brugbinding
   uitzetten blijft als terugval. Dit vraagt een toestemmingsvenster na elke
   overbrugde sessie. Gekozen door de gebruiker.
-- **Nog te bevestigen:** dat "Netwerkbrug" daarna verdwenen is en het netwerk
-  van de computer normaal blijft. Log: `%TEMP%\yorvm-unbridge.log` (bevat de
-  uitvoer van `netsh bridge list` en `destroy`).
+- **Bevestigd op 11 november 2026 (tweede poging):** na het stoppen van de
+  overbrugde VM en het goedkeuren van het toestemmingsvenster is "Netwerkbrug"
+  verdwenen en werkt het netwerk van de computer normaal. F34 is opgelost.
+  Log bij problemen: `%TEMP%\yorvm-unbridge.log`.
 
