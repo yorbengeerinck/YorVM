@@ -109,3 +109,15 @@ wat er gebeurt na Annuleren (VM intact?) en na OK (installatie zonder fout).
 Opmerking: de installer is Engels en deze waarschuwing Nederlands; de rest van
 de installer volgt de taal van Windows niet.
 
+
+**Bevestigd 11 november 2026:** test 7 geslaagd. De waarschuwing verschijnt
+telkens als er een VM draait. Kleine rest: installer is Engels, de melding
+Nederlands (cosmetisch, voor later).
+
+## Eindstand golf 2
+
+Geslaagd op echte hardware (Windows 11, Ryzen 7 7840HS): 1 drivers en scherm,
+2 geluid, 3 USB (na F33), 4 bridged wifi (na F34), 5 gedeelde mappen, 7
+installeren met draaiende VM. Test 6 (updates) staat in golf 4. Wat alleen op
+andere hardware kan (ARM64, macOS, Linux) staat onder "Niet op deze computer
+te testen".
