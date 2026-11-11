@@ -160,8 +160,17 @@ weten waar het mis kan gaan.
 - **Gevolg:** installatie half af.
 - **Oplossing:** eerst `Stop-Process` op yorvm, qemu-system-*, yorvm-tpm,
   usbredirect.
-- **Les:** de installer moet zelf een draaiende YorVM afsluiten (open
-  taak).
+- **Les:** de installer moet zelf een draaiende YorVM afsluiten.
+- **Opgelost op 11 november 2026 (nog te bevestigen op Windows):** het
+  Tauri-sjabloon sluit `yorvm.exe` zelf al af, maar niet de onderdelen die
+  YorVM zelf start (QEMU, yorvm-tpm, usbredirect) en die bestanden in de
+  programmamap vasthouden. `app/src-tauri/windows/hooks.nsh` sluit die nu af,
+  bij installeren én verwijderen. Draait er nog een VM, dan vraagt de installer
+  eerst (hard afsluiten is als de stroom laten uitvallen); zonder scherm (stil
+  of passief, zoals de updater) stopt hij liever dan een VM af te kappen. Getest:
+  het script compileert met NSIS 3.09 in een proefinstaller. Niet uitgevoerd
+  (Wine start hier geen 32-bits NSIS), dus bevestigen met een echte
+  herinstallatie, ook met een draaiende VM.
 
 ## F14. Diagnosescript met paden met spaties
 

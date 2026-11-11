@@ -59,3 +59,14 @@ openen, update aanbieden en installeren.
 - Windows ARM64 (usbipd-win, TPM): echte Snapdragon-laptop nodig.
 - macOS (USB-opslag, socket_vmnet, HVF) en Linux (KVM, wifibridge): eigen
   hardware nodig.
+
+## 7. Installeren terwijl YorVM draait
+
+- Laat YorVM met een draaiende VM openstaan en start de nieuwe installer.
+  Verwacht: een vraag dat er nog VM's draaien. Annuleren laat alles intact;
+  OK sluit de VM's en YorVM af en installeert zonder fout over `yorvm.exe` of
+  `qemu-system-x86_64.exe`.
+- Zonder draaiende VM maar met YorVM open: de installer vraagt om YorVM af te
+  sluiten en gaat door.
+- Verwijderen via Instellingen > Apps werkt ook met een draaiende VM op
+  dezelfde manier.
