@@ -57,6 +57,13 @@ geldige uitkomst: noteer de melding (`%TEMP%\yorvm-bridge.log`). Beter testen
 kan met een netwerkkabel of een USB-netwerkadapter: dan moet de VM een eigen
 adres van je router krijgen.
 
+**Resultaat 11 november 2026 (Windows 11, wifi-kaart Realtek RZ616 Wi-Fi 6E):**
+geslaagd, tegen de verwachting in. De VM kreeg een eigen adres van de router
+(192.168.0.108, DNS van de provider, een eigen openbaar IPv6-adres). Dus
+wifi-bridging werkt met deze driver. Het netwerk van de computer viel tijdens
+het starten even weg (enkele tientallen seconden), zoals de app waarschuwt.
+Andere wifi-drivers kunnen anders reageren, dus de waarschuwing blijft staan.
+
 ## 5. Gedeelde mappen (WebDAV)
 
 Voeg een map toe aan de VM. Verwacht: in de VM verschijnt hij vanzelf als

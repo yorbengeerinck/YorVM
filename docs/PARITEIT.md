@@ -76,9 +76,10 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
    opdracht daarvoor (`netsh bridge`) bestaat sinds Windows 11 22H2. Een
    wifi-kaart overbruggen ondersteunt Windows alleen als de driver dat toelaat;
    de app waarschuwt daarvoor in de lijst met netwerkkaarten. Op Windows is
-   geen MAC-vertaling zoals `yorvm-wifibridge` op Linux. *Plan:* eerst meten
-   (docs/TESTLIJST-GOLF2.md punt 4), daarna beslissen of een eigen oplossing
-   nodig is.
+   geen MAC-vertaling zoals `yorvm-wifibridge` op Linux. *Gemeten op 11 november
+   2026:* met de Realtek RZ616 (Wi-Fi 6E) werkt overbruggen: de VM kreeg een eigen
+   adres van de router (docs/TESTLIJST-GOLF2.md punt 4). Met andere wifi-drivers
+   nog te testen; een eigen oplossing is pas nodig als dat vaak mislukt.
 4. **Bridged op Windows ARM64:** te bevestigen of de meegeleverde TAP-driver
    ARM64 bevat. *Plan:* anders de ARM64-driver uit het OpenVPN-pakket voor ARM64.
 5. **Bridged via wifi onder Linux:** een wifi-kaart laat alleen haar eigen
