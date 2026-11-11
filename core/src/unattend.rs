@@ -444,7 +444,6 @@ pub fn windows_xml(setup: &UnattendedSetup, vm: &VmConfig, ui_language: &str) ->
     )
 }
 
-/// SHA-512-crypt-hash ("$6$...") zoals Linux die in /etc/shadow gebruikt.
 /// Antwoordbestand voor een Windows-installatie die de gebruiker zelf doorloopt
 /// (gewoon Starten met een ISO). Het bevat nooit accounts of instellingen die
 /// de installatie overnemen, alleen:
@@ -494,6 +493,7 @@ pub fn manual_windows_xml(bypass: bool) -> String {
     out
 }
 
+/// SHA-512-crypt-hash ("$6$...") zoals Linux die in /etc/shadow gebruikt.
 pub fn crypt_password(pw: &str) -> String {
     use sha_crypt::{PasswordHasher, ShaCrypt};
     let mut salt = [0u8; 12];
