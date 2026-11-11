@@ -32,6 +32,40 @@ impl AppState {
     /// Ruim VM's op die gestopt zijn (afgesloten vanuit de guest, gecrasht, ...).
     /// Stopte een VM omdat ze herstartte, dan wordt ze meteen opnieuw gestart
     /// als vers QEMU-proces (zonder ISO, dus vanaf de schijf).
+    /// Windows: na het stoppen van een overbrugde VM de netwerkbrug opruimen,
+    /// tenzij er nog een andere overbrugde VM draait. Gebeurt op de achtergrond
+    /// (het toestemmingsvenster mag `reap` niet ophouden).
+    fn release_bridge_if_unused(&self, id: &str) {
+        use yorvm_core::{host::HostOs, vm::NetMode};
+        if self.host.os != HostOs::Windows {
+            return;
+        }
+        let Ok(vm) = self.store.get(id) else { return };
+        let mut taps = Vec::new();
+        let mut phys = Vec::new();
+        for (i, n) in vm.nics().into_iter().enumerate() {
+            if let NetMode::Bridged(value) = n {
+                taps.push(yorvm_core::hostsetup::windows_tap_name(&vm.id, i));
+                if !phys.contains(value) {
+                    phys.push(value.clone());
+                }
+            }
+        }
+        if taps.is_empty() {
+            return;
+        }
+        let others: Vec<String> = self.running.lock().unwrap().keys().cloned().collect();
+        let still_bridged = others.iter().any(|o| {
+            self.store.get(o).map(|v| v.nics().iter().any(|n| matches!(n, NetMode::Bridged(_)))).unwrap_or(false)
+        });
+        if still_bridged {
+            return;
+        }
+        std::thread::spawn(move || {
+            let _ = yorvm_core::hostsetup::release_windows_bridge(&taps, &phys);
+        });
+    }
+
     fn reap(&self) {
         let mut restart = Vec::new();
         let mut stopped = Vec::new();
@@ -48,6 +82,7 @@ impl AppState {
         });
         for id in stopped {
             self.passwords.lock().unwrap().remove(&id);
+            self.release_bridge_if_unused(&id);
         }
         for (id, mode) in restart {
             let Ok(vm) = self.store.get(&id) else { continue };

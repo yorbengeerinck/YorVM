@@ -497,8 +497,18 @@ weten waar het mis kan gaan.
   computer nu via de brug loopt.
 - **Nog niet bekend:** of die blijvende brug de oorzaak is van "geen
   internet" op NAT in de VM. De computer zelf heeft gewoon internet.
-- **Experiment:** de brug op de computer verwijderen, de VM herstarten op NAT
-  en kijken of het internet terugkomt. Komt het terug, dan moet YorVM de brug
-  of de TAP opruimen als er geen VM meer overbrugd draait (of dit uitleggen en
-  een knop "Brug verwijderen" geven).
+- **Bevestigd op 11 november 2026:** na het verwijderen van de brug (Wi-Fi en
+  TAP uit "Netwerkbrug" gehaald) en een herstart op NAT werkte het internet in
+  de VM weer. De blijvende brug was dus de oorzaak.
+- **Oplossing (nog niet op de computer getest):** zodra de laatste overbrugde
+  VM stopt, ruimt YorVM de brug op (`core/scripts/windows-unbridge.ps1`,
+  `hostsetup::release_windows_bridge`, aangeroepen vanuit `reap` in de app). De
+  TAP-adapters van de VM en de echte netwerkkaart gaan uit de brug
+  (`Disable-NetAdapterBinding -ComponentID ms_bridge`); de echte kaart alleen als
+  er geen andere adapters meer in de brug zitten. Dit vraagt een
+  toestemmingsvenster na elke overbrugde sessie. Gekozen door de gebruiker.
+- **Nog te bevestigen:** dat de brug daadwerkelijk verdwijnt en het netwerk van
+  de computer normaal blijft; dat `Disable-NetAdapterBinding` voor ms_bridge de
+  brug opheft zoals "Verwijderen uit brug" in Netwerkverbindingen. Log:
+  `%TEMP%\yorvm-unbridge.log`.
 

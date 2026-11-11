@@ -64,6 +64,12 @@ wifi-bridging werkt met deze driver. Het netwerk van de computer viel tijdens
 het starten even weg (enkele tientallen seconden), zoals de app waarschuwt.
 Andere wifi-drivers kunnen anders reageren, dus de waarschuwing blijft staan.
 
+**Opruimen (te testen):** na het stoppen van de overbrugde VM moet YorVM de brug
+opruimen (een toestemmingsvenster). Controle: in Netwerkverbindingen is
+"Netwerkbrug" weg en de wifi-kaart staat niet meer als "Bridged". Daarna moet
+een VM op NAT weer internet hebben (zie F34). Mislukt: stuur
+`%TEMP%\yorvm-unbridge.log`.
+
 ## 5. Gedeelde mappen (WebDAV)
 
 Voeg een map toe aan de VM. Verwacht: in de VM verschijnt hij vanzelf als

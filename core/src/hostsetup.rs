@@ -58,6 +58,11 @@ pub const WINDOWS_SETUP: &str = include_str!("../scripts/windows-setup.ps1");
 /// `netsh bridge create/add` bestaat sinds Windows 11 22H2 (update sept. 2023).
 pub const WINDOWS_BRIDGE: &str = include_str!("../scripts/windows-bridge.ps1");
 
+/// Windows: haalt de TAP-adapters en de echte netwerkkaart weer uit de
+/// netwerkbrug. Anders blijft de wifi- of netwerkkaart van de computer
+/// overbrugd en kan het NAT-internet van andere VM's verstoord raken.
+pub const WINDOWS_UNBRIDGE: &str = include_str!("../scripts/windows-unbridge.ps1");
+
 /// Snelle controle zonder beheerdersrechten: is de bridged-adapter klaar?
 const WINDOWS_BRIDGE_CHECK: &str = r#"param([string]$Tap)
 $b = Get-NetAdapterBinding -Name $Tap -ComponentID ms_bridge -ErrorAction SilentlyContinue
@@ -438,6 +443,25 @@ pub fn fix(host: &HostInfo) -> Result<()> {
     }
 }
 
+/// Windows: ruim de netwerkbrug op nadat de laatste overbrugde VM stopte.
+/// `taps` zijn de namen van de TAP-adapters van deze VM, `phys` de echte
+/// netwerkkaarten die overbrugd werden. Vraagt een toestemmingsvenster.
+pub fn release_windows_bridge(taps: &[String], phys: &[String]) -> Result<()> {
+    if taps.is_empty() || phys.is_empty() {
+        return Ok(());
+    }
+    let script = temp_script("yorvm-unbridge.ps1", WINDOWS_UNBRIDGE)?;
+    let mut res = Ok(());
+    for p in phys {
+        let r = run_elevated(HostOs::Windows, &script, &["-Phys".into(), p.clone(), "-Taps".into(), taps.join(";")]);
+        if r.is_err() {
+            res = r;
+        }
+    }
+    let _ = std::fs::remove_dir_all(script.parent().unwrap_or(&script));
+    res
+}
+
 /// Zorg dat bridged netwerk voor deze VM-kaart klaar is; vraagt alleen
 /// toestemming als er echt iets ingesteld moet worden.
 pub fn ensure_bridge(host: &HostInfo, loc: &QemuLocator, vm_id: &str, nic: usize, value: &str) -> Result<()> {
@@ -507,6 +531,16 @@ pub fn ensure_bridge(host: &HostInfo, loc: &QemuLocator, vm_id: &str, nic: usize
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unbridge_script_only_removes_the_physical_adapter_when_alone() {
+        assert!(WINDOWS_UNBRIDGE.contains("param([string]$Phys, [string]$Taps)"));
+        assert!(WINDOWS_UNBRIDGE.contains("Disable-NetAdapterBinding"));
+        assert!(WINDOWS_UNBRIDGE.contains("$_.Name -ne $Phys"));
+        // geen taken zonder dat er een brug is: leeg = niets doen
+        assert!(release_windows_bridge(&[], &["Wi-Fi".to_string()]).is_ok());
+        assert!(release_windows_bridge(&["YorVM x 1".to_string()], &[]).is_ok());
+    }
+
     use super::*;
 
     #[test]
