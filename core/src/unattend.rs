@@ -445,6 +445,55 @@ pub fn windows_xml(setup: &UnattendedSetup, vm: &VmConfig, ui_language: &str) ->
 }
 
 /// SHA-512-crypt-hash ("$6$...") zoals Linux die in /etc/shadow gebruikt.
+/// Antwoordbestand voor een Windows-installatie die de gebruiker zelf doorloopt
+/// (gewoon Starten met een ISO). Het bevat nooit accounts of instellingen die
+/// de installatie overnemen, alleen:
+/// - altijd: `FirstLogonCommands`, zodat na de eerste aanmelding vanzelf de
+///   drivers (virtio-win, SPICE-agent) worden geïnstalleerd en de gedeelde
+///   mappen worden gekoppeld; Windows bewaart het bestand tijdens de
+///   installatie, ook als de gebruiker het account zelf aanmaakt;
+/// - met `bypass`: het overslaan van de TPM-, Secure Boot- en RAM-controle van
+///   Windows 11 (alleen als de VM die niet kan bieden).
+pub fn manual_windows_xml(bypass: bool) -> String {
+    const NS: &str = r#"xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State""#;
+    let comp = |name: &str, arch: &str, body: &str| {
+        format!(
+            "    <component name=\"{name}\" processorArchitecture=\"{arch}\" publicKeyToken=\"31bf3856ad364e35\" language=\"neutral\" versionScope=\"nonSxS\" {NS}>\n{body}    </component>\n"
+        )
+    };
+    let reg = |n: u8, v: &str| {
+        format!("        <RunSynchronousCommand wcm:action=\"add\"><Order>{n}</Order><Path>reg add HKLM\\SYSTEM\\Setup\\LabConfig /v {v} /t REG_DWORD /d 1 /f</Path></RunSynchronousCommand>\n")
+    };
+    let cmd = |n: u8, c: &str, d: &str| {
+        format!("        <SynchronousCommand wcm:action=\"add\"><Order>{n}</Order><CommandLine>{}</CommandLine><Description>{}</Description></SynchronousCommand>\n", xml(c), xml(d))
+    };
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<unattend xmlns=\"urn:schemas-microsoft-com:unattend\">\n");
+    if bypass {
+        let body = format!(
+            "      <RunSynchronous>\n{}{}{}      </RunSynchronous>\n",
+            reg(1, "BypassTPMCheck"),
+            reg(2, "BypassSecureBootCheck"),
+            reg(3, "BypassRAMCheck")
+        );
+        out.push_str("  <settings pass=\"windowsPE\">\n");
+        out.push_str(&comp("Microsoft-Windows-Setup", "amd64", &body));
+        out.push_str(&comp("Microsoft-Windows-Setup", "arm64", &body));
+        out.push_str("  </settings>\n");
+    }
+    let first = format!(
+        "      <FirstLogonCommands>\n{}{}{}{}      </FirstLogonCommands>\n",
+        cmd(1, r"reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f", "Gedeelde mappen van YorVM: grote bestanden toestaan"),
+        cmd(2, "sc config WebClient start= auto", "Gedeelde mappen van YorVM: WebDAV-dienst automatisch"),
+        cmd(3, "net start WebClient", "WebDAV-dienst starten"),
+        cmd(4, &crate::guest::windows_first_logon_command(), "YorVM: drivers installeren en gedeelde mappen koppelen"),
+    );
+    out.push_str("  <settings pass=\"oobeSystem\">\n");
+    out.push_str(&comp("Microsoft-Windows-Shell-Setup", "amd64", &first));
+    out.push_str(&comp("Microsoft-Windows-Shell-Setup", "arm64", &first));
+    out.push_str("  </settings>\n</unattend>\n");
+    out
+}
+
 pub fn crypt_password(pw: &str) -> String {
     use sha_crypt::{PasswordHasher, ShaCrypt};
     let mut salt = [0u8; 12];
@@ -653,6 +702,23 @@ mod tests {
         assert!(s.validate().is_err());
         s.product_key = "AAAAA-BBBBB-CCCCC-DDDDD-EEEEE".into();
         s.validate().unwrap();
+    }
+
+    #[test]
+    fn manual_windows_xml_installs_drivers_and_bypass_only_when_needed() {
+        for bypass in [false, true] {
+            let x = manual_windows_xml(bypass);
+            let doc = roxmltree::Document::parse(&x).expect("geldige XML");
+            // Altijd: drivers en gedeelde mappen na de eerste aanmelding, voor x64 en ARM64.
+            let cmds = doc.descendants().filter(|n| n.has_tag_name("CommandLine")).count();
+            assert_eq!(cmds, 8, "4 opdrachten voor elke architectuur");
+            assert!(x.contains("YORVMTOOLS") && x.contains("-Setup") && x.contains("WebClient"));
+            assert!(x.contains("pass=\"oobeSystem\""));
+            // Nooit accounts of andere overname van de installatie.
+            assert!(!x.contains("UserAccounts") && !x.contains("AutoLogon") && !x.contains("<OOBE>"));
+            assert_eq!(x.contains("BypassTPMCheck"), bypass);
+            assert_eq!(x.contains("pass=\"windowsPE\""), bypass);
+        }
     }
 
     #[test]

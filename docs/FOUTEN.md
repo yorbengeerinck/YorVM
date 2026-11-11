@@ -365,3 +365,40 @@ weten waar het mis kan gaan.
 - **Les:** wat de app zelf kan weten, vraagt ze niet aan de gebruiker.
   Specialistenopties bestaan, maar staan niet in de weg (sneltoets, tooltip,
   instellingen).
+
+## F31. Drivers in een zelf geïnstalleerde Windows-VM moesten met de hand gestart worden (2026-11-11)
+
+- **Symptoom:** na een gewone Windows 11-installatie (Starten met een ISO)
+  waren de virtio-drivers en de SPICE-agent niet aanwezig. De gebruiker
+  moest "Installeer YorVM.cmd" zelf starten. Het scherm hapert daardoor
+  ook sneller (geen virtio-beelddriver, geen agent).
+- **Onderzoek:** de golf 2-controle (`diagnose\yorvm-golf2.ps1`) toonde dat
+  alles aanwezig was: `virtio-win.iso` (837 MB) stond op de computer en de
+  driver-cd en het YORVMTOOLS-station hingen aan de laatste start. Het lag dus
+  niet aan de download of de koppeling.
+- **Oorzaak:** het antwoordbestand dat bij zo'n installatie meegaat
+  (`WIN11_BYPASS_UNATTEND`) bevatte alleen het overslaan van de Windows 11-
+  controles. De opdracht die na de eerste aanmelding de drivers installeert
+  (`FirstLogonCommands`) stond alleen in het antwoordbestand van de volledig
+  automatische installatie. Wie zelf door Setup klikt, kreeg dus nooit een
+  driverinstallatie.
+- **Gevolg:** een van de belangrijkste beloftes van golf 2 (drivers vanzelf)
+  gold alleen voor de automatische installatie en niet voor de weg die de
+  meeste gebruikers kiezen. Dit bleef onopgemerkt omdat de tests alleen
+  controleerden of het bestand er was, niet wat erin stond.
+- **Oplossing:** `unattend::manual_windows_xml(bypass)`. Bij elke
+  installatiestart van een Windows-VM gaat een antwoordbestand mee met alleen
+  `FirstLogonCommands` (WebDAV-instellingen, drivers, gedeelde mappen) voor x64
+  en ARM64. De Windows 11-omweg komt er alleen bij als de VM geen TPM of Secure
+  Boot kan bieden. Het bestand neemt de installatie niet over: geen accounts,
+  geen autologon, geen OOBE-instellingen. Windows bewaart het zelf voor de
+  stappen na de eerste herstart, dus op latere starten is het niet nodig.
+  Nieuwe test `manual_windows_xml_installs_drivers_and_bypass_only_when_needed`.
+- **Nog te bevestigen op een echte installatie:** dat `FirstLogonCommands` ook
+  draait als de gebruiker zijn account zelf aanmaakt. De XML en de opdracht
+  zijn getest; het gedrag in Windows Setup nog niet.
+- **Bestaande VM's:** een VM die al zonder drivers is geïnstalleerd, krijgt
+  ze alleen via "Installeer YorVM.cmd" op het YORVMTOOLS-station.
+- **Les:** een test die controleert of iets bestaat, bewijst niet dat het
+  werkt. Voor elke belofte hoort een test op de inhoud én een bewijs op de
+  echte weg (hier: een installatie zonder antwoordbestand van de gebruiker).

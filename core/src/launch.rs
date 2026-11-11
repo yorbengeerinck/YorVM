@@ -332,10 +332,18 @@ pub fn start_with(
         (true, false, true) => TpmMode::Bypass,
         (true, false, false) => TpmMode::Missing,
     };
-    if !unattended && install_media && (tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure)) {
+    // Bij de start van een Windows-installatie die de gebruiker zelf doorloopt
+    // (opstart van de ISO) gaat er altijd een antwoordbestand mee dat na de
+    // eerste aanmelding de drivers installeert. Windows bewaart het zelf voor de
+    // latere stappen, dus op volgende starten is het niet meer nodig. De
+    // Windows 11-omweg zit er alleen in als de VM geen TPM of Secure Boot kan
+    // bieden, en blijft zolang er een ISO in de VM zit (zoals voorheen).
+    let needs_bypass = tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure);
+    let first_install_boot = boot_iso && vm.windows_guest;
+    if !unattended && ((install_media && needs_bypass) || first_install_boot) {
         let ud = dir.join("unattend-bypass");
         std::fs::create_dir_all(&ud)?;
-        std::fs::write(ud.join("autounattend.xml"), qemu::WIN11_BYPASS_UNATTEND)?;
+        std::fs::write(ud.join("autounattend.xml"), crate::unattend::manual_windows_xml(needs_bypass))?;
         opts.unattend_dir = Some(ud);
     }
 

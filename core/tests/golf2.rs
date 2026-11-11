@@ -237,6 +237,18 @@ fn unattended_media_only_on_first_install_boot() {
     stop(&mut r);
     assert!(!store.get(&vm.id).unwrap().unattended_pending, "maar één keer");
 
+    // Windows heeft intussen op de schijf geschreven (een lege schijf zou opnieuw
+    // als installatiestart tellen).
+    let disk = store.disk_path(&vm.id);
+    assert!(std::process::Command::new("qemu-io")
+        .args(["-c", "write 0 64k"])
+        .arg(&disk)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(!yorvm_core::disk::is_blank(&disk));
+
     // Volgende start (vanaf schijf): geen stick meer, bestanden met wachtwoord weg.
     let vm = store.get(&vm.id).unwrap();
     let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
