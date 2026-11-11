@@ -97,3 +97,11 @@ openen, update aanbieden en installeren.
   sluiten en gaat door.
 - Verwijderen via Instellingen > Apps werkt ook met een draaiende VM op
   dezelfde manier.
+
+**Resultaat 11 november 2026 (Windows 11):** de waarschuwing verschijnt met een
+draaiende VM: "Er draaien nog virtuele machines van YorVM ... direct
+afgesloten, alsof de stroom uitvalt" met OK en Annuleren. Nog te bevestigen:
+wat er gebeurt na Annuleren (VM intact?) en na OK (installatie zonder fout).
+Opmerking: de installer is Engels en deze waarschuwing Nederlands; de rest van
+de installer volgt de taal van Windows niet.
+
