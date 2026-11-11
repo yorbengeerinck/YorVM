@@ -403,9 +403,11 @@ weten waar het mis kan gaan.
   geen autologon, geen OOBE-instellingen. Windows bewaart het zelf voor de
   stappen na de eerste herstart, dus op latere starten is het niet nodig.
   Nieuwe test `manual_windows_xml_installs_drivers_and_bypass_only_when_needed`.
-- **Nog te bevestigen op een echte installatie:** dat `FirstLogonCommands` ook
-  draait als de gebruiker zijn account zelf aanmaakt. De XML en de opdracht
-  zijn getest; het gedrag in Windows Setup nog niet.
+- **Bevestigd op 11 november 2026 (echte installatie):** Windows 11 25H2 via
+  een gewone Setup (account door de gebruiker zelf aangemaakt, WHPX, TPM 2.0).
+  `FirstLogonCommands` draaide: `C:\ProgramData\YorVM\yorvm-guest.log` bevat
+  `virtio-win-guest-tools: exitcode 0` en `Setup klaar`. Nog te meten:
+  Apparaatbeheer zonder uitroeptekens en automatisch schermformaat.
 - **Bestaande VM's:** een VM die al zonder drivers is geïnstalleerd, krijgt
   ze alleen via "Installeer YorVM.cmd" op het YORVMTOOLS-station.
 - **Les:** een test die controleert of iets bestaat, bewijst niet dat het
