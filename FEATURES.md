@@ -64,7 +64,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Opdrachtregel (CLI) | ✅ VBoxManage | ✅ vmrun | ✅ yorvm-cli |
 | REST-API / scripting | beperkt | ✅ (Pro) | 🗺️ golf 3 |
 | Automatische Windows/Linux-installatie (unattended) | ✅ | ✅ (Easy Install) | 🧪 Windows 10/11 (x64/ARM), Ubuntu, Debian |
-| Automatische updates | ✅ | ❌ (kapot sinds Broadcom) | 🧪 ondertekend (Tauri-updater); werkt zodra releases publiek staan |
+| Automatische updates | ✅ | ❌ (kapot sinds Broadcom) | 🧪 gepland voor golf 4 (ondertekend, Tauri-updater; testbaar na een publieke release) |
 | PCI/GPU-doorgifte | ❌ | ❌ | 🗺️ golf 4 (Linux-host, VFIO) |
 | Zelftest van de computer (echte proef-VM, rapport om door te sturen) | ❌ | ❌ | ✅ |
 
@@ -72,7 +72,9 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 1 (klaar):** hernoemen naar YorVM, instellingen wijzigen, klonen (volledig/gekoppeld), import uit VirtualBox/VMware/OVA/Hyper-V, export naar alle formaten, port forwarding, netwerk uit, schijfcontrole en -herstel, vangnet-snapshots, gedeeld klembord, eigen QEMU-argumenten.
 
-**Golf 2 (gebouwd; het bewijs op echte hardware loopt, zie [docs/TESTLIJST-GOLF2.md](docs/TESTLIJST-GOLF2.md)):** YorNet (eigen virtuele netwerken + editor), meerdere netwerkkaarten, bridged netwerk, USB-doorgifte, gedeelde mappen, geluid, automatische schermresolutie, versleutelde VM's, snapshot-boom, automatische installatie, ondertekende updates.
+**Golf 2 (gebouwd; het bewijs op echte hardware loopt, zie [docs/TESTLIJST-GOLF2.md](docs/TESTLIJST-GOLF2.md)):** YorNet (eigen virtuele netwerken + editor), meerdere netwerkkaarten, bridged netwerk, USB-doorgifte, gedeelde mappen, geluid, automatische schermresolutie, versleutelde VM's, snapshot-boom, automatische installatie.
+
+**Golf 4 (voorlopig, laatste versie van de app):** automatische updates via de Tauri-updater. De ondertekening staat klaar; testen kan pas met een publieke release met `latest.json`.
 
 **Golf 3:** 3D-versnelling, meerdere schermen, drag-and-drop, REST-API, thema's en aanpasbare layout.
 

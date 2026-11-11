@@ -57,9 +57,9 @@ adres van je router krijgen.
 Voeg een map toe aan de VM. Verwacht: in de VM verschijnt hij vanzelf als
 netwerkschijf. Maak er een bestand in en controleer of het op de computer staat.
 
-## 6. Updates
+## 6. Updates (verplaatst naar golf 4)
 
-Gaat pas werken als er een publieke release met `latest.json` bestaat
+Hoort niet meer bij golf 2. Gaat pas werken als er een publieke release met `latest.json` bestaat
 (nu 404, de repo is privaat). Test dan: oudere versie installeren, app
 openen, update aanbieden en installeren.
 
