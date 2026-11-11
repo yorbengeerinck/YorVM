@@ -5,7 +5,7 @@
 //! Elke functie hieronder is een "command" die de UI (ui/app.js) aanroept.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 
 use yorvm_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo, StartContext};
 use yorvm_core::yornet::{YorNet, YorNetKind, YorNetManager, YorNetStatus, YorNetStore};
@@ -26,6 +26,52 @@ struct AppState {
     passwords: Mutex<HashMap<String, String>>,
     /// Download van de virtio-win-cd (drivers voor Windows-VM's).
     guest_dl: std::sync::Arc<yorvm_core::guest::Download>,
+    /// Eén vaste QMP-verbinding per draaiende VM. QEMU neemt maar één client
+    /// tegelijk aan en lekt op Windows een socket per gesloten verbinding (F33),
+    /// dus we openen niet per aanroep een nieuwe.
+    qmp_pool: Mutex<HashMap<String, QmpSlot>>,
+    qmp_cv: Condvar,
+}
+
+struct QmpSlot {
+    port: u16,
+    conn: Option<Qmp>,
+    busy: bool,
+}
+
+/// Geleende QMP-verbinding; gaat bij het loslaten terug naar de pool
+/// (tenzij ze stuk is).
+struct QmpLease<'a> {
+    state: &'a AppState,
+    id: String,
+    port: u16,
+    conn: Option<Qmp>,
+}
+
+impl std::ops::Deref for QmpLease<'_> {
+    type Target = Qmp;
+    fn deref(&self) -> &Qmp {
+        self.conn.as_ref().unwrap()
+    }
+}
+
+impl std::ops::DerefMut for QmpLease<'_> {
+    fn deref_mut(&mut self) -> &mut Qmp {
+        self.conn.as_mut().unwrap()
+    }
+}
+
+impl Drop for QmpLease<'_> {
+    fn drop(&mut self) {
+        let conn = self.conn.take().filter(|c| !c.is_broken());
+        if let Some(slot) = self.state.qmp_pool.lock().unwrap().get_mut(&self.id) {
+            if slot.port == self.port {
+                slot.busy = false;
+                slot.conn = conn;
+            }
+        }
+        self.state.qmp_cv.notify_all();
+    }
 }
 
 impl AppState {
@@ -80,11 +126,15 @@ impl AppState {
             }
             false
         });
+        for id in &stopped {
+            self.forget_qmp(id);
+        }
         for id in stopped {
             self.passwords.lock().unwrap().remove(&id);
             self.release_bridge_if_unused(&id);
         }
         for (id, mode) in restart {
+            self.forget_qmp(&id);
             let Ok(vm) = self.store.get(&id) else { continue };
             let pw = self.passwords.lock().unwrap().get(&id).cloned();
             match self.start(&vm, false, mode, pw.as_deref()) {
@@ -103,13 +153,70 @@ impl AppState {
         launch::start_with(&self.store, &self.loc, &self.host, vm, boot_iso, mode, ctx)
     }
 
-    fn qmp(&self, id: &str) -> Result<Option<Qmp>, String> {
+    fn qmp(&self, id: &str) -> Result<Option<QmpLease<'_>>, String> {
         self.reap();
-        let port = self.running.lock().unwrap().get(id).map(|r| r.info.qmp_port);
-        match port {
-            Some(p) => Qmp::connect(p).map(Some).map_err(err),
-            None => Ok(None),
-        }
+        self.qmp_lease(id, true)
+    }
+
+    /// Zoals `qmp`, maar wacht niet als de verbinding bezig is (voor de lijst-poll).
+    fn try_qmp(&self, id: &str) -> Option<QmpLease<'_>> {
+        self.qmp_lease(id, false).ok().flatten()
+    }
+
+    fn qmp_lease(&self, id: &str, wait: bool) -> Result<Option<QmpLease<'_>>, String> {
+        let Some(port) = self.running.lock().unwrap().get(id).map(|r| r.info.qmp_port) else {
+            return Ok(None);
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+        let mut pool = self.qmp_pool.lock().unwrap();
+        let conn = loop {
+            let slot = pool.entry(id.to_string()).or_insert(QmpSlot { port, conn: None, busy: false });
+            if slot.port != port {
+                *slot = QmpSlot { port, conn: None, busy: false };
+            }
+            if !slot.busy {
+                slot.busy = true;
+                break slot.conn.take();
+            }
+            if !wait {
+                return Ok(None);
+            }
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err("QEMU is bezig, probeer het zo opnieuw".into());
+            }
+            pool = self.qmp_cv.wait_timeout(pool, left).unwrap().0;
+        };
+        drop(pool);
+        let conn = match conn {
+            Some(c) => c,
+            // De lijst-poll maakt zelf geen verbinding: die kan blijven hangen
+            // terwijl een andere client QEMU bezet houdt.
+            None if !wait => {
+                if let Some(slot) = self.qmp_pool.lock().unwrap().get_mut(id) {
+                    slot.busy = false;
+                }
+                self.qmp_cv.notify_all();
+                return Ok(None);
+            }
+            None => match Qmp::connect(port) {
+                Ok(c) => c,
+                Err(e) => {
+                    if let Some(slot) = self.qmp_pool.lock().unwrap().get_mut(id) {
+                        slot.busy = false;
+                    }
+                    self.qmp_cv.notify_all();
+                    return if wait { Err(err(e)) } else { Ok(None) };
+                }
+            },
+        };
+        Ok(Some(QmpLease { state: self, id: id.to_string(), port, conn: Some(conn) }))
+    }
+
+    /// Verbinding van een gestopte VM weggooien.
+    fn forget_qmp(&self, id: &str) {
+        self.qmp_pool.lock().unwrap().remove(id);
+        self.qmp_cv.notify_all();
     }
 }
 
@@ -177,7 +284,7 @@ async fn list_vms(app: tauri::AppHandle) -> Result<Vec<VmView>, String> {
             let rt = runtimes.get(&c.id).cloned();
             let paused = rt
                 .as_ref()
-                .and_then(|r| Qmp::connect(r.qmp_port).ok())
+                .and_then(|_| s.try_qmp(&c.id))
                 .and_then(|mut q| q.status().ok())
                 .is_some_and(|st| st == "paused");
             let mac_addresses = (0..c.nics().len()).map(|i| c.mac(i)).collect();
@@ -796,6 +903,8 @@ fn main() {
         nets: YorNetManager::default(),
         passwords: Mutex::new(HashMap::new()),
         guest_dl: Default::default(),
+        qmp_pool: Mutex::new(HashMap::new()),
+        qmp_cv: Condvar::new(),
     };
     // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
     if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
@@ -831,8 +940,11 @@ fn main() {
         // onzichtbare QEMU-processen achterblijven.
         if let tauri::RunEvent::Exit = event {
             let s = handle.state::<AppState>();
-            for (_, mut vm) in s.running.lock().unwrap().drain() {
-                if let Ok(mut q) = Qmp::connect(vm.info.qmp_port) {
+            let mut pool = s.qmp_pool.lock().unwrap();
+            for (id, mut vm) in s.running.lock().unwrap().drain() {
+                // De vaste verbinding hergebruiken: QEMU neemt maar één client aan.
+                let held = pool.remove(&id).and_then(|slot| slot.conn);
+                if let Some(mut q) = held.or_else(|| Qmp::connect(vm.info.qmp_port).ok()) {
                     let _ = q.quit();
                 }
                 let _ = vm.qemu.wait();

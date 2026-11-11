@@ -12,24 +12,43 @@ use crate::{Error, Result};
 pub struct Qmp {
     reader: BufReader<TcpStream>,
     writer: TcpStream,
+    broken: bool,
 }
 
 impl Qmp {
     pub fn connect(port: u16) -> Result<Self> {
-        let stream = TcpStream::connect(("127.0.0.1", port))?;
-        stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3))?;
+        // De begroeting kan wachten tot een andere client (b.v. de opstart-
+        // toetsen) klaar is: QEMU bedient er maar een tegelijk.
+        stream.set_read_timeout(Some(Duration::from_secs(60)))?;
         let writer = stream.try_clone()?;
-        let mut qmp = Qmp { reader: BufReader::new(stream), writer };
+        let mut qmp = Qmp { reader: BufReader::new(stream), writer, broken: false };
         // Begroeting lezen, dan capabilities onderhandelen.
         let greeting = qmp.read_message()?;
         if greeting.get("QMP").is_none() {
             return Err(Error::Qmp("geen QMP-begroeting ontvangen".into()));
         }
         qmp.execute("qmp_capabilities", None)?;
+        qmp.reader.get_ref().set_read_timeout(Some(Duration::from_secs(30)))?;
         Ok(qmp)
     }
 
+    /// True zodra de verbinding niet meer te vertrouwen is (I/O-fout, time-out of
+    /// gesloten). Zo'n verbinding mag niet hergebruikt worden.
+    pub fn is_broken(&self) -> bool {
+        self.broken
+    }
+
     fn read_message(&mut self) -> Result<Value> {
+        let r = self.read_message_inner();
+        if matches!(r, Err(Error::Io(_)) | Err(Error::Json(_))) || matches!(&r, Err(Error::Qmp(m)) if m == "verbinding gesloten") {
+            self.broken = true;
+        }
+        r
+    }
+
+    fn read_message_inner(&mut self) -> Result<Value> {
         let mut line = String::new();
         loop {
             line.clear();
@@ -61,7 +80,10 @@ impl Qmp {
         }
         let mut line = serde_json::to_string(&msg)?;
         line.push('\n');
-        self.writer.write_all(line.as_bytes())?;
+        if let Err(e) = self.writer.write_all(line.as_bytes()) {
+            self.broken = true;
+            return Err(e.into());
+        }
         loop {
             let resp = self.read_message()?;
             if let Some(r) = resp.get("return") {

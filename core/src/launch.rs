@@ -487,25 +487,16 @@ fn attempt(
         }
     };
 
+    // Windows-ISO's vragen "Press any key to boot from CD or DVD" en vallen na
+    // een paar seconden zonder toets terug. YorVM drukt die toets zelf, alleen
+    // kort na de start: Setup verschijnt pas veel later. Dit gebeurt over de
+    // verbinding die al open is (elke extra QMP-verbinding kost op Windows een
+    // lekkend socket in QEMU).
+    let mut key_presses = 0u64;
     if opts.boot_from_iso {
         q.boot_iso_only_once()?;
-        // Een Windows-ISO vraagt "Press any key to boot from CD or DVD" en
-        // valt na een paar seconden zonder toets terug. YorVM drukt die toets
-        // zelf, alleen kort na de start: Setup verschijnt pas veel later.
         if vm.windows_guest && opts.direct_kernel.is_none() {
-            let secs = if opts.accel == Some(crate::host::Accelerator::Tcg) { 40 } else { 10 };
-            let port = opts.qmp_port;
-            std::thread::spawn(move || {
-                for _ in 0..secs {
-                    std::thread::sleep(Duration::from_secs(1));
-                    match Qmp::connect(port) {
-                        Ok(mut c) => {
-                            let _ = c.send_key("ret");
-                        }
-                        Err(_) => break, // VM al gestopt
-                    }
-                }
-            });
+            key_presses = if opts.accel == Some(crate::host::Accelerator::Tcg) { 40 } else { 10 };
         }
     }
 
@@ -516,6 +507,17 @@ fn attempt(
         }
         _ => None,
     };
+
+    if key_presses > 0 {
+        std::thread::spawn(move || {
+            for _ in 0..key_presses {
+                std::thread::sleep(Duration::from_secs(1));
+                if q.send_key("ret").is_err() {
+                    break; // VM al gestopt
+                }
+            }
+        });
+    }
 
     // Luister naar gebeurtenissen: vraagt de guest om een reboot, onthoud dat.
     let restart_requested = Arc::new(AtomicBool::new(false));

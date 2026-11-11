@@ -471,9 +471,27 @@ weten waar het mis kan gaan.
   hoofdlus draait, maar de QMP-chardev leest niet. Even later (20:08) werkte
   "Afsluiten" in YorVM wel weer. Er draaide geen usbredirect en de lijst in de
   app toonde niets aangevinkt. De hangende toestand komt en gaat dus.
-- **Oorzaak:** nog niet bekend. Verdachten: de QMP-verbinding van de
-  doorgifte zelf (hoort aan het einde te sluiten), de usbredirect-hulpproces
-  dat de verbinding erft, of een achtergrondverbinding (events, status).
+- **Meting 2 (yorvm-usb2.ps1, 21:44 tot 21:45):** elke 2 seconden de QMP-poort
+  geprobeerd. Voor het aanvinken alles in orde, maar het aantal CLOSE_WAIT
+  bij QEMU liep van 10 naar 30 (ongeveer een erbij per 2 s) met 0 echte
+  verbindingen en geen usbredirect. Op het moment van aanvinken (usbredirect
+  start, 4 verbindingen) waren alle volgende probes time-outs.
+- **Oorzaak (aannemelijk):** QEMU op Windows sluit een QMP-socket die de client
+  al heeft gesloten niet af (CLOSE_WAIT blijft staan). YorVM opende voor elke
+  aanroep (lijst-poll, afsluiten, USB, de toetsdrukken bij de start) een nieuwe
+  verbinding, dus er lekt steeds een socket bij. Rond de 30 lekken stopt
+  QEMU's hoofdlus met het bedienen van nieuwe socketgebeurtenissen (waarschijnlijk
+  de grens van de Windows-wachtlijst), en de USB-doorgifte zelf zet het over de
+  rand. Daardoor werken terugnemen en Afsluiten niet meer. Niet los bewezen;
+  de test hieronder moet het laten zien.
+- **Oplossing:** YorVM houdt per VM een enkele vaste QMP-verbinding en zet
+  aanroepen achter elkaar (`QmpLease` in de app). De lijst-poll maakt zelf geen
+  verbinding meer. De opstarttoetsen voor Windows-ISO's gebruiken de verbinding
+  van de start, in plaats van elke seconde een nieuwe. Een stuk verbinding
+  wordt weggegooid en bij de volgende aanroep opnieuw gemaakt.
+- **Te testen:** voor en na een tijd draaien (5 minuten) mag het aantal
+  CLOSE_WAIT niet meer groeien; daarna USB aanvinken en weer uitvinken, en
+  Afsluiten. `diagnose\yorvm-usb2.ps1` laat dit zien.
 - **Meten:** `diagnose\yorvm-usb.ps1` voor en na de doorgifte draaien; het
   toont wie met de QMP-poort verbonden is en welke hulpprocessen draaien.
 - **Gevolg:** de gebruiker kan een doorgegeven USB-apparaat niet meer
