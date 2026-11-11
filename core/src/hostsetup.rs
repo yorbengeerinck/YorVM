@@ -532,10 +532,10 @@ pub fn ensure_bridge(host: &HostInfo, loc: &QemuLocator, vm_id: &str, nic: usize
 #[cfg(test)]
 mod tests {
     #[test]
-    fn unbridge_script_only_removes_the_physical_adapter_when_alone() {
+    fn unbridge_script_destroys_the_bridge_with_a_binding_fallback() {
         assert!(WINDOWS_UNBRIDGE.contains("param([string]$Phys, [string]$Taps)"));
+        assert!(WINDOWS_UNBRIDGE.contains("netsh bridge destroy $guid"));
         assert!(WINDOWS_UNBRIDGE.contains("Disable-NetAdapterBinding"));
-        assert!(WINDOWS_UNBRIDGE.contains("$_.Name -ne $Phys"));
         // geen taken zonder dat er een brug is: leeg = niets doen
         assert!(release_windows_bridge(&[], &["Wi-Fi".to_string()]).is_ok());
         assert!(release_windows_bridge(&["YorVM x 1".to_string()], &[]).is_ok());
