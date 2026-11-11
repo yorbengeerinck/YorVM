@@ -448,3 +448,27 @@ weten waar het mis kan gaan.
 - **Les:** een foutmelding over het netwerk wil niet zeggen dat het netwerk de
   oorzaak is. Meet eerst de verbindingen aan beide kanten voordat je een
   firewall of virusscanner de schuld geeft.
+
+## F33. Na USB-doorgifte weigert QEMU's beheerverbinding (QMP) nieuwe verbindingen (2026-11-11)
+
+- **Symptoom:** in een draaiende Windows 11-VM (WHPX) de USB-stick
+  doorgegeven met de USB-knop. De stick verscheen in de VM (Ventoy, H: en
+  I:). Daarna: terug aanvinken (teruggeven) gaf direct "No connection could be
+  made because the target machine actively refused it. (os error 10061)", twee
+  keer achter elkaar. De knop "Afsluiten" in YorVM deed ook niets meer. De
+  VM zelf liep gewoon, afsluiten vanuit Windows werkte.
+- **Wat dit betekent:** `usb_live` en "Afsluiten" openen elke keer een nieuwe
+  QMP-verbinding met `127.0.0.1:<qmp-poort>`. "Geweigerd" wil zeggen dat
+  niemand op die poort luistert. QEMU sluit bij een TCP-server zijn luisterpoort
+  zodra er een client verbonden is. Er hangt dus waarschijnlijk een verbinding
+  vast die na de doorgifte niet meer wordt losgelaten.
+- **Oorzaak:** nog niet bekend. Verdachten: de QMP-verbinding van de
+  doorgifte zelf (hoort aan het einde te sluiten), de usbredirect-hulpproces
+  dat de verbinding erft, of een achtergrondverbinding (events, status).
+- **Meten:** `diagnose\yorvm-usb.ps1` voor en na de doorgifte draaien; het
+  toont wie met de QMP-poort verbonden is en welke hulpprocessen draaien.
+- **Gevolg:** de gebruiker kan een doorgegeven USB-apparaat niet meer
+  terugnemen en de VM niet netjes via YorVM stoppen zolang dit niet is opgelost.
+- **Te controleren na het afsluiten van de VM:** of de stick dan weer op de
+  computer verschijnt.
+

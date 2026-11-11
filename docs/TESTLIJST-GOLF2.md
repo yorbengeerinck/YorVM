@@ -44,6 +44,11 @@ Steek een USB-stick in (geen toetsenbord of muis). Zet hem in de app aan bij
 de draaiende VM. Verwacht: de stick verschijnt in de VM als schijf, en is bij
 terugnemen weer beschikbaar in Windows. Test ook: aanzetten vóór het starten.
 
+**Resultaat 11 november 2026:** doorgeven werkt: een Ventoy-stick (234 GB)
+verscheen in de Windows-VM als H: en I:. Teruggeven mislukt, zie F33
+(QMP-verbinding geweigerd, "Afsluiten" doet ook niets). Status: niet geslaagd
+tot F33 is opgelost.
+
 ## 4. Bridged netwerk
 
 Deze computer heeft alleen wifi. Windows ondersteunt overbruggen van wifi
