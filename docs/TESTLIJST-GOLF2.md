@@ -27,14 +27,16 @@ YORVMTOOLS-station staat.
 eindigt op "Setup klaar" (virtio-win-guest-tools exitcode 0). Apparaatbeheer:
 geen problemen (alle categorieën dicht bij openen), beeldschermadapter is
 "Red Hat VirtIO GPU DOD controller", audio toont HD Audio-apparaten. Klok
-klopt. Nog te meten door de gebruiker: schermformaat past zich aan bij het
-vergroten van het venster, en of het beeld minder hapert.
+klopt. Schermformaat: Windows paste zich al voor het bureaublad aan de venstergrootte
+aan (gebruiker, 11 november 2026). Nog te meten: of het beeld minder hapert.
 
 ## 2. Geluid
 
 In de VM een video of toon afspelen. Verwacht: geluid op je standaardapparaat.
 Mislukt: noteer welk apparaat standaard staat (headset of luidsprekers) en
 stuur `qemu.log`.
+
+**Resultaat 11 november 2026:** geluid hoorbaar in de VM (gebruiker). Geslaagd.
 
 ## 3. USB-doorgifte (UsbDk)
 

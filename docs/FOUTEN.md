@@ -425,7 +425,7 @@ weten waar het mis kan gaan.
   haalde de Microsoft-verbindingscontrole zonder problemen op. Norton en de
   firewall blokkeerden niets. In de VM had de netwerkkaart een adres
   (10.0.2.15) en een gateway.
-- **Oorzaak (nog niet bewezen):** in de QEMU-opdracht stond geen `-rtc`. QEMU
+- **Oorzaak (waarschijnlijk, niet los gemeten):** in de QEMU-opdracht stond geen `-rtc`. QEMU
   geeft de hardwareklok dan als UTC door, terwijl Windows verwacht dat hij de
   lokale tijd toont. De klok in de VM wijkt daardoor af met het verschil met
   UTC (in België een uur). Microsoft-inloggen en tijdgevoelige controles
@@ -436,7 +436,12 @@ weten waar het mis kan gaan.
   inrichting die niet door het netwerkscherm komt.
 - **Oplossing:** `-rtc base=localtime` voor Windows-gasten
   (`core/src/qemu.rs`, test `windows_guests_get_a_local_time_clock`).
-- **Te bevestigen:** een nieuwe Windows-VM; staat de klok goed en komt de
+- **Bevestigd op 11 november 2026:** met `-rtc base=localtime` toegepast
+  werkte het internet in de nieuwe Windows-VM (inrichting kwam door het
+  netwerkscherm, surfen werkt) en de klok toonde de lokale tijd. Omdat de fix
+  samen met de nieuwe installatie werd getest, is niet los gemeten of alleen de
+  klok de oorzaak was. De fix blijft in elk geval correct.
+- **Oorspronkelijke controlevraag:** een nieuwe Windows-VM; staat de klok goed en komt de
   inrichting door het netwerkscherm? Zo niet, dan blijft dit een geldige
   verbetering en zoeken we verder: eerst IPv6 in de NAT (Windows kreeg alleen
   een lokaal IPv6-adres), dan de DNS-server van de NAT.
