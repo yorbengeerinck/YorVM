@@ -49,6 +49,10 @@ verscheen in de Windows-VM als H: en I:. Teruggeven mislukt, zie F33
 (QMP-verbinding geweigerd, "Afsluiten" doet ook niets). Status: niet geslaagd
 tot F33 is opgelost.
 
+**Hertest 11 november 2026, 22:04 (na F33-fix):** aanvinken en uittrekken
+werken nu. CLOSE_WAIT bleef op 2 staan (eerst groei naar 30). Status: geslaagd.
+Nog los te proberen: "Afsluiten" na de doorgifte, en aanzetten vóór het starten.
+
 ## 4. Bridged netwerk
 
 Deze computer heeft alleen wifi. Windows ondersteunt overbruggen van wifi

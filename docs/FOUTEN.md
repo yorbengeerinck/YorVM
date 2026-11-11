@@ -489,6 +489,9 @@ weten waar het mis kan gaan.
   verbinding meer. De opstarttoetsen voor Windows-ISO's gebruiken de verbinding
   van de start, in plaats van elke seconde een nieuwe. Een stuk verbinding
   wordt weggegooid en bij de volgende aanroep opnieuw gemaakt.
+- **Bevestigd (22:04):** met de vaste verbinding blijft CLOSE_WAIT op 2 en
+  werken aanvinken en uittrekken. De time-outs van de probe zijn verwacht
+  (QEMU bedient maar een QMP-client tegelijk).
 - **Te testen:** voor en na een tijd draaien (5 minuten) mag het aantal
   CLOSE_WAIT niet meer groeien; daarna USB aanvinken en weer uitvinken, en
   Afsluiten. `diagnose\yorvm-usb2.ps1` laat dit zien.
