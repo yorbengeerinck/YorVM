@@ -5541,6 +5541,7 @@ dependencies = [
 name = "yorvm-core"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "dav-server",
  "dirs",
  "getrandom 0.4.3",

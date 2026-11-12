@@ -31,6 +31,8 @@ struct AppState {
     /// dus we openen niet per aanroep een nieuwe.
     qmp_pool: Mutex<HashMap<String, QmpSlot>>,
     qmp_cv: Condvar,
+    /// Lokale REST-API (alleen als de gebruiker die aanzet).
+    api: Mutex<Option<yorvm_core::restapi::ApiServer>>,
 }
 
 struct QmpSlot {
@@ -366,22 +368,26 @@ async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Opt
     // Opstarten kan even duren (swtpm, terugval naar TCG); niet op de UI-thread.
     tauri::async_runtime::spawn_blocking(move || {
         let s = app.state::<AppState>();
-        s.reap();
-        if s.running.lock().unwrap().contains_key(&id) {
-            return Err("VM draait al".into());
-        }
-        let vm = s.store.get(&id).map_err(err)?;
         let mode = if window.unwrap_or(false) { DisplayMode::Window } else { DisplayMode::InApp };
-        let run = s.start(&vm, boot_iso, mode, password.as_deref()).map_err(err)?;
-        if let (true, Some(pw)) = (vm.encrypted, password) {
-            s.passwords.lock().unwrap().insert(id.clone(), pw);
-        }
-        let info = run.info.clone();
-        s.running.lock().unwrap().insert(id, run);
-        Ok(info)
+        start_now(&s, &id, boot_iso, mode, password)
     })
     .await
     .map_err(err)?
+}
+
+fn start_now(s: &AppState, id: &str, boot_iso: bool, mode: DisplayMode, password: Option<String>) -> Result<RuntimeInfo, String> {
+    s.reap();
+    if s.running.lock().unwrap().contains_key(id) {
+        return Err("VM draait al".into());
+    }
+    let vm = s.store.get(id).map_err(err)?;
+    let run = s.start(&vm, boot_iso, mode, password.as_deref()).map_err(err)?;
+    if let (true, Some(pw)) = (vm.encrypted, password) {
+        s.passwords.lock().unwrap().insert(id.to_string(), pw);
+    }
+    let info = run.info.clone();
+    s.running.lock().unwrap().insert(id.to_string(), run);
+    Ok(info)
 }
 
 #[tauri::command]
@@ -398,25 +404,27 @@ async fn stop_vm(app: tauri::AppHandle, id: String, force: bool) -> Result<(), S
 /// proces faalt (WHPX op Windows).
 #[tauri::command]
 async fn reset_vm(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    blocking(app, move |s| {
-        let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
-        q.reset().map_err(err)?;
-        // Wachten tot het oude proces weg is, dan meteen herstarten.
-        for _ in 0..100 {
-            let gone = s.running.lock().unwrap().get_mut(&id).is_none_or(|v| !v.alive());
-            if gone {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
+    blocking(app, move |s| reset_now(s, &id)).await
+}
+
+fn reset_now(s: &AppState, id: &str) -> Result<(), String> {
+    let mut q = s.qmp(id)?.ok_or("VM draait niet")?;
+    q.reset().map_err(err)?;
+    drop(q);
+    // Wachten tot het oude proces weg is, dan meteen herstarten.
+    for _ in 0..100 {
+        let gone = s.running.lock().unwrap().get_mut(id).is_none_or(|v| !v.alive());
+        if gone {
+            break;
         }
-        s.reap();
-        if s.running.lock().unwrap().contains_key(&id) {
-            Ok(())
-        } else {
-            Err("herstarten mislukt; zie qemu.log in de map van de VM".into())
-        }
-    })
-    .await
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    s.reap();
+    if s.running.lock().unwrap().contains_key(id) {
+        Ok(())
+    } else {
+        Err("herstarten mislukt; zie qemu.log in de map van de VM".into())
+    }
 }
 
 /// Pad naar het QEMU-logbestand van een VM (voor probleemoplossing).
@@ -477,32 +485,33 @@ async fn snapshot_tree(app: tauri::AppHandle, id: String) -> Result<Vec<yorvm_co
 /// anders offline via qemu-img.
 #[tauri::command]
 async fn snapshot(app: tauri::AppHandle, id: String, action: String, name: String, password: Option<String>) -> Result<(), String> {
-    blocking(app, move |s| {
-        match s.qmp(&id)? {
-            Some(mut q) => {
-                match action.as_str() {
-                    "create" => q.save_snapshot(&name).map_err(err)?,
-                    "apply" => {
-                        // Vangnet: eerst de huidige toestand bewaren
-                        let safety = yorvm_core::store::safety_snapshot_name();
-                        q.save_snapshot(&safety).map_err(err)?;
-                        s.store.snapshot_event(&id, "create", &safety);
-                        q.load_snapshot(&name).map_err(err)?
-                    }
-                    "delete" => {
-                        yorvm_core::qmp::check_name(&name).map_err(err)?;
-                        q.hmp(&format!("delvm {name}")).map_err(err)?;
-                    }
-                    _ => return Err("onbekende actie".into()),
+    blocking(app, move |s| snapshot_now(s, &id, &action, &name, password.as_deref())).await
+}
+
+fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Option<&str>) -> Result<(), String> {
+    match s.qmp(id)? {
+        Some(mut q) => {
+            match action {
+                "create" => q.save_snapshot(name).map_err(err)?,
+                "apply" => {
+                    // Vangnet: eerst de huidige toestand bewaren
+                    let safety = yorvm_core::store::safety_snapshot_name();
+                    q.save_snapshot(&safety).map_err(err)?;
+                    s.store.snapshot_event(id, "create", &safety);
+                    q.load_snapshot(name).map_err(err)?
                 }
-                s.store.snapshot_event(&id, &action, &name);
-                Ok(())
+                "delete" => {
+                    yorvm_core::qmp::check_name(name).map_err(err)?;
+                    q.hmp(&format!("delvm {name}")).map_err(err)?;
+                }
+                _ => return Err("onbekende actie".into()),
             }
-            None if action == "apply" => s.store.apply_snapshot_safely_with_password(&id, &name, &s.loc, password.as_deref()).map(|_| ()).map_err(err),
-            None => s.store.offline_snapshot_with_password(&id, &action, &name, &s.loc, password.as_deref()).map_err(err),
+            s.store.snapshot_event(id, action, name);
+            Ok(())
         }
-    })
-    .await
+        None if action == "apply" => s.store.apply_snapshot_safely_with_password(id, name, &s.loc, password).map(|_| ()).map_err(err),
+        None => s.store.offline_snapshot_with_password(id, action, name, &s.loc, password).map_err(err),
+    }
 }
 
 #[tauri::command]
@@ -594,6 +603,20 @@ async fn import_vm(app: tauri::AppHandle, path: String, name: String) -> Result<
             .map_err(err);
         let _ = std::fs::remove_dir_all(&scratch);
         result
+    })
+    .await
+}
+
+/// Gesleepte bestanden naar de uitwisselmap van de VM kopiëren.
+#[tauri::command]
+async fn drop_files(app: tauri::AppHandle, id: String, paths: Vec<String>) -> Result<Vec<String>, String> {
+    blocking(app, move |s| {
+        let vm = s.store.get(&id).map_err(err)?;
+        if !vm.exchange {
+            return Err("zet de uitwisselmap aan bij Instellingen (tabblad Beeld), met de VM uit".into());
+        }
+        let paths: Vec<std::path::PathBuf> = paths.into_iter().map(Into::into).collect();
+        yorvm_core::exchange::copy_in(&s.store.vm_dir(&id), &paths).map_err(err)
     })
     .await
 }
@@ -890,6 +913,143 @@ async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id:
     .await
 }
 
+// ---------- Lokale REST-API ----------
+
+struct AppApi(tauri::AppHandle);
+
+impl yorvm_core::restapi::ApiBackend for AppApi {
+    fn list(&self) -> Result<serde_json::Value, yorvm_core::restapi::ApiError> {
+        let s = self.0.state::<AppState>();
+        s.reap();
+        let running: Vec<String> = s.running.lock().unwrap().keys().cloned().collect();
+        let vms = s.store.list().map_err(|e| ApiError::Bad(err(e)))?;
+        Ok(serde_json::Value::Array(
+            vms.iter()
+                .map(|v| serde_json::json!({
+                    "id": v.id, "name": v.name, "running": running.contains(&v.id),
+                    "arch": v.arch, "cpus": v.cpus, "memory_mb": v.memory_mb, "encrypted": v.encrypted,
+                }))
+                .collect(),
+        ))
+    }
+
+    fn get(&self, id: &str) -> Result<serde_json::Value, ApiError> {
+        let s = self.0.state::<AppState>();
+        s.reap();
+        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        let rt = s.running.lock().unwrap().get(id).map(|r| r.info.clone());
+        let mut v = serde_json::to_value(&vm).map_err(|e| ApiError::Bad(err(e)))?;
+        v["running"] = rt.is_some().into();
+        if let Some(r) = rt {
+            v["accelerator"] = r.accelerator.into();
+        }
+        Ok(v)
+    }
+
+    fn action(&self, id: &str, action: &str, body: &serde_json::Value) -> Result<serde_json::Value, ApiError> {
+        let s = self.0.state::<AppState>();
+        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        let bad = ApiError::Bad;
+        match action {
+            "start" => {
+                if vm.encrypted {
+                    return Err(bad("een versleutelde VM start niet via de API; start hem in de app".into()));
+                }
+                let mode = if body["headless"].as_bool().unwrap_or(false) { DisplayMode::Headless } else { DisplayMode::InApp };
+                start_now(&s, id, body["boot_iso"].as_bool().unwrap_or(false), mode, None).map_err(bad)?;
+            }
+            "stop" | "force-stop" | "pause" | "resume" => {
+                let mut q = s.qmp(id).map_err(bad)?.ok_or_else(|| ApiError::Bad("VM draait niet".into()))?;
+                match action {
+                    "stop" => q.powerdown(),
+                    "force-stop" => q.quit(),
+                    "pause" => q.pause(),
+                    _ => q.resume(),
+                }
+                .map_err(|e| ApiError::Bad(err(e)))?;
+            }
+            "reset" => reset_now(&s, id).map_err(bad)?,
+            _ => return Err(ApiError::NotFound("onbekende actie".into())),
+        }
+        Ok(serde_json::json!({ "ok": true }))
+    }
+
+    fn snapshots(&self, id: &str) -> Result<serde_json::Value, ApiError> {
+        let s = self.0.state::<AppState>();
+        s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        let names = s.store.list_snapshots(id, &s.loc).map_err(|e| ApiError::Bad(err(e)))?;
+        Ok(serde_json::json!(names))
+    }
+
+    fn snapshot(&self, id: &str, action: &str, name: &str) -> Result<serde_json::Value, ApiError> {
+        let s = self.0.state::<AppState>();
+        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        if vm.encrypted {
+            return Err(ApiError::Bad("een versleutelde VM heeft een wachtwoord nodig; gebruik de app".into()));
+        }
+        snapshot_now(&s, id, action, name, None).map_err(ApiError::Bad)?;
+        Ok(serde_json::json!({ "ok": true }))
+    }
+}
+
+use yorvm_core::restapi::ApiError;
+
+#[derive(Serialize)]
+struct ApiView {
+    enabled: bool,
+    running: bool,
+    port: u16,
+    token: String,
+    url: String,
+}
+
+fn api_view(s: &AppState) -> Result<ApiView, String> {
+    let c = yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?;
+    let running = s.api.lock().unwrap().is_some();
+    Ok(ApiView { enabled: c.enabled, running, port: c.port, url: format!("http://127.0.0.1:{}/v1", c.port), token: c.token })
+}
+
+/// Zet de API aan of uit volgens het configuratiebestand.
+fn apply_api(app: &tauri::AppHandle) -> Result<(), String> {
+    let s = app.state::<AppState>();
+    let c = yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?;
+    let mut slot = s.api.lock().unwrap();
+    *slot = None; // stopt een draaiende server
+    if c.enabled {
+        let srv = yorvm_core::restapi::ApiServer::start(c.port, c.token, std::sync::Arc::new(AppApi(app.clone()))).map_err(err)?;
+        *slot = Some(srv);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_api(app: tauri::AppHandle) -> Result<ApiView, String> {
+    blocking(app, |s| api_view(s)).await
+}
+
+/// `enabled` zet de API aan of uit; `rotate` maakt een nieuw token.
+#[tauri::command]
+async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<ApiView, String> {
+    let handle = app.clone();
+    blocking(app, move |s| {
+        let mut c = yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?;
+        c.enabled = enabled;
+        if rotate {
+            c.rotate();
+        }
+        c.save(s.store.root()).map_err(err)?;
+        let result = apply_api(&handle);
+        if result.is_err() {
+            // Poort bezet o.i.d.: terug naar uit, zodat de schakelaar de waarheid zegt.
+            c.enabled = false;
+            let _ = c.save(s.store.root());
+        }
+        result?;
+        api_view(s)
+    })
+    .await
+}
+
 // ---------- Updates van YorVM zelf ----------
 
 #[derive(Serialize)]
@@ -934,6 +1094,7 @@ fn main() {
         guest_dl: Default::default(),
         qmp_pool: Mutex::new(HashMap::new()),
         qmp_cv: Condvar::new(),
+        api: Mutex::new(None),
     };
     // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
     if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
@@ -955,14 +1116,17 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             host_info, list_templates, list_vms, create_vm, start_vm, stop_vm,
             pause_vm, reset_vm, log_path, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
-            get_vm, update_vm, clone_vm, inspect_import, import_vm, test_start_vm, apply_recipe, export_vm, check_disk,
+            get_vm, update_vm, clone_vm, inspect_import, import_vm, drop_files, test_start_vm, apply_recipe, export_vm, check_disk,
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest
+            run_selftest, get_api, set_api
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
+
+    // De API start alleen als de gebruiker hem heeft aangezet.
+    let _ = apply_api(app.handle());
 
     app.run(|handle, event| {
         // Bij afsluiten van YorVM: draaiende VM's hard stoppen, zodat er geen

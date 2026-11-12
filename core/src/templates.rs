@@ -146,6 +146,7 @@ impl Template {
             auto_resize: true,
             encrypted: false,
             unattended_pending: false,
+            exchange: false,
         }
     }
 }

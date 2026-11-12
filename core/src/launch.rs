@@ -187,6 +187,15 @@ pub fn start_with(
     ctx: StartContext,
 ) -> Result<RunningVm> {
     let dir = store.vm_dir(&vm.id);
+    // Met uitwisselmap erbij is dat voor de rest van de start gewoon een extra
+    // gedeelde map.
+    let with_exchange;
+    let vm = if vm.exchange {
+        with_exchange = crate::exchange::with_exchange_share(vm, &dir)?;
+        &with_exchange
+    } else {
+        vm
+    };
     // Gewoon "Starten": is de schijf nog leeg en zit er een ISO in, dan start
     // de VM vanzelf van de ISO (installatie). Specialisten kunnen een
     // geïnstalleerde VM eenmalig van de ISO starten (boot_iso = true).

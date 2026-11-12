@@ -4,6 +4,7 @@
 //! eromheen. Zo is er één codebase, met per platform een eigen native build.
 
 pub mod devices;
+pub mod exchange;
 pub mod disk;
 pub mod guest;
 pub mod host;
@@ -14,6 +15,7 @@ pub mod macnat;
 pub mod macusb;
 pub mod qemu;
 pub mod qmp;
+pub mod restapi;
 pub mod selftest;
 pub mod share;
 pub mod store;

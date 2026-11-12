@@ -205,6 +205,10 @@ pub struct VmConfig {
     /// Er staat een automatische installatie klaar voor de volgende start vanaf ISO.
     #[serde(default)]
     pub unattended_pending: bool,
+    /// Uitwisselmap: bestanden die je op het VM-venster sleept komen daar
+    /// terecht, en de VM ziet de map als gedeelde map "Uitwisselen".
+    #[serde(default)]
+    pub exchange: bool,
 }
 
 impl VmConfig {
@@ -335,7 +339,7 @@ mod tests {
         assert_eq!(serde_json::to_string(&NetMode::Yornet("yornet8".into())).unwrap(), r#"{"yornet":"yornet8"}"#);
         // Oude vm.json zonder nieuwe velden blijft laden.
         let mut v = serde_json::to_value(crate::templates::find("linux-x86").unwrap().instantiate("x")).unwrap();
-        for k in ["extra_nics", "usb_devices", "shares", "sound", "auto_resize", "encrypted", "unattended_pending"] {
+        for k in ["extra_nics", "usb_devices", "shares", "sound", "auto_resize", "encrypted", "unattended_pending", "exchange"] {
             v.as_object_mut().unwrap().remove(k);
         }
         let vm: VmConfig = serde_json::from_value(v).unwrap();

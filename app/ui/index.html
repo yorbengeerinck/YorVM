@@ -13,6 +13,7 @@
     <button id="btn-import" class="wide">Importeren…</button>
     <button id="btn-nets" class="wide">🌐 YorNet-editor</button>
     <button id="btn-selftest" class="wide">🩺 Zelftest</button>
+    <button id="btn-prefs" class="wide">⚙ Voorkeuren</button>
     <nav id="vm-list" class="vm-list"></nav>
     <footer id="host-line" class="host-line"></footer>
   </aside>
@@ -236,6 +237,8 @@
       <div class="tab hidden" data-tab="beeld">
         <label class="check big"><input type="checkbox" id="s-sound"> Geluid (luidsprekers en microfoon)</label>
         <label class="check big"><input type="checkbox" id="s-resize"> Schermresolutie automatisch aanpassen aan het venster</label>
+        <label class="check big"><input type="checkbox" id="s-exchange"> Bestanden slepen: uitwisselmap (sleep bestanden op het venster van de VM)</label>
+        <p class="muted small">Gesleepte bestanden worden gekopieerd naar een map die de VM als gedeelde map "Uitwisselen" ziet (zie Gedeelde mappen bij een draaiende VM). Aanpassen kan alleen als de VM uit staat; de VM heeft een NAT-netwerkkaart nodig.</p>
         <p class="muted small">Automatisch aanpassen werkt met de virtio-GPU-driver: standaard in Linux, in Windows via de virtio-win-drivers + SPICE-guest-tools.</p>
       </div>
       <div class="tab hidden" data-tab="geavanceerd">
@@ -266,6 +269,41 @@
         <button type="button" class="cancel">Annuleren</button>
         <button type="submit" class="primary" id="c-go">Klonen</button>
       </div>
+    </form>
+  </dialog>
+
+  <div id="drop-hint" class="drop-hint hidden">Laat los om te kopiëren naar de uitwisselmap van de VM</div>
+
+  <!-- Voorkeuren -->
+  <dialog id="prefs-dialog">
+    <form method="dialog">
+      <h2>Voorkeuren</h2>
+      <h3>Uiterlijk</h3>
+      <label>Thema
+        <select id="p-theme"><option value="auto">Automatisch (volgt Windows, macOS of Linux)</option><option value="light">Licht</option><option value="dark">Donker</option></select>
+      </label>
+      <label>Accentkleur
+        <select id="p-accent"><option value="blue">Blauw</option><option value="green">Groen</option><option value="purple">Paars</option><option value="orange">Oranje</option></select>
+      </label>
+      <label>Breedte van de zijbalk
+        <select id="p-side"><option value="narrow">Smal</option><option value="normal">Normaal</option><option value="wide">Breed</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="p-compact"> Compacte weergave (minder witruimte)</label>
+
+      <h3>Scripting (REST-API)</h3>
+      <p class="muted small">Laat scripts op deze computer YorVM besturen: VM's starten, stoppen, pauzeren en snapshots maken. Alleen bereikbaar vanaf deze computer en alleen met het token hieronder.</p>
+      <label class="check"><input type="checkbox" id="p-api"> REST-API aan</label>
+      <div id="p-api-info" class="hidden">
+        <label>Adres <input id="p-api-url" readonly></label>
+        <label>Token <input id="p-api-token" readonly></label>
+        <div class="row">
+          <button type="button" id="p-api-copy" class="mini">Token kopiëren</button>
+          <button type="button" id="p-api-rotate" class="mini">Nieuw token maken</button>
+        </div>
+        <pre class="muted small" id="p-api-example"></pre>
+      </div>
+      <p id="p-error" class="error"></p>
+      <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
     </form>
   </dialog>
 

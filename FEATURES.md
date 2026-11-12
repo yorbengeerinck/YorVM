@@ -53,16 +53,16 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Gedeelde mappen | ✅ | ✅ | ✅ virtio-9p (Linux-guests) + WebDAV (elke guest, elke host); bij automatische installatie meteen gekoppeld |
 | Guest-drivers (zoals Guest Additions / VMware Tools) | handmatig | handmatig of automatisch | 🧪 Windows: virtio-win wordt opgehaald en vanzelf geïnstalleerd, ook bij een zelf doorlopen installatie (sinds 11 nov.; nog te bevestigen op een echte installatie); Linux: standaard aanwezig |
 | USB-doorgifte | ✅ (Extension Pack) | ✅ | 🧪 bij start en live, zonder extra pakket. Windows: apparaat wordt uitgeleend (UsbDk op x64, usbipd-win op ARM64; geen driverwissel), installer regelt alles |
-| Slepen en neerzetten van bestanden | ✅ | ✅ | 🗺️ golf 3 |
+| Slepen en neerzetten van bestanden | ✅ | ✅ | 🧪 sleep op het venster; bestanden komen in een uitwisselmap die de VM als gedeelde map ziet (aan te zetten per VM; nog te bewijzen op de laptop) |
 | Automatische schermresolutie | ✅ | ✅ | 🧪 (VNC SetDesktopSize + virtio-GPU) |
 | Geluid | ✅ | ✅ | 🧪 (HDA op x86, USB-audio op ARM; backend per OS automatisch) |
-| 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 3 (virgl / venus) |
-| Meerdere schermen | ✅ | ✅ | 🗺️ golf 3 |
+| 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 3 (virgl / venus); nog niet gebouwd: vraagt een grafische host-omgeving die hier niet te testen is |
+| Meerdere schermen | ✅ | ✅ | 🗺️ golf 3; nog niet gebouwd: vraagt een weergave per scherm (zie vloeiend scherm) |
 | Seamless / Unity-modus | ✅ | ✅ (Windows) | 🗺️ golf 4 |
 | Versleutelde VM's | ✅ | ✅ | ✅ qcow2 + LUKS (AES-256), wachtwoord nooit opgeslagen |
 | Snapshot-boom (vertakkingen) visueel | ✅ | ✅ | ✅ |
 | Opdrachtregel (CLI) | ✅ VBoxManage | ✅ vmrun | ✅ yorvm-cli |
-| REST-API / scripting | beperkt | ✅ (Pro) | 🗺️ golf 3 |
+| REST-API / scripting | beperkt | ✅ (Pro) | 🧪 lokale API op 127.0.0.1 met token (VM's starten, stoppen, pauzeren, snapshots); standaard uit, aan te zetten bij Voorkeuren |
 | Automatische Windows/Linux-installatie (unattended) | ✅ | ✅ (Easy Install) | 🧪 Windows 10/11 (x64/ARM), Ubuntu, Debian |
 | Automatische updates | ✅ | ❌ (kapot sinds Broadcom) | 🧪 gepland voor golf 4 (ondertekend, Tauri-updater; testbaar na een publieke release) |
 | PCI/GPU-doorgifte | ❌ | ❌ | 🗺️ golf 4 (Linux-host, VFIO) |
@@ -76,7 +76,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 4 (voorlopig, laatste versie van de app):** automatische updates via de Tauri-updater. De ondertekening staat klaar; testen kan pas met een publieke release met `latest.json`.
 
-**Golf 3:** 3D-versnelling, meerdere schermen, drag-and-drop, REST-API, thema's en aanpasbare layout.
+**Golf 3:** REST-API, drag-and-drop en thema's met aanpasbare layout zijn gebouwd (zie de tabel); 3D-versnelling en meerdere schermen volgen met het vloeiende scherm, omdat ze dezelfde weergave nodig hebben.
 
 **Golf 3, vloeiend scherm in de app.** Het scherm in de app loopt nu via VNC
 (QEMU naar noVNC). Dat hapert soms, ook met de virtio-beelddriver in de

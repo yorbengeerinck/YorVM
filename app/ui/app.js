@@ -458,6 +458,7 @@ $('t-settings').onclick = async () => {
   $('s-name').value = v.name;
   $('s-iso').value = v.iso ?? '';
   $('s-clipboard').checked = v.clipboard;
+  $('s-exchange').checked = !!v.exchange;
   $('s-notes').value = v.notes ?? '';
   $('s-cpus').value = v.cpus;
   $('s-mem').value = v.memory_mb;
@@ -505,6 +506,7 @@ $('set-form').onsubmit = async (e) => {
     name: $('s-name').value.trim(),
     iso: $('s-iso').value.trim() || null,
     clipboard: $('s-clipboard').checked,
+    exchange: $('s-exchange').checked,
     notes: $('s-notes').value,
     cpus: +$('s-cpus').value,
     memory_mb: +$('s-mem').value,
@@ -601,7 +603,7 @@ $('btn-import').onclick = async () => {
   $('i-plan').querySelectorAll('dd').forEach((dd, i) => (dd.textContent = rows[i][1]));
   const STATUS = { native: 'Native', adapted: 'Aangepast', conditional: 'Voorwaardelijk', unsupported: 'Niet ondersteund' };
   $('i-report').innerHTML = (plan.report ?? []).map((r) =>
-    `<tr><td>${esc(r.area)}</td><td><span class="badge ${esc(r.status)}">${STATUS[r.status] ?? esc(r.status)}</span></td><td>${esc(r.detail)}</td></tr>`).join('');
+    `<tr><td>${esc(r.area)}</td><td><span class="cbadge ${esc(r.status)}">${STATUS[r.status] ?? esc(r.status)}</span></td><td>${esc(r.detail)}</td></tr>`).join('');
   const blocked = (plan.report ?? []).some((r) => r.status === 'unsupported');
   $('i-warnings').innerHTML = plan.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
   $('i-name').value = plan.name;
@@ -622,6 +624,71 @@ $('import-form').onsubmit = async (e) => {
   } catch (err) {
     $('i-error').textContent = String(err);
   }
+};
+
+// ---------- Bestanden slepen naar de uitwisselmap ----------
+function dropHint(on) { $('drop-hint').classList.toggle('hidden', !on); }
+if (T.event?.listen) {
+  T.event.listen('tauri://drag-enter', () => { if (selected) dropHint(true); });
+  T.event.listen('tauri://drag-leave', () => dropHint(false));
+  T.event.listen('tauri://drag-drop', async (e) => {
+    dropHint(false);
+    const paths = e.payload?.paths ?? [];
+    if (!selected || !paths.length) return;
+    try {
+      const names = await busy('Kopiëren naar de uitwisselmap…', invoke('drop_files', { id: selected, paths }));
+      toast(names.length ? `${names.length} item(s) staan klaar in de VM (gedeelde map Uitwisselen)` : 'Niets gekopieerd');
+    } catch (err) { toast(String(err), true); }
+  });
+}
+
+// ---------- Voorkeuren: thema, layout, REST-API ----------
+const PREF_KEYS = ['theme', 'accent', 'side', 'compact'];
+function loadPrefs() {
+  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false };
+  try { Object.assign(out, JSON.parse(localStorage.getItem('yorvm-prefs') || '{}')); } catch { /* geen opslag: standaard */ }
+  return out;
+}
+function applyPrefs(p) {
+  const r = document.documentElement;
+  if (p.theme === 'auto') r.removeAttribute('data-theme'); else r.dataset.theme = p.theme;
+  r.dataset.accent = p.accent;
+  r.dataset.side = p.side;
+  document.body.classList.toggle('compact', !!p.compact);
+}
+function savePrefs(p) {
+  try { localStorage.setItem('yorvm-prefs', JSON.stringify(Object.fromEntries(PREF_KEYS.map((k) => [k, p[k]])))); } catch { /* alleen niet bewaard */ }
+  applyPrefs(p);
+}
+applyPrefs(loadPrefs());
+
+function showApi(a) {
+  $('p-api').checked = a.enabled && a.running;
+  $('p-api-info').classList.toggle('hidden', !(a.enabled && a.running));
+  $('p-api-url').value = a.url;
+  $('p-api-token').value = a.token;
+  $('p-api-example').textContent = `curl -H "Authorization: Bearer ${a.token}" ${a.url}/vms`;
+}
+$('btn-prefs').onclick = async () => {
+  const p = loadPrefs();
+  $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact;
+  $('p-error').textContent = '';
+  try { showApi(await invoke('get_api')); } catch (err) { $('p-error').textContent = String(err); }
+  $('prefs-dialog').showModal();
+};
+for (const id of ['p-theme', 'p-accent', 'p-side', 'p-compact']) {
+  $(id).onchange = () => savePrefs({ theme: $('p-theme').value, accent: $('p-accent').value, side: $('p-side').value, compact: $('p-compact').checked });
+}
+async function setApi(enabled, rotate = false) {
+  $('p-error').textContent = '';
+  try { showApi(await invoke('set_api', { enabled, rotate })); }
+  catch (err) { $('p-error').textContent = String(err); $('p-api').checked = false; $('p-api-info').classList.add('hidden'); }
+}
+$('p-api').onchange = () => setApi($('p-api').checked);
+$('p-api-rotate').onclick = () => setApi(true, true);
+$('p-api-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('p-api-token').value); toast('Token gekopieerd'); }
+  catch { $('p-api-token').select(); toast('Selecteer het token en kopieer het met Ctrl+C'); }
 };
 
 // ---------- Teststart na import ----------
