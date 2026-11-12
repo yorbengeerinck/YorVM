@@ -786,9 +786,31 @@ function updateScreen(vm) {
   rfb.addEventListener('credentialsrequired', () => rfb.sendCredentials({ password: vnc.password }));
   rfb.addEventListener('clipboard', (e) => {
     $('clip-text').value = e.detail.text;
-    $('clip-panel').classList.remove('hidden');
+    // Automatisch naar het klembord van je eigen pc (alleen als gedeeld klembord aan staat).
+    if (current()?.clipboard) hostClip(e.detail.text);
+    else $('clip-panel').classList.remove('hidden');
   });
 }
+// Klembord automatisch gelijk houden: VM -> pc zodra je in de VM kopieert,
+// pc -> VM zodra je naar het VM-scherm gaat (focus), zodat plakken gewoon werkt.
+let lastClip = '';
+async function hostClip(text) {
+  if (!text || text === lastClip) return;
+  lastClip = text;
+  try { await navigator.clipboard.writeText(text); }
+  catch { $('clip-panel').classList.remove('hidden'); } // geen toegang: het veld blijft als vangnet
+}
+async function pushHostClip() {
+  const vm = current();
+  if (!rfb || !vm?.clipboard) return;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && text !== lastClip) { lastClip = text; rfb.clipboardPasteFrom(text); }
+  } catch { /* geen toegang tot het klembord van de pc: handmatig veld blijft werken */ }
+}
+$('screen').addEventListener('mouseenter', pushHostClip);
+$('screen').addEventListener('focusin', pushHostClip);
+window.addEventListener('focus', pushHostClip);
 // Bij elke wijziging van de venstergrootte (of van het schermvak) de schaal
 // opnieuw berekenen en, als dat aan staat, de VM om de nieuwe resolutie vragen.
 let refitTimer = null;
@@ -837,7 +859,8 @@ $('s-usb').onclick = async () => {
 };
 $('clip-send').onclick = () => {
   if (!rfb) return;
-  rfb.clipboardPasteFrom($('clip-text').value);
+  lastClip = $('clip-text').value;
+  rfb.clipboardPasteFrom(lastClip);
   toast('Naar het klembord van de VM gestuurd');
 };
 $('clip-copy').onclick = async () => {

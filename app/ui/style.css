@@ -173,3 +173,5 @@ body.compact .sidebar { gap: 8px; padding: 10px 8px; }
 body.compact .grid { gap: 10px; }
 
 .drop-hint { position: fixed; inset: 12px; z-index: 60; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); font-size: 18px; pointer-events: none; }
+
+#clip-text { min-height: 200px; resize: vertical; }
