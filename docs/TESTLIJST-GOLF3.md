@@ -73,7 +73,7 @@ Invoke-RestMethod -Headers $h "$u/vms"
 Verwacht: 401. Zet daarna in 2a het nieuwe token in `$t` als je verder wilt.
 2. Vink "REST-API aan" uit. Verwacht: het commando faalt met "kan geen verbinding maken".
 
-## Test 3. Slepen naar de uitwisselmap
+## Test 3. Slepen naar de uitwisselmap  [gelukt op 12 nov., beide kanten; zie docs/UITWISSELMAP.md]
 
 1. Zet de VM uit. Instellingen, tabblad "Scherm & geluid", vink "Bestanden
    slepen: uitwisselmap" aan, Opslaan. De VM moet een NAT-netwerkkaart hebben.
@@ -82,7 +82,7 @@ Verwacht: 401. Zet daarna in 2a het nieuwe token in `$t` als je verder wilt.
 Set-Content C:\Users\yorbe\Desktop\sleep-test.txt "hallo vanuit Windows"
 ```
 3. Start de VM. Meld je in de VM af en weer aan (of herstart Windows), zodat het
-   netwerkstation "Uitwisselen" verschijnt. Lukt dat niet, dan werkt dit commando
+   netwerkstation "Uitwisselen" verschijnt, onder "Deze pc" (niet onder "Netwerk"). Lukt dat niet, dan werkt dit commando
    in de VM, in een opdrachtprompt (de juiste regel staat ook in de kaart
    "Gedeelde mappen in de VM" van YorVM, kopieer die):
 ```

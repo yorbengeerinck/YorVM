@@ -53,7 +53,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Gedeelde mappen | ✅ | ✅ | ✅ virtio-9p (Linux-guests) + WebDAV (elke guest, elke host); bij automatische installatie meteen gekoppeld |
 | Guest-drivers (zoals Guest Additions / VMware Tools) | handmatig | handmatig of automatisch | 🧪 Windows: virtio-win wordt opgehaald en vanzelf geïnstalleerd, ook bij een zelf doorlopen installatie (sinds 11 nov.; nog te bevestigen op een echte installatie); Linux: standaard aanwezig |
 | USB-doorgifte | ✅ (Extension Pack) | ✅ | 🧪 bij start en live, zonder extra pakket. Windows: apparaat wordt uitgeleend (UsbDk op x64, usbipd-win op ARM64; geen driverwissel), installer regelt alles |
-| Slepen en neerzetten van bestanden | ✅ | ✅ | 🧪 sleep op het venster; bestanden komen in een uitwisselmap die de VM als gedeelde map ziet (aan te zetten per VM; nog te bewijzen op de laptop) |
+| Slepen en neerzetten van bestanden | ✅ | ✅ | 🧪 sleep op het venster; bestanden komen in een uitwisselmap die de VM als gedeelde map ziet (aan te zetten per VM; bewezen op Windows 11 in beide richtingen, zie docs/UITWISSELMAP.md) |
 | Automatische schermresolutie | ✅ | ✅ | 🧪 (VNC SetDesktopSize + virtio-GPU) |
 | Geluid | ✅ | ✅ | 🧪 (HDA op x86, USB-audio op ARM; backend per OS automatisch) |
 | 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 3 (virgl / venus); nog niet gebouwd: vraagt een grafische host-omgeving die hier niet te testen is |
