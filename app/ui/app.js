@@ -643,9 +643,9 @@ if (T.event?.listen) {
 }
 
 // ---------- Voorkeuren: thema, layout, REST-API ----------
-const PREF_KEYS = ['theme', 'accent', 'side', 'compact'];
+const PREF_KEYS = ['theme', 'accent', 'side', 'compact', 'quality'];
 function loadPrefs() {
-  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false };
+  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'balanced' };
   try { Object.assign(out, JSON.parse(localStorage.getItem('yorvm-prefs') || '{}')); } catch { /* geen opslag: standaard */ }
   return out;
 }
@@ -671,13 +671,16 @@ function showApi(a) {
 }
 $('btn-prefs').onclick = async () => {
   const p = loadPrefs();
-  $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact;
+  $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact; $('p-quality').value = p.quality;
   $('p-error').textContent = '';
   try { showApi(await invoke('get_api')); } catch (err) { $('p-error').textContent = String(err); }
   $('prefs-dialog').showModal();
 };
-for (const id of ['p-theme', 'p-accent', 'p-side', 'p-compact']) {
-  $(id).onchange = () => savePrefs({ theme: $('p-theme').value, accent: $('p-accent').value, side: $('p-side').value, compact: $('p-compact').checked });
+for (const id of ['p-theme', 'p-accent', 'p-side', 'p-compact', 'p-quality']) {
+  $(id).onchange = () => {
+    savePrefs({ theme: $('p-theme').value, accent: $('p-accent').value, side: $('p-side').value, compact: $('p-compact').checked, quality: $('p-quality').value });
+    applyScreenQuality();
+  };
 }
 async function setApi(enabled, rotate = false) {
   $('p-error').textContent = '';
@@ -775,6 +778,8 @@ function updateScreen(vm) {
   $('screen-status').textContent = 'Verbinden…';
   rfb = new RFB($('screen'), `ws://127.0.0.1:${vnc.ws_port}`, { credentials: { password: vnc.password } });
   rfb.scaleViewport = true;
+  applyScreenQuality();
+  meterAttach();
   // Resolutie van de VM laten meeschalen met het venster (SetDesktopSize).
   rfb.resizeSession = !!vm.auto_resize;
   rfb.focusOnClick = true;
@@ -811,6 +816,65 @@ async function pushHostClip() {
 $('screen').addEventListener('mouseenter', pushHostClip);
 $('screen').addEventListener('focusin', pushHostClip);
 window.addEventListener('focus', pushHostClip);
+// Beeldprofiel: lokaal is bandbreedte geen probleem, dus kiezen we tussen
+// weinig CPU/vertraging (snel) en maximale scherpte (scherp).
+const QUALITY = {
+  fast: { q: 3, c: 0 },
+  balanced: { q: 6, c: 1 },
+  sharp: { q: 9, c: 2 },
+};
+function applyScreenQuality() {
+  if (!rfb) return;
+  const pr = QUALITY[loadPrefs().quality] ?? QUALITY.balanced;
+  rfb.qualityLevel = pr.q;
+  rfb.compressionLevel = pr.c;
+}
+
+// ---------- Meting: fps, gegevens per seconde en reactietijd ----------
+// Telt klaar-gekomen beeldupdates (flip), ontvangen bytes en de tijd tussen
+// een toets/muisklik van jou en het eerstvolgende nieuwe beeld.
+const meter = { on: false, frames: 0, bytes: 0, lat: [], pending: 0, t0: 0, log: [], timer: null };
+function median(a) { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; }
+function pct95(a) { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * 0.95))] : 0; }
+function meterAttach() {
+  meter.frames = 0; meter.bytes = 0; meter.lat = []; meter.pending = 0;
+  const d = rfb._display;
+  const flip = d.flip.bind(d);
+  d.flip = (...a) => {
+    meter.frames++;
+    if (meter.pending) { meter.lat.push(performance.now() - meter.pending); meter.pending = 0; }
+    return flip(...a);
+  };
+  const ws = rfb._sock?._websocket;
+  if (ws) ws.addEventListener('message', (e) => { meter.bytes += e.data.byteLength ?? e.data.length ?? 0; });
+}
+for (const ev of ['keydown', 'mousedown']) {
+  $('screen').addEventListener(ev, () => { if (meter.on && !meter.pending) meter.pending = performance.now(); }, true);
+}
+function meterTick() {
+  const now = performance.now();
+  const dt = (now - meter.t0) / 1000;
+  const fps = meter.frames / dt;
+  const mbs = meter.bytes / dt / 1048576;
+  const lat = meter.lat.splice(0);
+  const canvas = $('screen').querySelector('canvas');
+  const line = `${fps.toFixed(0)} fps · ${mbs.toFixed(2)} MB/s · reactie ${lat.length ? `${median(lat).toFixed(0)} ms (p95 ${pct95(lat).toFixed(0)})` : '-'} · ${canvas?.width}x${canvas?.height} · profiel ${loadPrefs().quality}`;
+  $('meter').textContent = line;
+  meter.log.push(`${new Date().toISOString().slice(11, 19)}  ${line}`);
+  if (meter.log.length > 600) meter.log.shift();
+  meter.frames = 0; meter.bytes = 0; meter.t0 = now;
+}
+$('s-meter').onclick = () => {
+  meter.on = !meter.on;
+  $('meter').classList.toggle('hidden', !meter.on);
+  clearInterval(meter.timer);
+  if (meter.on) { meter.t0 = performance.now(); meter.frames = 0; meter.bytes = 0; meter.timer = setInterval(meterTick, 1000); }
+};
+$('meter').onclick = async () => {
+  try { await navigator.clipboard.writeText(meter.log.slice(-60).join('\n')); toast('Laatste 60 metingen gekopieerd'); }
+  catch { toast('Kopiëren lukte niet', true); }
+};
+
 // Bij elke wijziging van de venstergrootte (of van het schermvak) de schaal
 // opnieuw berekenen en, als dat aan staat, de VM om de nieuwe resolutie vragen.
 let refitTimer = null;

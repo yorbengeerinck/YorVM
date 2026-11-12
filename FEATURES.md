@@ -80,7 +80,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 3, vloeiend scherm in de app.** Het scherm in de app loopt nu via VNC
 (QEMU naar noVNC). Dat hapert soms, ook met de virtio-beelddriver in de
-guest. Taken:
+guest. Gebouwd: meting in de app (knop Meting), beeldprofielen Snel/Gebalanceerd/Scherp en `lossy=on` in QEMU-VNC; zie docs/VLOEIEND-BEELD.md. Nog te meten op echte hardware. Taken:
 
 1. Meten: beelden per seconde en vertraging in de app tegenover "apart
    venster", per host en hypervisor.

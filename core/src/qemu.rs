@@ -574,7 +574,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
             push("-display");
             push("none");
             push("-vnc");
-            push(&format!("127.0.0.1:{vnc_display},websocket=127.0.0.1:{ws_port},password=on"));
+            push(&format!("127.0.0.1:{vnc_display},websocket=127.0.0.1:{ws_port},password=on,lossy=on"));
         }
         Display::Window(w) => {
             push("-display");
@@ -904,7 +904,7 @@ mod tests {
         assert!(a.contains("tpm-tis,tpmdev=tpm0"));
         assert!(a.contains("-chardev socket,id=chrtpm,host=127.0.0.1,port=41001"));
         assert!(a.contains("-tpmdev emulator,id=tpm0,chardev=chrtpm,data-addr=127.0.0.1:41002"));
-        assert!(a.contains("-display none -vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on"));
+        assert!(a.contains("-display none -vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on,lossy=on"));
     }
 
     #[test]

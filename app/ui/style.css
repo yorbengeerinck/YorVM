@@ -175,3 +175,5 @@ body.compact .grid { gap: 10px; }
 .drop-hint { position: fixed; inset: 12px; z-index: 60; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); font-size: 18px; pointer-events: none; }
 
 #clip-text { min-height: 200px; resize: vertical; }
+
+.meter { font: 12px ui-monospace, Consolas, monospace; padding: 4px 8px; margin-bottom: 6px; border-radius: 6px; background: rgba(0,0,0,.55); color: #9fe870; cursor: copy; }

@@ -70,10 +70,12 @@
           <span class="row">
             <button id="s-usb" class="mini">USB</button>
             <button id="s-clip" class="mini">Klembord</button>
+            <button id="s-meter" class="mini">Meting</button>
             <button id="s-cad" class="mini">Ctrl+Alt+Del</button>
             <button id="s-full" class="mini">Volledig scherm</button>
           </span>
         </div>
+        <div id="meter" class="meter hidden" title="Klik om de laatste metingen te kopiëren"></div>
         <div id="screen" class="screen"></div>
         <div id="usb-panel" class="clip-panel hidden">
           <p class="muted small">Vink een apparaat aan om het nu aan de VM te geven. Je computer kan het dan niet meer gebruiken tot je het terugneemt.</p>
@@ -287,6 +289,9 @@
       </label>
       <label>Breedte van de zijbalk
         <select id="p-side"><option value="narrow">Smal</option><option value="normal">Normaal</option><option value="wide">Breed</option></select>
+      </label>
+      <label>Beeldprofiel VM-scherm
+        <select id="p-quality"><option value="fast">Snel (minste vertraging, iets minder scherp)</option><option value="balanced">Gebalanceerd</option><option value="sharp">Scherp (maximale kwaliteit)</option></select>
       </label>
       <label class="check"><input type="checkbox" id="p-compact"> Compacte weergave (minder witruimte)</label>
 
