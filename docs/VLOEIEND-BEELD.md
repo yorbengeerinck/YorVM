@@ -48,3 +48,7 @@ Gemiddeld 28,6 fps (bereik 24 tot 34), reactie 11 tot 33 ms. Iets onder het doel
 
 ### Meting 20:38 (tempo-raster met setTimeout): slechter
 Gemiddeld ongeveer 22 fps in plaats van 30. Oorzaak: setTimeout tikt op Windows in stappen van ongeveer 15 ms, dus een klok van 16,7 ms liep uit de pas. De klok is nu requestAnimationFrame (gelijk met het scherm).
+
+## Eigen verzoekklok vertraagde de VM
+
+Meting met de timerfix actief: Onbeperkt gaf gemiddeld ongeveer 45 fps, maar met doel 30 of 60 bleef het bij ongeveer 22 fps. Een eigen verzoekklok (los van de antwoorden) bleek QEMU's VNC-kant te vertragen. Nu laat de app het verzoekritme aan noVNC (na elk beeld meteen het volgende) en zet alleen het TEKENEN op een vast raster via requestAnimationFrame. Verwachting: doel 30 geeft een stabiele 30, doel 60 geeft het maximum dat de VM levert.

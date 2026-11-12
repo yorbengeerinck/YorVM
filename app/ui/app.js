@@ -845,35 +845,24 @@ const QUALITY = {
 // gelijkmatig tempo in plaats van pieken en dalen. Het kan niet sneller dan de
 // VM zelf tekent: een instelling van 60 geeft 60 als de VM dat haalt.
 let fpsCap = 0;
-const origFbReq = RFB.messages.fbUpdateRequest;
-// Met een vast tempo ingesteld, vraagt noVNC niet meer zelf na elk beeld om het volgende
-// (dat zou de wachttijd bij het tempo optellen en je net onder het doel brengen).
-// In plaats daarvan sturen we op een vast raster elke 1000/fps ms een verzoek.
-RFB.messages.fbUpdateRequest = (sock, incremental, ...rest) => {
-  if (fpsCap && incremental) return;
-  origFbReq(sock, incremental, ...rest);
-};
+// Het verzoekritme laten we aan noVNC (na elk beeld meteen het volgende): dat haalt de
+// VM zo snel als hij levert. Alleen het TEKENEN zetten we op een vast raster. Een eigen
+// verzoekklok bleek de VM-kant (QEMU) te vertragen (gemeten: 45 fps werd 22 fps).
 let drawPending = null;
 let rafId = 0;
 function stopTicker() { cancelAnimationFrame(rafId); rafId = 0; }
-// De klok is requestAnimationFrame (loopt gelijk met het scherm, ~16,7 ms bij 60 Hz).
-// setTimeout is op Windows te grof (ongeveer 15 ms stappen) en gaf zwabberend tempo.
+// De klok is requestAnimationFrame (loopt gelijk met het scherm). setTimeout is op
+// Windows te grof (ongeveer 15 ms stappen) en gaf zwabberend tempo.
 function startTicker() {
   stopTicker();
   if (!fpsCap) {
     if (drawPending) { const f = drawPending; drawPending = null; f(); }
-    // Terug naar onbeperkt: noVNC moet zijn eigen verzoekketen weer op gang krijgen.
-    if (rfb && rfb._rfbConnectionState === 'connected') origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
     return;
   }
   let nextDraw = 0;
   const loop = (t) => {
     if (!fpsCap) return;
     const iv = 1000 / fpsCap;
-    // Op elk schermvernieuwing een verzoek, zodat er bij elk tekenmoment vers beeld klaarstaat.
-    if (rfb && rfb._rfbConnectionState === 'connected' && rfb._sock?._websocket?.readyState === 1) {
-      origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
-    }
     // Tekenen op het raster van het doel; na een stilstand opnieuw uitlijnen (geen inhaalstoot).
     if (drawPending && t >= nextDraw - 1) {
       const f = drawPending; drawPending = null; f();

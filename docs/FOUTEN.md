@@ -573,3 +573,7 @@ weten waar het mis kan gaan.
   PowerShell 7 op Linux te draaien (`Timer=` bleef leeg). Ook bleek het script
   op de computer met CRLF te staan, waardoor het naar het station met CR CR LF
   werd geschreven; dat wordt nu eerst genormaliseerd en getest.
+
+### F35 aanvulling: vast tempo via eigen verzoekklok
+
+Symptoom: bij een ingesteld doel (30 of 60) ongeveer 22 fps, terwijl Onbeperkt ongeveer 45 haalde. Oorzaak: een eigen klok voor beeldverzoeken vertraagde de VM-kant. Oplossing: verzoeken blijven bij noVNC, alleen het tekenen wordt op het raster gezet.
