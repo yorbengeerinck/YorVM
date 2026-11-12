@@ -841,18 +841,41 @@ const QUALITY = {
 // gelijkmatig tempo in plaats van pieken en dalen. Het kan niet sneller dan de
 // VM zelf tekent: een instelling van 60 geeft 60 als de VM dat haalt.
 let fpsCap = 0;
-let lastFbReq = 0;
 const origFbReq = RFB.messages.fbUpdateRequest;
+// Met een vast tempo ingesteld, vraagt noVNC niet meer zelf na elk beeld om het volgende
+// (dat zou de wachttijd bij het tempo optellen en je net onder het doel brengen).
+// In plaats daarvan sturen we op een vast raster elke 1000/fps ms een verzoek.
 RFB.messages.fbUpdateRequest = (sock, incremental, ...rest) => {
-  const send = () => { lastFbReq = performance.now(); origFbReq(sock, incremental, ...rest); };
-  if (!fpsCap || !incremental) { send(); return; }
-  const wait = lastFbReq + 1000 / fpsCap - performance.now();
-  if (wait <= 1) { send(); return; }
-  lastFbReq = performance.now() + wait; // reserveer de plek, zodat verzoeken niet opstapelen
-  setTimeout(() => { if (sock._websocket?.readyState === 1) { lastFbReq = performance.now(); origFbReq(sock, incremental, ...rest); } }, wait);
+  if (fpsCap && incremental) return;
+  origFbReq(sock, incremental, ...rest);
 };
+let tickTimer = null;
+let tickStart = 0;
+let tickN = 0;
+function stopTicker() { clearTimeout(tickTimer); tickTimer = null; }
+function startTicker() {
+  stopTicker();
+  if (!fpsCap) {
+    // Terug naar onbeperkt: noVNC moet zijn eigen verzoekketen weer op gang krijgen.
+    if (rfb && rfb._rfbConnectionState === 'connected') origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
+    return;
+  }
+  tickStart = performance.now(); tickN = 0;
+  const step = () => {
+    if (!fpsCap) return;
+    if (rfb && rfb._rfbConnectionState === 'connected' && rfb._sock?._websocket?.readyState === 1) {
+      origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
+    }
+    tickN++;
+    // volgende tik op het raster (corrigeert zichzelf, loopt dus niet langzaam uit de pas)
+    tickTimer = setTimeout(step, Math.max(0, tickStart + tickN * (1000 / fpsCap) - performance.now()));
+  };
+  step();
+}
 function applyScreenQuality() {
+  const wasCap = fpsCap;
   fpsCap = Number(loadPrefs().fps) || 0;
+  if (fpsCap !== wasCap || (fpsCap && !tickTimer)) startTicker();
   if (!rfb) return;
   const pr = QUALITY[loadPrefs().quality] ?? QUALITY.balanced;
   rfb.qualityLevel = pr.q;
@@ -873,6 +896,18 @@ function meterAttach() {
     meter.frames++;
     if (meter.pending) { meter.lat.push(performance.now() - meter.pending); meter.pending = 0; }
     return flip(...a);
+  };
+  // Tekenen op vaste maat: na een haper levert de VM soms meerdere beelden tegelijk
+  // aan. Die laten we niet in een stoot tekenen maar op het ingestelde tempo
+  // (de laatste stand wordt altijd getekend, er gaat geen beeld verloren).
+  const counted = d.flip;
+  let lastDraw = 0;
+  let drawTimer = null;
+  d.flip = (fromQueue) => {
+    if (!fpsCap || fromQueue) { lastDraw = performance.now(); return counted(fromQueue); }
+    const wait = lastDraw + 1000 / fpsCap - performance.now();
+    if (wait <= 1) { clearTimeout(drawTimer); drawTimer = null; lastDraw = performance.now(); return counted(); }
+    if (!drawTimer) drawTimer = setTimeout(() => { drawTimer = null; lastDraw = performance.now(); counted(); }, wait);
   };
   const ws = rfb._sock?._websocket;
   if (ws) ws.addEventListener('message', (e) => { meter.bytes += e.data.byteLength ?? e.data.length ?? 0; });

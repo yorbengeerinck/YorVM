@@ -39,3 +39,6 @@ Conclusie: lokaal is bandbreedte geen beperking en de profielen verschillen wein
 
 ## Vast tempo (beeldsnelheid)
 Voorkeuren, "Beeldsnelheid VM-scherm": Onbeperkt, 24, 30, 45, 60, 90, 120 of een eigen waarde (1 tot 240). De app vraagt de VM dan precies zo vaak om een nieuw beeld, zodat het tempo gelijkmatig is in plaats van pieken en dalen. De meetregel toont "doel 30 fps". Het kan nooit sneller dan de VM zelf tekent: haalt de VM 40 fps en stel je 60 in, dan blijft het bij 40. Wil je rustig 60, dan moet de VM dat ook halen (zie de meting).
+
+### Hoe het vaste tempo werkt
+Bij een ingesteld tempo stuurt de app elke 1000/fps ms zelf een verzoek om een nieuw beeld, op een vast raster dat zichzelf corrigeert. Beelden die na een haper in een stoot binnenkomen worden op het tempo getekend. Zo zit je niet onder en niet boven het doel. Beperking: als de VM zelf geen nieuw beeld heeft (stilstaand bureaublad) of een tijd vastloopt, is er niets om te tekenen; dan zie je 0 fps tot er weer beweging is.
