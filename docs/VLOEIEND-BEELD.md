@@ -36,3 +36,6 @@ Per profiel ongeveer 60 seconden slepen, video en typen (niet exact dezelfde han
 | Scherp | 28 tot 66 | 0,03 tot 5 | 6 tot 29 ms, piek 93 ms |
 
 Conclusie: lokaal is bandbreedte geen beperking en de profielen verschillen weinig. Scherp haalde de hoogste fps zonder extra gegevensverkeer, dus Scherp is de standaard geworden. Snel blijft beschikbaar voor trage machines.
+
+## Vast tempo (beeldsnelheid)
+Voorkeuren, "Beeldsnelheid VM-scherm": Onbeperkt, 24, 30, 45, 60, 90, 120 of een eigen waarde (1 tot 240). De app vraagt de VM dan precies zo vaak om een nieuw beeld, zodat het tempo gelijkmatig is in plaats van pieken en dalen. De meetregel toont "doel 30 fps". Het kan nooit sneller dan de VM zelf tekent: haalt de VM 40 fps en stel je 60 in, dan blijft het bij 40. Wil je rustig 60, dan moet de VM dat ook halen (zie de meting).

@@ -643,9 +643,9 @@ if (T.event?.listen) {
 }
 
 // ---------- Voorkeuren: thema, layout, REST-API ----------
-const PREF_KEYS = ['theme', 'accent', 'side', 'compact', 'quality'];
+const PREF_KEYS = ['theme', 'accent', 'side', 'compact', 'quality', 'fps'];
 function loadPrefs() {
-  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'sharp' };
+  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'sharp', fps: '0' };
   try { Object.assign(out, JSON.parse(localStorage.getItem('yorvm-prefs') || '{}')); } catch { /* geen opslag: standaard */ }
   return out;
 }
@@ -671,14 +671,27 @@ function showApi(a) {
 }
 $('btn-prefs').onclick = async () => {
   const p = loadPrefs();
-  $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact; $('p-quality').value = p.quality;
+  $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact; $('p-quality').value = p.quality; setFpsControls(p.fps);
   $('p-error').textContent = '';
   try { showApi(await invoke('get_api')); } catch (err) { $('p-error').textContent = String(err); }
   $('prefs-dialog').showModal();
 };
-for (const id of ['p-theme', 'p-accent', 'p-side', 'p-compact', 'p-quality']) {
+function fpsFromControls() {
+  const v = $('p-fps').value;
+  if (v !== 'custom') return v;
+  const n = Math.round(Number($('p-fps-custom').value));
+  return n >= 1 && n <= 240 ? String(n) : '0';
+}
+function setFpsControls(f) {
+  const preset = ['0', '24', '30', '45', '60', '90', '120'];
+  $('p-fps').value = preset.includes(f) ? f : 'custom';
+  $('p-fps-custom').value = preset.includes(f) ? '' : f;
+  $('p-fps-custom').classList.toggle('hidden', $('p-fps').value !== 'custom');
+}
+for (const id of ['p-theme', 'p-accent', 'p-side', 'p-compact', 'p-quality', 'p-fps', 'p-fps-custom']) {
   $(id).onchange = () => {
-    savePrefs({ theme: $('p-theme').value, accent: $('p-accent').value, side: $('p-side').value, compact: $('p-compact').checked, quality: $('p-quality').value });
+    $('p-fps-custom').classList.toggle('hidden', $('p-fps').value !== 'custom');
+    savePrefs({ theme: $('p-theme').value, accent: $('p-accent').value, side: $('p-side').value, compact: $('p-compact').checked, quality: $('p-quality').value, fps: fpsFromControls() });
     applyScreenQuality();
   };
 }
@@ -823,7 +836,23 @@ const QUALITY = {
   balanced: { q: 6, c: 1 },
   sharp: { q: 9, c: 2 },
 };
+// Beeldsnelheid vastzetten: noVNC vraagt na elk beeld om het volgende. Door die
+// vraag op een vaste maat te sturen (bijv. elke 33 ms voor 30 fps) krijg je een
+// gelijkmatig tempo in plaats van pieken en dalen. Het kan niet sneller dan de
+// VM zelf tekent: een instelling van 60 geeft 60 als de VM dat haalt.
+let fpsCap = 0;
+let lastFbReq = 0;
+const origFbReq = RFB.messages.fbUpdateRequest;
+RFB.messages.fbUpdateRequest = (sock, incremental, ...rest) => {
+  const send = () => { lastFbReq = performance.now(); origFbReq(sock, incremental, ...rest); };
+  if (!fpsCap || !incremental) { send(); return; }
+  const wait = lastFbReq + 1000 / fpsCap - performance.now();
+  if (wait <= 1) { send(); return; }
+  lastFbReq = performance.now() + wait; // reserveer de plek, zodat verzoeken niet opstapelen
+  setTimeout(() => { if (sock._websocket?.readyState === 1) { lastFbReq = performance.now(); origFbReq(sock, incremental, ...rest); } }, wait);
+};
 function applyScreenQuality() {
+  fpsCap = Number(loadPrefs().fps) || 0;
   if (!rfb) return;
   const pr = QUALITY[loadPrefs().quality] ?? QUALITY.balanced;
   rfb.qualityLevel = pr.q;
@@ -858,7 +887,7 @@ function meterTick() {
   const mbs = meter.bytes / dt / 1048576;
   const lat = meter.lat.splice(0);
   const canvas = $('screen').querySelector('canvas');
-  const line = `${fps.toFixed(0)} fps · ${mbs.toFixed(2)} MB/s · reactie ${lat.length ? `${median(lat).toFixed(0)} ms (p95 ${pct95(lat).toFixed(0)})` : '-'} · ${canvas ? `${canvas.width}x${canvas.height}` : 'geen beeld'} · profiel ${loadPrefs().quality}`;
+  const line = `${fps.toFixed(0)} fps · ${mbs.toFixed(2)} MB/s · reactie ${lat.length ? `${median(lat).toFixed(0)} ms (p95 ${pct95(lat).toFixed(0)})` : '-'} · ${canvas ? `${canvas.width}x${canvas.height}` : 'geen beeld'} · profiel ${loadPrefs().quality} · doel ${fpsCap ? `${fpsCap} fps` : 'onbeperkt'}`;
   $('meter').textContent = line;
   meter.log.push(`${new Date().toISOString().slice(11, 19)}  ${line}`);
   if (meter.log.length > 600) meter.log.shift();

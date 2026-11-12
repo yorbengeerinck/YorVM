@@ -293,6 +293,10 @@
       <label>Beeldprofiel VM-scherm
         <select id="p-quality"><option value="fast">Snel (minste vertraging, iets minder scherp)</option><option value="balanced">Gebalanceerd</option><option value="sharp">Scherp (maximale kwaliteit)</option></select>
       </label>
+      <label>Beeldsnelheid VM-scherm (vast tempo)
+        <select id="p-fps"><option value="0">Onbeperkt</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="45">45 fps</option><option value="60">60 fps</option><option value="90">90 fps</option><option value="120">120 fps</option><option value="custom">Eigen waarde</option></select>
+      </label>
+      <input type="number" id="p-fps-custom" class="hidden" min="1" max="240" placeholder="Eigen fps (1 tot 240)">
       <label class="check"><input type="checkbox" id="p-compact"> Compacte weergave (minder witruimte)</label>
 
       <h3>Scripting (REST-API)</h3>
