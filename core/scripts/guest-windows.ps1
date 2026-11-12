@@ -68,17 +68,22 @@ function Mount-Shares {
 # lopen op die tik, waardoor het beeld in sprongen van 64, 32, 21, 16 fps gaat.
 # Zolang dit proces draait staat de tik op 1 ms (gemeten: 22 fps werd 30 fps).
 function Hold-Timer {
-  $created = $false
-  $m = New-Object System.Threading.Mutex($true, 'YorVMTimer', [ref]$created)
-  if (-not $created) { return }  # draait al
-  Add-Type -Name T -Namespace YorVM -MemberDefinition '[DllImport("winmm.dll")] public static extern int timeBeginPeriod(int p);'
-  [void][YorVM.T]::timeBeginPeriod(1)
-  Log 'timer op 1 ms gezet'
-  while ($true) { Start-Sleep -Seconds 3600 }
+  try {
+    Add-Type -Name T -Namespace YorVM -MemberDefinition '[DllImport("winmm.dll")] public static extern int timeBeginPeriod(int p);'
+    $r = [YorVM.T]::timeBeginPeriod(1)
+    Log "timer op 1 ms gezet (resultaat $r)"
+    while ($true) { Start-Sleep -Seconds 3600 }
+  } catch {
+    Log "timer mislukt: $_"
+  }
 }
 function Start-TimerProcess {
   $self = Join-Path $dir 'yorvm-guest.ps1'
   if (-not (Test-Path $self)) { $self = $PSCommandPath }
+  # Niet nog een keer starten als er al een timerproces van deze gebruiker draait.
+  $al = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Timer*' }
+  if ($al) { return }
   Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`" -Timer"
 }
 
