@@ -141,3 +141,14 @@ dialog { max-height: 92vh; overflow-y: auto; }
 .selftest-list li.st-fail { background: rgba(208, 69, 58, 0.08); }
 .selftest-list li.st-warn { background: rgba(201, 138, 0, 0.08); }
 .selftest-list li .small { white-space: pre-wrap; }
+
+.compat { width: 100%; border-collapse: collapse; margin: 4px 0 10px; font-size: 13px; }
+.compat td { padding: 4px 6px; vertical-align: top; border-top: 1px solid var(--line); }
+.compat td:first-child { white-space: nowrap; font-weight: 500; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.badge.native { background: #dcfce7; color: #166534; }
+.badge.adapted { background: #dbeafe; color: #1e40af; }
+.badge.conditional { background: #fef3c7; color: #92400e; }
+.badge.unsupported { background: #fee2e2; color: #991b1b; }
+#ts-log { max-height: 160px; overflow: auto; white-space: pre-wrap; }
+#ts-recipes { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }

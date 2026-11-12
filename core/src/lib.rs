@@ -17,6 +17,7 @@ pub mod qmp;
 pub mod selftest;
 pub mod share;
 pub mod store;
+pub mod teststart;
 pub mod templates;
 pub mod unattend;
 pub mod usbip;

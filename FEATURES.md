@@ -114,6 +114,16 @@ zegt YorVM eerlijk waarom. Taken:
 6. **Onbetrouwbare input.** Een geïmporteerde schijf is onbetrouwbaar. Inspectie
    en conversie draaien met beperkte rechten in een eigen tijdelijke map en
    met strikte controle van grootte en formaat.
+**Stand (12 nov.):** punt 1 (rapport met vier statussen in het importvenster),
+2 (teststart op een wegwerpkopie, met schermcontrole en log), 3 (start op
+SATA/AHCI en e1000, tenzij de bron al virtio of NVMe had), 4 (herstelrecepten:
+schijf op SATA, kaart op e1000, firmware wisselen; alleen instellingen,
+omkeerbaar), 5 (schijfketens worden samengevoegd; een VirtualBox-differentieel
+valt terug op de basisschijf en zegt dat) en 6 (formaat moet kloppen met de
+extensie, geen schijfketen buiten de bronmap, grenzen op configuratie en OVA)
+zijn gebouwd en met tests bewezen op Linux. Nog niet op een echte
+geïmporteerde Windows-VM geprobeerd: dat is punt 7.
+
 7. **Bewijs in plaats van beloftes.** De testmatrix (zie "native eerst") groeit
    met echte geïmporteerde VM's. Een groen vinkje in de matrix betekent: op
    die combinatie echt getest, met datum.

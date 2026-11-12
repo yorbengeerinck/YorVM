@@ -269,12 +269,28 @@
     </form>
   </dialog>
 
+  <!-- Teststart na import -->
+  <dialog id="ts-dialog">
+    <form method="dialog">
+      <h2>Teststart</h2>
+      <p id="ts-message"></p>
+      <pre id="ts-log" class="muted small" hidden></pre>
+      <div id="ts-recipes"></div>
+      <p id="ts-error" class="error"></p>
+      <div class="row end">
+        <button type="button" class="cancel">Sluiten</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Importeren -->
   <dialog id="import-dialog">
     <form id="import-form" method="dialog">
       <h2>VM importeren</h2>
       <p class="muted small" id="i-source"></p>
       <dl id="i-plan"></dl>
+      <h3>Past deze VM in YorVM?</h3>
+      <table class="compat" id="i-report"></table>
       <ul id="i-warnings" class="warnings"></ul>
       <label>Naam in YorVM <input id="i-name" required></label>
       <p class="muted small">Het origineel wordt niet aangepast; YorVM maakt een eigen kopie.</p>

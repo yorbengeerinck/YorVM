@@ -599,10 +599,14 @@ $('btn-import').onclick = async () => {
   ];
   $('i-plan').innerHTML = rows.map(([k]) => `<dt>${k}</dt><dd></dd>`).join('');
   $('i-plan').querySelectorAll('dd').forEach((dd, i) => (dd.textContent = rows[i][1]));
+  const STATUS = { native: 'Native', adapted: 'Aangepast', conditional: 'Voorwaardelijk', unsupported: 'Niet ondersteund' };
+  $('i-report').innerHTML = (plan.report ?? []).map((r) =>
+    `<tr><td>${esc(r.area)}</td><td><span class="badge ${esc(r.status)}">${STATUS[r.status] ?? esc(r.status)}</span></td><td>${esc(r.detail)}</td></tr>`).join('');
+  const blocked = (plan.report ?? []).some((r) => r.status === 'unsupported');
   $('i-warnings').innerHTML = plan.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
   $('i-name').value = plan.name;
   $('i-error').textContent = '';
-  $('i-go').disabled = !plan.disks.length;
+  $('i-go').disabled = !plan.disks.length || blocked;
   $('import-dialog').showModal();
 };
 $('import-form').onsubmit = async (e) => {
@@ -614,10 +618,44 @@ $('import-form').onsubmit = async (e) => {
     selected = vm.id;
     toast(`"${vm.name}" geïmporteerd`);
     refresh();
+    runTestStart(vm);
   } catch (err) {
     $('i-error').textContent = String(err);
   }
 };
+
+// ---------- Teststart na import ----------
+async function runTestStart(vm) {
+  if (!(await confirmBox(`"${vm.name}" is geïmporteerd. Nu een teststart doen (ongeveer een minuut)? De VM zelf blijft ongewijzigd.`))) return;
+  let r;
+  try { r = await busy('Teststart… (de VM draait kort op een wegwerpkopie)', invoke('test_start_vm', { id: vm.id })); }
+  catch (err) { toast(String(err), true); return; }
+  $('ts-message').textContent = r.message + (r.accelerator ? ` (versneller: ${r.accelerator})` : '');
+  $('ts-log').hidden = !r.log_tail;
+  $('ts-log').textContent = r.log_tail;
+  $('ts-error').textContent = '';
+  const box = $('ts-recipes');
+  box.innerHTML = '';
+  for (const rec of r.recipes) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = rec.title;
+    b.title = rec.why;
+    b.onclick = async () => {
+      try {
+        await busy('Instelling aanpassen…', invoke('apply_recipe', { id: vm.id, change: rec.change }));
+        toast('Aangepast. Je kunt dit terugzetten bij Instellingen.');
+        refresh();
+        $('ts-dialog').close();
+      } catch (err) { $('ts-error').textContent = String(err); }
+    };
+    const why = document.createElement('p');
+    why.className = 'muted small';
+    why.textContent = rec.why;
+    box.append(b, why);
+  }
+  $('ts-dialog').showModal();
+}
 
 // ---------- Exporteren ----------
 const EXT = { vmdk: 'vmdk', vdi: 'vdi', vhdx: 'vhdx', vhd: 'vhd', qcow2: 'qcow2', raw: 'img' };

@@ -575,9 +575,12 @@ fn scratch_dir(s: &AppState) -> std::path::PathBuf {
 async fn inspect_import(app: tauri::AppHandle, path: String) -> Result<import::ImportPlan, String> {
     blocking(app, move |s| {
         let scratch = scratch_dir(s);
-        let plan = import::inspect(std::path::Path::new(&path), &scratch).map_err(err);
+        let plan = import::inspect(std::path::Path::new(&path), &scratch).map(|mut p| {
+            import::check_disks(&s.loc, &mut p);
+            p
+        });
         let _ = std::fs::remove_dir_all(&scratch);
-        plan
+        plan.map_err(err)
     })
     .await
 }
@@ -591,6 +594,32 @@ async fn import_vm(app: tauri::AppHandle, path: String, name: String) -> Result<
             .map_err(err);
         let _ = std::fs::remove_dir_all(&scratch);
         result
+    })
+    .await
+}
+
+/// Teststart op een wegwerpkopie (zie `yorvm_core::teststart`).
+#[tauri::command]
+async fn test_start_vm(app: tauri::AppHandle, id: String) -> Result<yorvm_core::teststart::TestStart, String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &id)?;
+        let tmp = s.store.root().join(".import-tmp").join(format!("test-{id}"));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let result = yorvm_core::teststart::test_start(&s.store, &id, &s.loc, &s.host, &tmp, std::time::Duration::from_secs(45));
+        let _ = std::fs::remove_dir_all(&tmp);
+        result.map_err(err)
+    })
+    .await
+}
+
+/// Past een herstelrecept toe (alleen instellingen) en geeft de VM terug.
+#[tauri::command]
+async fn apply_recipe(app: tauri::AppHandle, id: String, change: yorvm_core::teststart::RecipeChange) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        ensure_stopped(s, &id)?;
+        let mut vm = s.store.get(&id).map_err(err)?;
+        yorvm_core::teststart::Recipe { change, title: String::new(), why: String::new() }.apply(&mut vm);
+        s.store.update(&vm, &s.loc).map_err(err)
     })
     .await
 }
@@ -926,7 +955,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             host_info, list_templates, list_vms, create_vm, start_vm, stop_vm,
             pause_vm, reset_vm, log_path, send_ctrl_alt_del, list_snapshots, snapshot, delete_vm,
-            get_vm, update_vm, clone_vm, inspect_import, import_vm, export_vm, check_disk,
+            get_vm, update_vm, clone_vm, inspect_import, import_vm, test_start_vm, apply_recipe, export_vm, check_disk,
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, check_update, install_update, host_checks, host_fix, guest_tools_status,

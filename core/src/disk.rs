@@ -150,13 +150,24 @@ macro_rules! os {
 }
 
 pub fn info(loc: &QemuLocator, path: &Path) -> Result<DiskInfo> {
-    let out = run(loc, os!["info", "-U", "--output=json", path])?;
+    info_as(loc, path, None)
+}
+
+/// Zoals `info`, maar met een vast formaat in plaats van raden (`-f`).
+pub fn info_as(loc: &QemuLocator, path: &Path, format: Option<&str>) -> Result<DiskInfo> {
+    let mut a: Vec<&std::ffi::OsStr> = os!["info", "-U", "--output=json"].to_vec();
+    if let Some(f) = format {
+        a.push(std::ffi::OsStr::new("-f"));
+        a.push(std::ffi::OsStr::new(f));
+    }
+    a.push(path.as_os_str());
+    let out = run(loc, &a)?;
     let v: serde_json::Value = serde_json::from_str(&out)?;
     Ok(DiskInfo {
         format: v["format"].as_str().unwrap_or("?").into(),
         virtual_size: v["virtual-size"].as_u64().unwrap_or(0),
         actual_size: v["actual-size"].as_u64().unwrap_or(0),
-        backing_file: v["backing-filename"].as_str().map(String::from),
+        backing_file: v["full-backing-filename"].as_str().or(v["backing-filename"].as_str()).map(String::from),
         encrypted: v["encrypted"].as_bool().unwrap_or(false),
         snapshots: v["snapshots"]
             .as_array()
@@ -233,6 +244,19 @@ pub fn convert(loc: &QemuLocator, src: &Path, dst: &Path, fmt: ExportFormat) -> 
 
 /// Zoals `convert`, maar een versleutelde bron wordt eerst ontgrendeld
 /// (het resultaat is dan onversleuteld: bedoeld voor export naar andere hypervisors).
+/// Zoals `convert`, maar met een vast bronformaat (`-f`). QEMU raadt dan niet
+/// zelf het formaat: een onbetrouwbare schijf kan zich anders voordoen als een
+/// ander formaat om bestanden van de computer in de kopie te trekken.
+pub fn convert_from(loc: &QemuLocator, src: &Path, src_format: &str, dst: &Path, fmt: ExportFormat) -> Result<()> {
+    let mut a: Vec<std::ffi::OsString> = vec!["convert".into(), "-f".into(), src_format.into(), "-O".into(), fmt.qemu_name().into()];
+    if fmt == ExportFormat::Qcow2 {
+        a.push("-c".into());
+    }
+    a.push(src.into());
+    a.push(dst.into());
+    run_os(loc, a).map(|_| ())
+}
+
 pub fn convert_with_key(loc: &QemuLocator, src: &Path, key: Option<&KeyFile>, dst: &Path, fmt: ExportFormat) -> Result<()> {
     let mut a: Vec<std::ffi::OsString> = vec!["convert".into(), "-O".into(), fmt.qemu_name().into()];
     if fmt == ExportFormat::Qcow2 {
