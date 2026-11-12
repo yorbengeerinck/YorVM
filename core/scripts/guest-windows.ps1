@@ -2,7 +2,8 @@
 #   -Setup    eerste keer, als beheerder: taken registreren, drivers installeren
 #   -Drivers  bij opstarten (SYSTEM): drivers installeren zodra de cd er is
 #   -Shares   bij elke aanmelding: gedeelde mappen koppelen als netwerkschijf
-param([switch]$Setup, [switch]$Drivers, [switch]$Shares)
+#   -Timer    blijft draaien en zet de Windows-timer op 1 ms (vloeiend beeld)
+param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer)
 $ErrorActionPreference = 'Continue'
 $dir = Join-Path $env:ProgramData 'YorVM'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null

@@ -162,7 +162,7 @@ struct ShareEntry<'a> {
 /// Maak (of ververs) de inhoud van het YorVM-station: script + actuele mappen.
 pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     std::fs::create_dir_all(dir)?;
-    std::fs::write(dir.join("yorvm-guest.ps1"), WINDOWS_GUEST_PS1.replace('\n', "\r\n"))?;
+    std::fs::write(dir.join("yorvm-guest.ps1"), WINDOWS_GUEST_PS1.replace("\r\n", "\n").replace('\n', "\r\n"))?;
     std::fs::write(dir.join("Installeer YorVM.cmd"), WINDOWS_GUEST_CMD)?;
     let entries: Vec<ShareEntry> = shares.iter().map(|(n, u)| ShareEntry { name: n, url: u }).collect();
     std::fs::write(dir.join("shares.json"), serde_json::to_string_pretty(&serde_json::json!({ "shares": entries }))?)?;
@@ -196,7 +196,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.path().join("shares.txt")).unwrap(), "docs http://10.0.2.2:41000/abc/docs\n");
         let ps = std::fs::read_to_string(d.path().join("yorvm-guest.ps1")).unwrap();
         assert!(ps.contains("\r\n") && ps.contains("virtio-win-guest-tools.exe"));
-        assert!(ps.contains("timeBeginPeriod(1)") && ps.contains("-Timer"), "timer voor vloeiend beeld");
+        assert!(ps.contains("timeBeginPeriod(1)") && ps.contains("[switch]$Timer"), "timer voor vloeiend beeld");
+        assert!(!ps.contains("\r\r"), "geen dubbele regeleinden (CR CR LF)");
         assert!(windows_first_logon_command().len() < 1024, "FirstLogonCommands-limiet");
         assert!(TOOLS_LABEL.len() <= 11);
     }

@@ -565,3 +565,11 @@ weten waar het mis kan gaan.
   op "Installeer YorVM.cmd" (vraagt beheerdersrechten). Nieuwe VM's krijgen het
   bij de installatie.
 - **Nog te bevestigen:** meting na installeren in `golf2-test` met 30 en 60 fps.
+- **Eerste installatie werkte niet (12 november 2026):** na de eenmalige stap in
+  de VM bestonden de taken, maar er draaide geen timerproces en er kwam geen
+  regel in het logboek. Oorzaak: de parameter `-Timer` stond niet in de
+  `param(...)`-regel van het script (een vervanging was bij het toevoegen niet
+  doorgekomen), dus `-Timer` werd genegeerd. Gevonden door het script met
+  PowerShell 7 op Linux te draaien (`Timer=` bleef leeg). Ook bleek het script
+  op de computer met CRLF te staan, waardoor het naar het station met CR CR LF
+  werd geschreven; dat wordt nu eerst genormaliseerd en getest.
