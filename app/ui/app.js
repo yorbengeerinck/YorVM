@@ -818,11 +818,14 @@ async function hostClip(text) {
   try { await navigator.clipboard.writeText(text); }
   catch { $('clip-panel').classList.remove('hidden'); } // geen toegang: het veld blijft als vangnet
 }
+let hostSeen = null; // laatste klembordtekst van de pc die we al hebben bekeken
 async function pushHostClip() {
   const vm = current();
   if (!rfb || !vm?.clipboard) return;
   try {
     const text = await navigator.clipboard.readText();
+    if (text === hostSeen) return; // pc-klembord is niet veranderd: niets overschrijven (ook geen handmatig verstuurde tekst)
+    hostSeen = text;
     if (text && text !== lastClip) { lastClip = text; rfb.clipboardPasteFrom(text); }
   } catch { /* geen toegang tot het klembord van de pc: handmatig veld blijft werken */ }
 }
@@ -989,9 +992,10 @@ $('s-usb').onclick = async () => {
   }) : [Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Geen USB-apparaten gevonden.' })]));
   if (!vm.runtime?.usb_host) toast('Deze QEMU-build ondersteunt geen USB-doorgifte', true);
 };
-$('clip-send').onclick = () => {
+$('clip-send').onclick = async () => {
   if (!rfb) return;
   lastClip = $('clip-text').value;
+  try { hostSeen = await navigator.clipboard.readText(); } catch { /* geen toegang */ }
   rfb.clipboardPasteFrom(lastClip);
   toast('Naar het klembord van de VM gestuurd');
 };
