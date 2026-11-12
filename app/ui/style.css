@@ -79,8 +79,14 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .check input { width: auto; }
 .screen-card { margin-bottom: 16px; padding: 12px; }
 .screen-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.screen { width: 100%; height: min(62vh, 640px); background: #000; border-radius: 6px; overflow: hidden; }
-.screen:fullscreen { height: 100vh; border-radius: 0; }
+.screen {
+  /* Altijd 16:9, zo groot als past in het venster (zowel breedte als hoogte). */
+  width: min(100%, max(560px, calc((100vh - 280px) * 16 / 9)));
+  aspect-ratio: 16 / 9;
+  margin: 0 auto;
+  background: #000; border-radius: 6px; overflow: hidden;
+}
+.screen:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; margin: 0; border-radius: 0; }
 .detail > .warning { margin: 0 0 16px; }
 .badge.warn { background: color-mix(in srgb, var(--danger) 22%, transparent); }
 

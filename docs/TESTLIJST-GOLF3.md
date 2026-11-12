@@ -196,3 +196,17 @@ En verwijder de geïmporteerde testVM's in YorVM ("VM verwijderen").
 
 Per test: gelukt of niet, en bij een fout de melding of een schermafdruk. Bij
 test 4 ook wat het rapport en de teststart zeiden.
+
+## Test 5. Scherm: 16:9 en meeschalen met het venster
+
+1. Start een VM (met "Schermresolutie automatisch aanpassen" aan). Het schermvak
+   in YorVM is nu 16:9 (geen brede strook meer) en past in de hoogte van het venster.
+2. Onder het vak staat "Verbonden · VM BxH · vak BxH". Maak het YorVM-venster
+   groter en kleiner (ook maximaliseren en terug). Verwacht binnen ongeveer een
+   halve seconde: het vak blijft 16:9, de VM-resolutie volgt het vak (de twee
+   getallen blijven bijna gelijk) en er staan geen zwarte balken.
+3. Zet "Schermresolutie automatisch aanpassen" uit (VM uit) en probeer opnieuw:
+   het beeld schaalt mee, met zwarte balken als de VM geen 16:9 heeft.
+4. "Volledig scherm" en terug: het beeld vult het scherm, daarna weer het vak.
+5. Geef door wat de regel "VM BxH · vak BxH" zegt voor en na het vergroten, als de
+   VM niet meegaat. Dan weet ik of Windows de nieuwe resolutie weigert.

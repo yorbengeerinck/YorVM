@@ -183,6 +183,10 @@ pub enum Display {
 }
 
 /// Opties die per start verschillen (niet opgeslagen in de VM-config).
+/// Beginresolutie van het scherm: 16:9.
+pub const DEFAULT_XRES: u32 = 1920;
+pub const DEFAULT_YRES: u32 = 1080;
+
 #[derive(Debug, Clone)]
 pub struct LaunchOptions {
     pub qmp_port: u16,
@@ -454,13 +458,19 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     if vm.arch == Arch::X86_64 {
         push("-vga");
         push("virtio");
+        // Beginresolutie 16:9 (Full HD) in plaats van de 4:3 van de VGA-kaart;
+        // met automatisch aanpassen volgt de guest daarna het venster.
+        push("-global");
+        push(&format!("virtio-vga.xres={DEFAULT_XRES}"));
+        push("-global");
+        push(&format!("virtio-vga.yres={DEFAULT_YRES}"));
         push("-device");
         push("qemu-xhci,id=xhci,p2=8,p3=8");
     } else {
         // Windows op ARM toont tijdens het opstarten alleen beeld via een
         // eenvoudige framebuffer; virtio-gpu werkt daar niet mee.
         push("-device");
-        push(if vm.windows_guest { "ramfb" } else { "virtio-gpu-pci" });
+        push(if vm.windows_guest { "ramfb".to_string() } else { format!("virtio-gpu-pci,xres={DEFAULT_XRES},yres={DEFAULT_YRES}") }.as_str());
         push("-device");
         push("qemu-xhci,id=xhci,p2=8,p3=8");
         push("-device");

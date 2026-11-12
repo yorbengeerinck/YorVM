@@ -778,7 +778,7 @@ function updateScreen(vm) {
   // Resolutie van de VM laten meeschalen met het venster (SetDesktopSize).
   rfb.resizeSession = !!vm.auto_resize;
   rfb.focusOnClick = true;
-  rfb.addEventListener('connect', () => { $('screen-status').textContent = 'Verbonden'; });
+  rfb.addEventListener('connect', () => { $('screen-status').textContent = 'Verbonden'; refitScreen(); });
   rfb.addEventListener('disconnect', () => {
     $('screen-status').textContent = 'Verbinding verbroken';
     if (rfbKey === key) { rfb = null; rfbKey = null; }
@@ -789,6 +789,30 @@ function updateScreen(vm) {
     $('clip-panel').classList.remove('hidden');
   });
 }
+// Bij elke wijziging van de venstergrootte (of van het schermvak) de schaal
+// opnieuw berekenen en, als dat aan staat, de VM om de nieuwe resolutie vragen.
+let refitTimer = null;
+function refitScreen() {
+  clearTimeout(refitTimer);
+  refitTimer = setTimeout(() => {
+    if (!rfb) return;
+    const vm = current();
+    rfb.scaleViewport = true;
+    if (vm?.auto_resize) { rfb.resizeSession = false; rfb.resizeSession = true; }
+    showScreenSize();
+  }, 250);
+}
+function showScreenSize() {
+  const box = $('screen');
+  const canvas = box.querySelector('canvas');
+  if (!rfb || !canvas || !$('screen-status').textContent.startsWith('Verbonden')) return;
+  $('screen-status').textContent = `Verbonden · VM ${canvas.width}x${canvas.height} · vak ${Math.round(box.clientWidth)}x${Math.round(box.clientHeight)}`;
+}
+new ResizeObserver(refitScreen).observe($('screen'));
+window.addEventListener('resize', refitScreen);
+document.addEventListener('fullscreenchange', refitScreen);
+setInterval(showScreenSize, 1500);
+
 $('s-clip').onclick = () => $('clip-panel').classList.toggle('hidden');
 $('s-usb').onclick = async () => {
   const panel = $('usb-panel');
