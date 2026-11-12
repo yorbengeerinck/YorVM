@@ -64,6 +64,24 @@ function Mount-Shares {
   }
 }
 
+# Windows tikt standaard om de 15,6 ms. Beeldupdates van de virtuele grafische kaart
+# lopen op die tik, waardoor het beeld in sprongen van 64, 32, 21, 16 fps gaat.
+# Zolang dit proces draait staat de tik op 1 ms (gemeten: 22 fps werd 30 fps).
+function Hold-Timer {
+  $created = $false
+  $m = New-Object System.Threading.Mutex($true, 'YorVMTimer', [ref]$created)
+  if (-not $created) { return }  # draait al
+  Add-Type -Name T -Namespace YorVM -MemberDefinition '[DllImport("winmm.dll")] public static extern int timeBeginPeriod(int p);'
+  [void][YorVM.T]::timeBeginPeriod(1)
+  Log 'timer op 1 ms gezet'
+  while ($true) { Start-Sleep -Seconds 3600 }
+}
+function Start-TimerProcess {
+  $self = Join-Path $dir 'yorvm-guest.ps1'
+  if (-not (Test-Path $self)) { $self = $PSCommandPath }
+  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`" -Timer"
+}
+
 if ($Setup) {
   $self = Join-Path $dir 'yorvm-guest.ps1'
   if ($PSCommandPath -ne $self) { Copy-Item -Path $PSCommandPath -Destination $self -Force }
@@ -79,9 +97,17 @@ if ($Setup) {
   Register-ScheduledTask -TaskName 'YorVM gedeelde mappen' -Action $a2 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Force | Out-Null
   if (Install-Drivers) { Unregister-ScheduledTask -TaskName 'YorVM drivers' -Confirm:$false -ErrorAction SilentlyContinue }
   Start-ScheduledTask -TaskName 'YorVM gedeelde mappen' -ErrorAction SilentlyContinue
+  # Timer: bij opstarten (SYSTEM) en bij aanmelden (gebruiker), zonder tijdslimiet.
+  $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  $a3 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "$ps -Timer"
+  Register-ScheduledTask -TaskName 'YorVM timer' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Settings $set -Force | Out-Null
+  Register-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
+  Start-ScheduledTask -TaskName 'YorVM timer' -ErrorAction SilentlyContinue
+  Start-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -ErrorAction SilentlyContinue
   Log 'Setup klaar'
 }
 if ($Drivers) {
   if (Install-Drivers) { Unregister-ScheduledTask -TaskName 'YorVM drivers' -Confirm:$false -ErrorAction SilentlyContinue }
 }
-if ($Shares) { Mount-Shares }
+if ($Shares) { Mount-Shares; Start-TimerProcess }
+if ($Timer) { Hold-Timer }

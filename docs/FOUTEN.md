@@ -538,3 +538,30 @@ weten waar het mis kan gaan.
   verdwenen en werkt het netwerk van de computer normaal. F34 is opgelost.
   Log bij problemen: `%TEMP%\yorvm-unbridge.log`.
 
+
+## F35. Beeld in de VM sprong tussen 64, 32, 21 en 16 fps en haalde nooit een vast tempo (2026-11-12)
+
+- **Symptoom:** bij een vast doel van 30 fps kwam het scherm in de app op
+  ongeveer 22 fps, met uitschieters naar 6 tot 15 en soms 40 tot 60. Zonder
+  doel (onbeperkt) schommelde het tussen 19 en 42 fps. Reactietijd bleef goed.
+- **Aanwijzing in de cijfers:** de fps clusterden rond 64, 32, 21 en 16. Dat
+  zijn veelvouden van 15,6 ms, de standaard timerstap van Windows
+  (1000/15,6 = 64).
+- **Onderzocht en uitgesloten:** het kwam niet door de app (bandbreedte
+  onder 10 MB/s, reactie 2 tot 30 ms), niet door het beeldprofiel (Snel,
+  Gebalanceerd en Scherp gaven vergelijkbare cijfers) en niet door QEMU's
+  VNC-opties. Een setTimeout-klok in de app gaf een extra afronding; die is
+  vervangen door requestAnimationFrame.
+- **Gemeten oorzaak (12 november 2026):** de Windows-timerstap in de VM. In een
+  PowerShell in de VM (niet als beheerder) `timeBeginPeriod(1)` aanroepen en
+  die PowerShell open laten, gaf bij doel 30 fps en TestUFO een stabiel
+  26 tot 33 fps (gemiddeld ongeveer 30) in plaats van ongeveer 22.
+- **Oplossing:** `guest-windows.ps1` kreeg de modus `-Timer`, die
+  `timeBeginPeriod(1)` zet en blijft draaien. `-Setup` registreert twee taken
+  ("YorVM timer" bij opstarten als SYSTEM en "YorVM timer (gebruiker)" bij
+  aanmelden). De aanmeldtaak voor gedeelde mappen start het timerproces ook,
+  zodat VM's die al ingesteld zijn het na een nieuwe `-Setup` krijgen.
+- **Bestaande VM bijwerken:** open in de VM het station YORVMTOOLS en dubbelklik
+  op "Installeer YorVM.cmd" (vraagt beheerdersrechten). Nieuwe VM's krijgen het
+  bij de installatie.
+- **Nog te bevestigen:** meting na installeren in `golf2-test` met 30 en 60 fps.

@@ -141,7 +141,8 @@ pub fn download(url: &str, dest: &Path, done: &AtomicU64, total: &AtomicU64) -> 
 ///   drivers als de cd er is, en registreert twee taken (drivers bij opstarten,
 ///   mappen bij aanmelden).
 /// - `-Drivers` (bij opstarten, als SYSTEM): drivers installeren zodra de cd er is.
-/// - `-Shares` (bij elke aanmelding): gedeelde mappen koppelen.
+/// - `-Shares` (bij elke aanmelding): gedeelde mappen koppelen en de timer-taak starten.
+/// - `-Timer` (blijft draaien): zet de Windows-timer op 1 ms voor een gelijkmatig beeld.
 pub const WINDOWS_GUEST_PS1: &str = include_str!("../scripts/guest-windows.ps1");
 
 /// Dubbelklik-bestand voor wie Windows met de hand installeerde.
@@ -195,6 +196,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.path().join("shares.txt")).unwrap(), "docs http://10.0.2.2:41000/abc/docs\n");
         let ps = std::fs::read_to_string(d.path().join("yorvm-guest.ps1")).unwrap();
         assert!(ps.contains("\r\n") && ps.contains("virtio-win-guest-tools.exe"));
+        assert!(ps.contains("timeBeginPeriod(1)") && ps.contains("-Timer"), "timer voor vloeiend beeld");
         assert!(windows_first_logon_command().len() < 1024, "FirstLogonCommands-limiet");
         assert!(TOOLS_LABEL.len() <= 11);
     }
