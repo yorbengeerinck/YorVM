@@ -850,10 +850,10 @@ RFB.messages.fbUpdateRequest = (sock, incremental, ...rest) => {
   origFbReq(sock, incremental, ...rest);
 };
 let drawPending = null;
-let tickTimer = null;
-let tickStart = 0;
-let tickN = 0;
-function stopTicker() { clearTimeout(tickTimer); tickTimer = null; }
+let rafId = 0;
+function stopTicker() { cancelAnimationFrame(rafId); rafId = 0; }
+// De klok is requestAnimationFrame (loopt gelijk met het scherm, ~16,7 ms bij 60 Hz).
+// setTimeout is op Windows te grof (ongeveer 15 ms stappen) en gaf zwabberend tempo.
 function startTicker() {
   stopTicker();
   if (!fpsCap) {
@@ -862,25 +862,27 @@ function startTicker() {
     if (rfb && rfb._rfbConnectionState === 'connected') origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
     return;
   }
-  tickStart = performance.now(); tickN = 0;
-  // Verzoeken gaan twee keer zo vaak als het doel, zodat er bij elk tekenmoment
-  // vers beeld klaarstaat; getekend wordt op elke tweede tik (het vaste tempo).
-  const half = 500 / fpsCap;
-  const step = () => {
+  let nextDraw = 0;
+  const loop = (t) => {
     if (!fpsCap) return;
+    const iv = 1000 / fpsCap;
+    // Op elk schermvernieuwing een verzoek, zodat er bij elk tekenmoment vers beeld klaarstaat.
     if (rfb && rfb._rfbConnectionState === 'connected' && rfb._sock?._websocket?.readyState === 1) {
       origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
     }
-    if (tickN % 2 === 0 && drawPending) { const f = drawPending; drawPending = null; f(); }
-    tickN++;
-    tickTimer = setTimeout(step, Math.max(0, tickStart + tickN * half - performance.now()));
+    // Tekenen op het raster van het doel; na een stilstand opnieuw uitlijnen (geen inhaalstoot).
+    if (drawPending && t >= nextDraw - 1) {
+      const f = drawPending; drawPending = null; f();
+      nextDraw = nextDraw + iv < t - iv ? t + iv : nextDraw + iv;
+    }
+    rafId = requestAnimationFrame(loop);
   };
-  step();
+  rafId = requestAnimationFrame(loop);
 }
 function applyScreenQuality() {
   const wasCap = fpsCap;
   fpsCap = Number(loadPrefs().fps) || 0;
-  if (fpsCap !== wasCap || (fpsCap && !tickTimer)) startTicker();
+  if (fpsCap !== wasCap || (fpsCap && !rafId)) startTicker();
   if (!rfb) return;
   const pr = QUALITY[loadPrefs().quality] ?? QUALITY.balanced;
   rfb.qualityLevel = pr.q;

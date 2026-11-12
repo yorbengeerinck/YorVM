@@ -45,3 +45,6 @@ Bij een ingesteld tempo stuurt de app elke 1000/fps ms zelf een verzoek om een n
 
 ### Meting met YouTube op 30 fps (20:30, Scherp)
 Gemiddeld 28,6 fps (bereik 24 tot 34), reactie 11 tot 33 ms. Iets onder het doel omdat een nieuw videobeeld soms net na het verzoekmoment klaar is. Aanpassing: verzoeken gaan op het dubbele tempo en getekend wordt op het raster van het doel, zodat er bij elk tekenmoment vers beeld klaarstaat.
+
+### Meting 20:38 (tempo-raster met setTimeout): slechter
+Gemiddeld ongeveer 22 fps in plaats van 30. Oorzaak: setTimeout tikt op Windows in stappen van ongeveer 15 ms, dus een klok van 16,7 ms liep uit de pas. De klok is nu requestAnimationFrame (gelijk met het scherm).
