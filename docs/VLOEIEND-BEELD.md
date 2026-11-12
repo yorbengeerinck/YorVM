@@ -25,3 +25,14 @@ Voorkeuren, "Beeldprofiel VM-scherm": Snel (kwaliteit 3, compressie 0), Gebalanc
 
 ## Bekende beperking
 Meerdere schermen en 3D-versnelling zijn niet gebouwd; ze vragen een andere weergaveketen (SPICE of virtio-gpu met opengl) en staan als open in FEATURES.md.
+
+## Eerste meting (12 november 2026, Windows 11, WHPX, 1272x715)
+Per profiel ongeveer 60 seconden slepen, video en typen (niet exact dezelfde handelingen):
+
+| Profiel | fps (bereik) | MB/s | reactie |
+|---|---|---|---|
+| Gebalanceerd | 26 tot 62 | 0,02 tot 5 | 11 tot 30 ms, pieken 90 tot 200 ms |
+| Snel | 20 tot 65 | 0,03 tot 10 | 2 tot 30 ms, piek 87 ms |
+| Scherp | 28 tot 66 | 0,03 tot 5 | 6 tot 29 ms, piek 93 ms |
+
+Conclusie: lokaal is bandbreedte geen beperking en de profielen verschillen weinig. Scherp haalde de hoogste fps zonder extra gegevensverkeer, dus Scherp is de standaard geworden. Snel blijft beschikbaar voor trage machines.

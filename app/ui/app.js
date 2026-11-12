@@ -645,7 +645,7 @@ if (T.event?.listen) {
 // ---------- Voorkeuren: thema, layout, REST-API ----------
 const PREF_KEYS = ['theme', 'accent', 'side', 'compact', 'quality'];
 function loadPrefs() {
-  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'balanced' };
+  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'sharp' };
   try { Object.assign(out, JSON.parse(localStorage.getItem('yorvm-prefs') || '{}')); } catch { /* geen opslag: standaard */ }
   return out;
 }
@@ -858,7 +858,7 @@ function meterTick() {
   const mbs = meter.bytes / dt / 1048576;
   const lat = meter.lat.splice(0);
   const canvas = $('screen').querySelector('canvas');
-  const line = `${fps.toFixed(0)} fps · ${mbs.toFixed(2)} MB/s · reactie ${lat.length ? `${median(lat).toFixed(0)} ms (p95 ${pct95(lat).toFixed(0)})` : '-'} · ${canvas?.width}x${canvas?.height} · profiel ${loadPrefs().quality}`;
+  const line = `${fps.toFixed(0)} fps · ${mbs.toFixed(2)} MB/s · reactie ${lat.length ? `${median(lat).toFixed(0)} ms (p95 ${pct95(lat).toFixed(0)})` : '-'} · ${canvas ? `${canvas.width}x${canvas.height}` : 'geen beeld'} · profiel ${loadPrefs().quality}`;
   $('meter').textContent = line;
   meter.log.push(`${new Date().toISOString().slice(11, 19)}  ${line}`);
   if (meter.log.length > 600) meter.log.shift();
