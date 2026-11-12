@@ -849,6 +849,7 @@ RFB.messages.fbUpdateRequest = (sock, incremental, ...rest) => {
   if (fpsCap && incremental) return;
   origFbReq(sock, incremental, ...rest);
 };
+let drawPending = null;
 let tickTimer = null;
 let tickStart = 0;
 let tickN = 0;
@@ -856,19 +857,23 @@ function stopTicker() { clearTimeout(tickTimer); tickTimer = null; }
 function startTicker() {
   stopTicker();
   if (!fpsCap) {
+    if (drawPending) { const f = drawPending; drawPending = null; f(); }
     // Terug naar onbeperkt: noVNC moet zijn eigen verzoekketen weer op gang krijgen.
     if (rfb && rfb._rfbConnectionState === 'connected') origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
     return;
   }
   tickStart = performance.now(); tickN = 0;
+  // Verzoeken gaan twee keer zo vaak als het doel, zodat er bij elk tekenmoment
+  // vers beeld klaarstaat; getekend wordt op elke tweede tik (het vaste tempo).
+  const half = 500 / fpsCap;
   const step = () => {
     if (!fpsCap) return;
     if (rfb && rfb._rfbConnectionState === 'connected' && rfb._sock?._websocket?.readyState === 1) {
       origFbReq(rfb._sock, true, 0, 0, rfb._fbWidth, rfb._fbHeight);
     }
+    if (tickN % 2 === 0 && drawPending) { const f = drawPending; drawPending = null; f(); }
     tickN++;
-    // volgende tik op het raster (corrigeert zichzelf, loopt dus niet langzaam uit de pas)
-    tickTimer = setTimeout(step, Math.max(0, tickStart + tickN * (1000 / fpsCap) - performance.now()));
+    tickTimer = setTimeout(step, Math.max(0, tickStart + tickN * half - performance.now()));
   };
   step();
 }
@@ -901,13 +906,10 @@ function meterAttach() {
   // aan. Die laten we niet in een stoot tekenen maar op het ingestelde tempo
   // (de laatste stand wordt altijd getekend, er gaat geen beeld verloren).
   const counted = d.flip;
-  let lastDraw = 0;
-  let drawTimer = null;
+  drawPending = null;
   d.flip = (fromQueue) => {
-    if (!fpsCap || fromQueue) { lastDraw = performance.now(); return counted(fromQueue); }
-    const wait = lastDraw + 1000 / fpsCap - performance.now();
-    if (wait <= 1) { clearTimeout(drawTimer); drawTimer = null; lastDraw = performance.now(); return counted(); }
-    if (!drawTimer) drawTimer = setTimeout(() => { drawTimer = null; lastDraw = performance.now(); counted(); }, wait);
+    if (!fpsCap || fromQueue) return counted(fromQueue);
+    drawPending = () => counted(); // de ticker tekent dit op het eerstvolgende rasterpunt
   };
   const ws = rfb._sock?._websocket;
   if (ws) ws.addEventListener('message', (e) => { meter.bytes += e.data.byteLength ?? e.data.length ?? 0; });

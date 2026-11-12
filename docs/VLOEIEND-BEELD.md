@@ -42,3 +42,6 @@ Voorkeuren, "Beeldsnelheid VM-scherm": Onbeperkt, 24, 30, 45, 60, 90, 120 of een
 
 ### Hoe het vaste tempo werkt
 Bij een ingesteld tempo stuurt de app elke 1000/fps ms zelf een verzoek om een nieuw beeld, op een vast raster dat zichzelf corrigeert. Beelden die na een haper in een stoot binnenkomen worden op het tempo getekend. Zo zit je niet onder en niet boven het doel. Beperking: als de VM zelf geen nieuw beeld heeft (stilstaand bureaublad) of een tijd vastloopt, is er niets om te tekenen; dan zie je 0 fps tot er weer beweging is.
+
+### Meting met YouTube op 30 fps (20:30, Scherp)
+Gemiddeld 28,6 fps (bereik 24 tot 34), reactie 11 tot 33 ms. Iets onder het doel omdat een nieuw videobeeld soms net na het verzoekmoment klaar is. Aanpassing: verzoeken gaan op het dubbele tempo en getekend wordt op het raster van het doel, zodat er bij elk tekenmoment vers beeld klaarstaat.
