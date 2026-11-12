@@ -812,13 +812,14 @@ function updateScreen(vm) {
 // Klembord automatisch gelijk houden: VM -> pc zodra je in de VM kopieert,
 // pc -> VM zodra je naar het VM-scherm gaat (focus), zodat plakken gewoon werkt.
 let lastClip = '';
+let hostSeen = null; // laatste tekst op het pc-klembord die we al kennen (gelezen of zelf geschreven)
 async function hostClip(text) {
   if (!text || text === lastClip) return;
   lastClip = text;
+  hostSeen = text; // dit schreven we zelf naar het pc-klembord: zo telt een latere kopie van andere tekst wel als nieuw
   try { await navigator.clipboard.writeText(text); }
   catch { $('clip-panel').classList.remove('hidden'); } // geen toegang: het veld blijft als vangnet
 }
-let hostSeen = null; // laatste klembordtekst van de pc die we al hebben bekeken
 async function pushHostClip() {
   const vm = current();
   if (!rfb || !vm?.clipboard) return;
