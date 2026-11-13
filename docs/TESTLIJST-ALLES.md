@@ -5,6 +5,17 @@ de laptop, tenzij er "in de VM" staat. Noteer per punt: gelukt of niet, en bij
 een fout de melding of een schermafdruk. Gelukt wordt ✅ in FEATURES.md (met
 datum), mislukt komt in docs/FOUTEN.md.
 
+## Testscripts (worden bij elke nieuwe functie bijgewerkt)
+
+| Waar | Script | Wat het controleert |
+|---|---|---|
+| Op je pc | `powershell -ExecutionPolicy Bypass -File scripts\test-alles.ps1` | automatische tests, meegeleverde QEMU met de patches (TPM, refresh=N), REST-API (ook weigeren zonder token), toegang op afstand (TLS, vingerafdruk, token), schermen van draaiende VM's. Rapport: `diagnose\test-alles.txt` |
+| In een Windows-VM | `Controleer YorVM.cmd` op het YorVM-station | drivers (GPU, serieel, netwerk, balloon), klembord, taken, timer, seamless-agent, logboek, gedeelde mappen, resolutie. Rapport: `YorVM-controle.txt` op het bureaublad |
+| In een Linux-VM | `sh /media/$USER/YORVMTOOLS/yorvm-check.sh` | virtio-gpu, klembord, seamless (poort, agent, X11, x11-utils), schermen, gedeelde mappen, guest-agent |
+
+Afspraak: elke nieuwe functie krijgt een controle in het passende script en een
+regel in deze lijst. Een FOUT in een script is een open taak.
+
 ## 0. Voorbereiding
 
 1. Geautomatiseerde tests van de kern (ongeveer 90 tests, ook TLS-tunnel,

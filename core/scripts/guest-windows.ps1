@@ -3,7 +3,7 @@
 #   -Drivers  bij opstarten (SYSTEM): drivers installeren zodra de cd er is
 #   -Shares   bij elke aanmelding: gedeelde mappen koppelen als netwerkschijf
 #   -Timer    blijft draaien en zet de Windows-timer op 1 ms (vloeiend beeld)
-param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer, [switch]$Seamless)
+param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer, [switch]$Seamless, [switch]$Check)
 $ErrorActionPreference = 'Continue'
 $dir = Join-Path $env:ProgramData 'YorVM'
 New-Item -ItemType Directory -Force -Path $dir -ErrorAction SilentlyContinue | Out-Null
@@ -175,6 +175,65 @@ public static class Seamless {
   }
 }
 
+# Controle: zit alles van YorVM in deze VM en werkt het? Schrijft ook een
+# rapport naar het bureaublad (YorVM-controle.txt). Bij elke nieuwe functie
+# komt hier een controle bij.
+function Run-Check {
+  $res = New-Object System.Collections.Generic.List[object]
+  function Add-Res($naam, $ok, $info) {
+    $u = if ($null -eq $ok) { 'OVERGESLAGEN' } elseif ($ok) { 'OK' } else { 'FOUT' }
+    $res.Add([pscustomobject]@{ Test = $naam; Uitslag = $u; Info = "$info" })
+  }
+  $devs = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue)
+  foreach ($d in @(
+      @('*VirtIO GPU*', 'Beelddriver (VirtIO GPU)', $true),
+      @('*VirtIO Serial*', 'Seriele poorten (klembord, seamless)', $true),
+      @('*VirtIO Ethernet*', 'Netwerkdriver (NetKVM)', $false),
+      @('*Balloon*', 'Geheugendriver (balloon)', $false))) {
+    $m = $devs | Where-Object { $_.FriendlyName -like $d[0] } | Select-Object -First 1
+    if ($m) { Add-Res $d[1] ($m.Status -eq 'OK') "$($m.FriendlyName): $($m.Status)" }
+    elseif ($d[2]) { Add-Res $d[1] $false 'niet gevonden: drivers installeren met "Installeer YorVM.cmd"' }
+    else { Add-Res $d[1] $null 'niet aanwezig (andere netwerkkaart of geen balloon)' }
+  }
+  $sa = Get-Service -Name 'spice-agent', 'vdservice' -ErrorAction SilentlyContinue | Select-Object -First 1
+  Add-Res 'Klembord (SPICE-agent)' ($sa -and $sa.Status -eq 'Running') $(if ($sa) { "$($sa.Name): $($sa.Status)" } else { 'dienst ontbreekt' })
+  foreach ($t in 'YorVM timer', 'YorVM timer (gebruiker)', 'YorVM gedeelde mappen', 'YorVM seamless') {
+    $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
+    Add-Res "Taak: $t" ([bool]$task) $(if ($task) { $task.State } else { 'ontbreekt: "Installeer YorVM.cmd" opnieuw uitvoeren' })
+  }
+  $procs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)
+  $timer = $procs | Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Timer*' }
+  Add-Res 'Timer 1 ms (vloeiend beeld)' ([bool]$timer) $(if ($timer) { "proces $(@($timer)[0].ProcessId)" } else { 'draait niet' })
+  $seam = $procs | Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Seamless*' }
+  Add-Res 'Seamless-agent' ([bool]$seam) $(if ($seam) { "proces $(@($seam)[0].ProcessId)" } else { 'draait niet (meld je af en weer aan)' })
+  $logLines = @()
+  foreach ($lp in @($log, (Join-Path $env:LOCALAPPDATA 'YorVM\yorvm-guest.log'))) {
+    if (Test-Path $lp) { $logLines += @(Get-Content $lp -Tail 300 -ErrorAction SilentlyContinue) }
+  }
+  $bad = @($logLines | Where-Object { $_ -match 'mislukt' })
+  Add-Res 'Logboek zonder fouten' ($bad.Count -eq 0) $(if ($bad.Count) { $bad[-1] } else { "$($logLines.Count) regels bekeken" })
+  $tools = Get-ToolsDrive
+  if ($tools -and (Test-Path (Join-Path $tools 'shares.json'))) {
+    $cfg = Get-Content -Raw -Path (Join-Path $tools 'shares.json') | ConvertFrom-Json
+    $mapped = (net use | Out-String)
+    if (@($cfg.shares).Count -eq 0) { Add-Res 'Gedeelde mappen' $null 'geen mappen ingesteld' }
+    foreach ($sh in $cfg.shares) {
+      $path = ([uri]$sh.url).AbsolutePath.Replace('/', '\')
+      Add-Res "Gedeelde map: $($sh.name)" ($mapped -like "*$path*") $(if ($mapped -like "*$path*") { 'gekoppeld' } else { 'niet gekoppeld (meld je af en weer aan)' })
+    }
+  } else { Add-Res 'YorVM-station' $false 'station YORVMTOOLS niet gevonden' }
+  $vc = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1
+  Add-Res 'Schermresolutie' $null "$($vc.CurrentHorizontalResolution)x$($vc.CurrentVerticalResolution)"
+  $res | Format-Table -AutoSize -Wrap | Out-Host
+  $fout = @($res | Where-Object { $_.Uitslag -eq 'FOUT' }).Count
+  "Resultaat: $($res.Count - $fout) van $($res.Count) in orde, $fout fout." | Out-Host
+  try {
+    $rapport = Join-Path ([Environment]::GetFolderPath('Desktop')) 'YorVM-controle.txt'
+    ("YorVM-controle $(Get-Date -Format s)", ($res | Format-Table -AutoSize -Wrap | Out-String)) | Set-Content -Path $rapport -Encoding UTF8
+    "Rapport: $rapport" | Out-Host
+  } catch { }
+}
+
 function Start-TimerProcess {
   $self = Join-Path $dir 'yorvm-guest.ps1'
   if (-not (Test-Path $self)) { $self = $PSCommandPath }
@@ -219,3 +278,4 @@ if ($Drivers) {
 if ($Shares) { Mount-Shares; Start-TimerProcess }
 if ($Timer) { Hold-Timer }
 if ($Seamless) { Run-Seamless }
+if ($Check) { Run-Check }

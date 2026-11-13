@@ -154,6 +154,11 @@ pub const LINUX_SHARES_SH: &str = include_str!("../scripts/guest-linux-shares.sh
 /// Linux: seamless-agent (X11) en het installatiescript ervoor.
 pub const LINUX_SEAMLESS_SH: &str = include_str!("../scripts/guest-linux-seamless.sh");
 pub const LINUX_INSTALL_SH: &str = include_str!("../scripts/guest-linux-install.sh");
+/// Linux: controle of alles van YorVM in de VM zit en werkt.
+pub const LINUX_CHECK_SH: &str = include_str!("../scripts/guest-linux-check.sh");
+
+/// Windows: dubbelklik-bestand voor de controle (zonder beheerdersrechten).
+const WINDOWS_CHECK_CMD: &str = "@echo off\r\nrem YorVM: controleren of alles van YorVM in deze VM zit en werkt.\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0yorvm-guest.ps1\" -Check\r\npause\r\n";
 
 pub const LINUX_SHARES_SERVICE: &str = "[Unit]\nDescription=YorVM: gedeelde mappen koppelen\nAfter=local-fs.target network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/yorvm-shares\nRemainAfterExit=yes\n\n[Install]\nWantedBy=multi-user.target\n";
 
@@ -175,6 +180,8 @@ pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     std::fs::write(dir.join("shares.txt"), txt)?;
     std::fs::write(dir.join("yorvm-seamless.sh"), LINUX_SEAMLESS_SH)?;
     std::fs::write(dir.join("installeer-linux.sh"), LINUX_INSTALL_SH)?;
+    std::fs::write(dir.join("yorvm-check.sh"), LINUX_CHECK_SH)?;
+    std::fs::write(dir.join("Controleer YorVM.cmd"), WINDOWS_CHECK_CMD)?;
     std::fs::write(
         dir.join("LEESMIJ.txt"),
         "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows zelf geïnstalleerd? Dubbelklik dan op \"Installeer YorVM.cmd\".\r\n",
@@ -204,6 +211,8 @@ mod tests {
         assert!(ps.contains("\r\n") && ps.contains("virtio-win-guest-tools.exe"));
         assert!(ps.contains("timeBeginPeriod(1)") && ps.contains("[switch]$Timer"), "timer voor vloeiend beeld");
         assert!(ps.contains("[switch]$Seamless") && ps.contains("org.yorvm.seamless.0"), "seamless-agent");
+        assert!(ps.contains("[switch]$Check"), "controle in de VM");
+        assert!(d.path().join("Controleer YorVM.cmd").exists() && d.path().join("yorvm-check.sh").exists());
         assert!(!ps.contains("\r\r"), "geen dubbele regeleinden (CR CR LF)");
         assert!(windows_first_logon_command().len() < 1024, "FirstLogonCommands-limiet");
         assert!(TOOLS_LABEL.len() <= 11);
@@ -211,7 +220,7 @@ mod tests {
 
     #[test]
     fn linux_script_is_valid_shell() {
-        for sh in [LINUX_SEAMLESS_SH, LINUX_INSTALL_SH] {
+        for sh in [LINUX_SEAMLESS_SH, LINUX_INSTALL_SH, LINUX_CHECK_SH] {
             assert!(std::process::Command::new("sh").args(["-n", "-c", sh]).status().unwrap().success());
         }
         let st = std::process::Command::new("sh").args(["-n", "-c", LINUX_SHARES_SH]).status().unwrap();
