@@ -89,6 +89,9 @@ guest. Gebouwd: meting in de app (knop Meting), beeldprofielen Snel/Gebalanceerd
 3. Structureel: een weergave zonder VNC, met gedeeld geheugen tussen QEMU en
    de app (QEMU D-Bus-weergave op Linux, SPICE of een eigen kanaal op Windows
    en macOS), met 3D via virtio-gpu/virgl of Venus waar de guest het kent.
+   Onderzocht op 13 nov. 2026: de meegeleverde QEMU ondersteunt op Windows al
+   `-display dbus` met gedeeld geheugen (ScanoutMap). Plan en stap 0 (proefmeting):
+   zie docs/BEELD-ZONDER-VNC.md. VNC blijkt het plafond (ongeveer 25 fps op video).
 
 **Golf 3, importeren dat gewoon werkt (de tweede troefkaart).** Importeren uit
 VirtualBox, VMware, OVA en Hyper-V bestaat al (golf 1). Het verschil met de

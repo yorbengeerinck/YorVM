@@ -1,6 +1,5 @@
 // YorVM UI: plain JavaScript (ES-module), geen bundler nodig.
 import RFB from './vendor/novnc/core/rfb.js';
-
 const T = window.__TAURI__;
 const invoke = T.core.invoke;
 const $ = (id) => document.getElementById(id);
@@ -647,6 +646,7 @@ const PREF_KEYS = ['theme', 'accent', 'side', 'compact', 'quality', 'fps'];
 function loadPrefs() {
   const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'sharp', fps: '0' };
   try { Object.assign(out, JSON.parse(localStorage.getItem('yorvm-prefs') || '{}')); } catch { /* geen opslag: standaard */ }
+  if (!['fast', 'balanced', 'sharp'].includes(out.quality)) out.quality = 'sharp'; // bv. het verwijderde testprofiel 'raw'
   return out;
 }
 function applyPrefs(p) {
@@ -840,6 +840,7 @@ const QUALITY = {
   balanced: { q: 6, c: 1 },
   sharp: { q: 9, c: 2 },
 };
+// Een profiel zonder compressie (Raw) is getest op 13 nov. 2026 en was trager: zie docs/VLOEIEND-BEELD.md.
 // Beeldsnelheid vastzetten: noVNC vraagt na elk beeld om het volgende. Door die
 // vraag op een vaste maat te sturen (bijv. elke 33 ms voor 30 fps) krijg je een
 // gelijkmatig tempo in plaats van pieken en dalen. Het kan niet sneller dan de
@@ -885,7 +886,7 @@ function applyScreenQuality() {
 // ---------- Meting: fps, gegevens per seconde en reactietijd ----------
 // Telt klaar-gekomen beeldupdates (flip), ontvangen bytes en de tijd tussen
 // een toets/muisklik van jou en het eerstvolgende nieuwe beeld.
-const meter = { on: false, frames: 0, bytes: 0, lat: [], pending: 0, t0: 0, log: [], timer: null };
+const meter = { on: false, frames: 0, bytes: 0, busy: 0, lat: [], pending: 0, t0: 0, log: [], timer: null };
 function median(a) { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; }
 function pct95(a) { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * 0.95))] : 0; }
 function meterAttach() {
@@ -908,6 +909,13 @@ function meterAttach() {
   };
   const ws = rfb._sock?._websocket;
   if (ws) ws.addEventListener('message', (e) => { meter.bytes += e.data.byteLength ?? e.data.length ?? 0; });
+  // JS-last: tijd die noVNC per seconde besteedt aan ontleden, decoderen en tekenen.
+  // Dicht bij 100% = JavaScript is de rem; laag = de rem zit bij QEMU of het transport.
+  const h = rfb._sock?._eventHandlers;
+  if (h?.message) {
+    const handle = h.message;
+    h.message = () => { const t = performance.now(); try { return handle(); } finally { meter.busy += performance.now() - t; } };
+  }
 }
 for (const ev of ['keydown', 'mousedown']) {
   $('screen').addEventListener(ev, () => { if (meter.on && !meter.pending) meter.pending = performance.now(); }, true);
@@ -919,17 +927,18 @@ function meterTick() {
   const mbs = meter.bytes / dt / 1048576;
   const lat = meter.lat.splice(0);
   const canvas = $('screen').querySelector('canvas');
-  const line = `${fps.toFixed(0)} fps · ${mbs.toFixed(2)} MB/s · reactie ${lat.length ? `${median(lat).toFixed(0)} ms (p95 ${pct95(lat).toFixed(0)})` : '-'} · ${canvas ? `${canvas.width}x${canvas.height}` : 'geen beeld'} · profiel ${loadPrefs().quality} · doel ${fpsCap ? `${fpsCap} fps` : 'onbeperkt'}`;
+  const js = Math.min(100, meter.busy / (dt * 10));
+  const line = `${fps.toFixed(0)} fps · ${mbs.toFixed(2)} MB/s · JS ${js.toFixed(0)}% · reactie ${lat.length ? `${median(lat).toFixed(0)} ms (p95 ${pct95(lat).toFixed(0)})` : '-'} · ${canvas ? `${canvas.width}x${canvas.height}` : 'geen beeld'} · profiel ${loadPrefs().quality} · doel ${fpsCap ? `${fpsCap} fps` : 'onbeperkt'}`;
   $('meter').textContent = line;
-  meter.log.push(`${new Date().toISOString().slice(11, 19)}  ${line}`);
+  meter.log.push(`${new Date().toLocaleTimeString('nl-BE', { timeZone: 'Europe/Brussels' })}  ${line}`);
   if (meter.log.length > 600) meter.log.shift();
-  meter.frames = 0; meter.bytes = 0; meter.t0 = now;
+  meter.frames = 0; meter.bytes = 0; meter.busy = 0; meter.t0 = now;
 }
 $('s-meter').onclick = () => {
   meter.on = !meter.on;
   $('meter').classList.toggle('hidden', !meter.on);
   clearInterval(meter.timer);
-  if (meter.on) { meter.t0 = performance.now(); meter.frames = 0; meter.bytes = 0; meter.timer = setInterval(meterTick, 1000); }
+  if (meter.on) { meter.t0 = performance.now(); meter.frames = 0; meter.bytes = 0; meter.busy = 0; meter.timer = setInterval(meterTick, 1000); }
 };
 $('meter').onclick = async () => {
   try { await navigator.clipboard.writeText(meter.log.slice(-60).join('\n')); toast('Laatste 60 metingen gekopieerd'); }

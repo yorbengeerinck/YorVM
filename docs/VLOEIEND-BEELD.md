@@ -49,6 +49,61 @@ Gemiddeld 28,6 fps (bereik 24 tot 34), reactie 11 tot 33 ms. Iets onder het doel
 ### Meting 20:38 (tempo-raster met setTimeout): slechter
 Gemiddeld ongeveer 22 fps in plaats van 30. Oorzaak: setTimeout tikt op Windows in stappen van ongeveer 15 ms, dus een klok van 16,7 ms liep uit de pas. De klok is nu requestAnimationFrame (gelijk met het scherm).
 
+## Profiel Ruw: is comprimeren de rem? (13 november 2026)
+
+Vermoeden: in de VM haalt TestUFO 64 fps, in de app komt ongeveer 26 aan, en bij
+zware beelden (4 MB/s) zakt het naar 7. Het verlies zit dus tussen QEMU en het canvas.
+Profiel **Ruw** laat de app alleen de Raw-encoding aanbieden: QEMU comprimeert niet
+en noVNC pakt niets uit. De rest (cursor, tempo, schaal) blijft gelijk, zodat
+compressie de enige variabele is.
+
+Test: zelfde handelingen als hierboven (slepen, YouTube, Kladblok, TestUFO), eerst
+met Scherp, dan met Ruw, beide met beeldsnelheid Onbeperkt. Noteer fps, MB/s, reactie.
+- Ruw duidelijk sneller: compressie is de rem; Ruw (of Snel zonder zlib) wordt de standaard.
+- Ruw gelijk of trager: de rem zit in het protocol (vraag-en-antwoord per beeld) of in
+  JavaScript. Let op MB/s: een vol 1920x1080-beeld is ruw ruim 8 MB, dus 30 fps vraagt
+  tot 250 MB/s door de websocket. Dan is taak 3 (weergave buiten VNC om) de echte oplossing.
+
+### Meting Ruw (13 november 2026, 11:12 Belgische tijd, doel 30, 1272x715)
+- Licht beeld: 19 tot 30 fps bij 0,1 MB/s, zoals bij de gecomprimeerde profielen.
+- Zwaar beeld (video, ongeveer 25 s aan een stuk): 10 tot 13 fps bij 10 tot 14 MB/s,
+  dus ongeveer 1 MB per beeld. Met Scherp was dat eerder 7 fps bij 4 MB/s (niet
+  exact hetzelfde beeld, dus een aanwijzing, geen bewijs).
+
+Conclusie: zonder compressie iets beter (11 tegenover 7), maar ver van 30. Het
+plafond ligt rond 10 tot 14 MB/s. Op één pc kan een websocket honderden MB/s aan,
+dus compressie is niet de hoofdrem: die zit in de VNC-route zelf (QEMU's VNC-kant of
+JavaScript). Ruw wordt nog geen standaard tot een vergelijking op hetzelfde beeld.
+
+Om die twee te scheiden toont de meetregel nu **JS %**: het deel van elke seconde dat
+noVNC bezig is met ontleden, decoderen en tekenen. De tijden in het meetlog staan
+nu in Belgische tijd (eerder UTC).
+- JS dicht bij 100%: JavaScript is de rem (oplossing: decoderen in een worker of
+  taak 3).
+- JS laag (bv. onder 40%) terwijl de fps laag blijft: de app wacht op QEMU, dus de
+  rem zit in QEMU's VNC-server; dan is taak 3 (beeld buiten VNC om) de enige weg.
+
+### Meting met JS % (13 november 2026, 11:21 tot 11:23, zelfde video, doel 30)
+Midden in dezelfde video omgeschakeld van Ruw naar Scherp (11:22:28):
+
+| Profiel | fps | MB/s | per beeld | JS |
+|---|---|---|---|---|
+| Ruw | 8 tot 14 (gem. ongeveer 11) | 8 tot 16 | ongeveer 1 MB | 3 tot 7% |
+| Scherp | 17 tot 34 (gem. ongeveer 25) | 1,5 tot 3 | ongeveer 85 kB | 3 tot 9% |
+
+Conclusies:
+1. **JavaScript is niet de rem**: JS blijft onder 10%, ook bij 16 MB/s. De app staat
+   meestal te wachten.
+2. **Compressie is ook niet de rem, maar helpt juist**: Scherp haalt op hetzelfde beeld
+   ruim dubbel zo veel fps als Ruw. Wat telt is het aantal bytes per beeld, niet het
+   rekenwerk om ze te comprimeren.
+3. **De rem zit aan QEMU's kant**, met een plafond van ongeveer 10 tot 16 MB/s. Waar
+   precies (de VNC-thread, de websocket-laag van QEMU, het kopiëren van de
+   framebuffer bij WHPX) is nog niet bewezen.
+
+Besluit: profiel Ruw is weer verwijderd, Scherp blijft de standaard. De meetregel JS %
+blijft. Echte winst boven dit niveau vraagt taak 3: het beeld buiten VNC om.
+
 ## Eigen verzoekklok vertraagde de VM
 
 Meting met de timerfix actief: Onbeperkt gaf gemiddeld ongeveer 45 fps, maar met doel 30 of 60 bleef het bij ongeveer 22 fps. Een eigen verzoekklok (los van de antwoorden) bleek QEMU's VNC-kant te vertragen. Nu laat de app het verzoekritme aan noVNC (na elk beeld meteen het volgende) en zet alleen het TEKENEN op een vast raster via requestAnimationFrame. Verwachting: doel 30 geeft een stabiele 30, doel 60 geeft het maximum dat de VM levert.
