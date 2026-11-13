@@ -204,6 +204,7 @@ pub fn start_with(
     opts.boot_from_iso = boot_iso;
     opts.data_dir = loc.data_dir();
     opts.clipboard = vm.clipboard && qemu::supports_chardev(loc, vm.arch, "qemu-vdagent");
+    opts.vnc_refresh_ms = qemu::vnc_refresh_ms(loc);
 
     // --- Apparaten die van de host en de QEMU-build afhangen ---
     use crate::devices;

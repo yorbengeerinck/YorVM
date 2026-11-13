@@ -203,6 +203,9 @@ pub struct LaunchOptions {
     pub data_dir: Option<PathBuf>,
     /// Klembord delen (alleen als QEMU qemu-vdagent ondersteunt).
     pub clipboard: bool,
+    /// VNC-server kijkt elke N ms naar nieuw beeld (alleen de QEMU-build van YorVM
+    /// kent `refresh=N`; `None` = de standaard van QEMU, 30 ms, hooguit 33 fps).
+    pub vnc_refresh_ms: Option<u32>,
     /// Tweede QMP-poort, alleen voor gebeurtenissen (b.v. "guest wil herstarten").
     /// Is die gezet, dan sluit QEMU af bij een reboot en start YorVM een nieuw
     /// proces: robuuster dan een reset binnen hetzelfde proces (WHPX!).
@@ -247,12 +250,26 @@ pub fn qesc(p: impl AsRef<std::ffi::OsStr>) -> String {
     p.as_ref().to_string_lossy().replace(',', ",,")
 }
 
+/// Interval (ms) voor de VNC-server van QEMU, of `None` voor de standaard van QEMU.
+///
+/// De optie `refresh=N` bestaat alleen in de QEMU-build van YorVM
+/// (`patches/qemu/0004`); een andere QEMU weigert ze en start dan niet. Die build
+/// herkennen we op Windows aan `yorvm-tpm` naast QEMU (zelfde bouwscript).
+/// `YORVM_VNC_REFRESH=N` dwingt een waarde af, `0` zet de optie uit.
+pub fn vnc_refresh_ms(locator: &QemuLocator) -> Option<u32> {
+    if let Ok(v) = std::env::var("YORVM_VNC_REFRESH") {
+        return v.trim().parse::<u32>().ok().filter(|n| (1..=1000).contains(n));
+    }
+    (cfg!(windows) && locator.find("yorvm-tpm").is_some()).then_some(4)
+}
+
 impl LaunchOptions {
     pub fn simple(qmp_port: u16, display: Display) -> Self {
         LaunchOptions {
             qmp_port, display, boot_from_iso: false, firmware: None, secure_boot: false,
             tpm: None, unattend_dir: None, data_dir: None, accel: None,
             clipboard: false,
+            vnc_refresh_ms: None,
             events_port: None,
             yornet_ports: HashMap::new(),
             audio: None,
@@ -574,7 +591,9 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
             push("-display");
             push("none");
             push("-vnc");
-            push(&format!("127.0.0.1:{vnc_display},websocket=127.0.0.1:{ws_port},password=on,lossy=on"));
+            // Snelle klok van de VNC-server (QEMU-patch 0004, zie docs/VLOEIEND-BEELD.md).
+            let refresh = opts.vnc_refresh_ms.map(|n| format!(",refresh={n}")).unwrap_or_default();
+            push(&format!("127.0.0.1:{vnc_display},websocket=127.0.0.1:{ws_port},password=on,lossy=on{refresh}"));
         }
         Display::Window(w) => {
             push("-display");
@@ -905,6 +924,11 @@ mod tests {
         assert!(a.contains("-chardev socket,id=chrtpm,host=127.0.0.1,port=41001"));
         assert!(a.contains("-tpmdev emulator,id=tpm0,chardev=chrtpm,data-addr=127.0.0.1:41002"));
         assert!(a.contains("-display none -vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on,lossy=on"));
+        assert!(!a.contains("refresh="));
+        let mut fast = o.clone();
+        fast.vnc_refresh_ms = Some(4);
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &fast).join(" ");
+        assert!(a.contains("password=on,lossy=on,refresh=4 "));
     }
 
     #[test]

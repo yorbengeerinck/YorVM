@@ -577,3 +577,7 @@ weten waar het mis kan gaan.
 ### F35 aanvulling: vast tempo via eigen verzoekklok
 
 Symptoom: bij een ingesteld doel (30 of 60) ongeveer 22 fps, terwijl Onbeperkt ongeveer 45 haalde. Oorzaak: een eigen klok voor beeldverzoeken vertraagde de VM-kant. Oplossing: verzoeken blijven bij noVNC, alleen het tekenen wordt op het raster gezet.
+
+### F35 aanvulling: de VNC-server van QEMU kijkt maar elke 30 ms (2026-11-13)
+
+Symptoom: nooit een vaste 30 fps, gemiddeld 26, ook als de gast meer aanbiedt. Oorzaak (gemeten met QEMU-tracing): vaste klok van 30 ms in de VNC-server en een afremming naar 80 ms na elke lege tik. Oplossing: `patches/qemu/0004-vnc-refresh-option.patch` (optie `refresh=N`), door YorVM meegegeven op Windows met de eigen QEMU-build. Gemeten: Onbeperkt van gemiddeld 26 naar ruim 60 fps. Zie docs/VLOEIEND-BEELD.md.

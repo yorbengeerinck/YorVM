@@ -861,11 +861,19 @@ function startTicker() {
     return;
   }
   let nextDraw = 0;
+  let lastT = 0;
+  let period = 1000 / 60; // gemeten tijd tussen twee schermbeelden van de pc (60, 120, 144 Hz ...)
   const loop = (t) => {
     if (!fpsCap) return;
     const iv = 1000 / fpsCap;
+    const d = t - lastT;
+    if (lastT && d > 0 && d < 100) period += (d - period) * 0.1;
+    lastT = t;
     // Tekenen op het raster van het doel; na een stilstand opnieuw uitlijnen (geen inhaalstoot).
-    if (drawPending && t >= nextDraw - 1) {
+    // Speling van een half schermbeeld: het schermmoment dat het dichtst bij het raster
+    // ligt telt. Met 1 ms speling viel een moment dat net te vroeg kwam af, en dat
+    // kostte telkens een beeld (gemeten: 27 in plaats van 30 fps).
+    if (drawPending && t >= nextDraw - period / 2) {
       const f = drawPending; drawPending = null; f();
       nextDraw = nextDraw + iv < t - iv ? t + iv : nextDraw + iv;
     }

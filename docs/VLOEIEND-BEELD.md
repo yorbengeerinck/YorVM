@@ -107,3 +107,31 @@ blijft. Echte winst boven dit niveau vraagt taak 3: het beeld buiten VNC om.
 ## Eigen verzoekklok vertraagde de VM
 
 Meting met de timerfix actief: Onbeperkt gaf gemiddeld ongeveer 45 fps, maar met doel 30 of 60 bleef het bij ongeveer 22 fps. Een eigen verzoekklok (los van de antwoorden) bleek QEMU's VNC-kant te vertragen. Nu laat de app het verzoekritme aan noVNC (na elk beeld meteen het volgende) en zet alleen het TEKENEN op een vast raster via requestAnimationFrame. Verwachting: doel 30 geeft een stabiele 30, doel 60 geeft het maximum dat de VM levert.
+
+## Meting binnen QEMU: de klok van de VNC-server (2026-11-13)
+
+Gemeten met extra QEMU-argumenten (`-msg timestamp=on`, `-D <logbestand>`, `-trace virtio_gpu_cmd_res_flush`, `-trace vnc_job_nrects`, `-trace console_refresh`), ongeveer 90 seconden video en TestUFO, profiel Scherp, Onbeperkt.
+
+| | per seconde | ritme |
+|---|---|---|
+| Gast biedt beelden aan (res_flush) | gemiddeld 38, pieken tot 55 | elke 15 of 30 ms |
+| VNC-server verstuurt (vnc_job) | gemiddeld 27, nooit meer dan 33 | elke 30 ms, met gaten |
+
+Oorzaken in `ui/vnc.c` van QEMU:
+
+1. De VNC-server kijkt elke 30 ms (VNC_REFRESH_INTERVAL_BASE): hard plafond van 33 fps.
+2. Na een tik zonder beeld of zonder open verzoek van de client wacht hij 80 ms, dan 40, dan weer 30. Zo een gat van ruim 100 ms kwam 88 keer voor, ongeveer een keer per seconde.
+
+Daarnaast biedt de gast zelf gemiddeld maar 38 beelden aan (TestUFO telt in de gast 64). De oorzaak daarvan is nog niet onderzocht.
+
+Oplossing in test: `patches/qemu/0004-vnc-refresh-option.patch`: nieuwe optie `refresh=N` (ms) voor `-vnc`, geen vast getal, zodat elk tempo kan. Met de optie gaat de server na een beeld meteen terug naar N en remt hij bij stilstand geleidelijk af. YorVM geeft `refresh=4` mee op Windows als het de eigen QEMU-build herkent (`yorvm-tpm` naast QEMU); een QEMU zonder de patch weigert de optie. `YORVM_VNC_REFRESH=N` dwingt een waarde af, `0` zet de optie uit. Linux en macOS gebruiken de QEMU van het systeem en houden voorlopig de klok van 30 ms.
+
+Resultaat (zelfde dag, zelfde VM, TestUFO):
+
+| | voor de patch | na de patch |
+|---|---|---|
+| Onbeperkt, in de app | gemiddeld 26 fps | gemiddeld ruim 60 fps |
+| VNC tegenover aanbod van de gast | 27 tegenover 38 per seconde | gelijk, seconde per seconde |
+| Doel 30, in de app | gemiddeld 27 | gemiddeld 29,4 (26 tot 32) |
+
+Het tekenraster in de app neemt nu het schermmoment dat het dichtst bij het doel ligt (speling van een half schermbeeld in plaats van 1 ms). Wat overblijft: tijdens de meting op doel 30 bood de gast aan QEMU maar 27 tot 43 beelden per seconde aan, met vaak meer dan 40 ms tussen twee beelden, terwijl TestUFO in de gast 64 telt. De oorzaak daarvan is niet onderzocht. Nog te verklaren: een eerdere meting in de app gaf op Onbeperkt gemiddeld 45 fps, meer dan deze 33.
