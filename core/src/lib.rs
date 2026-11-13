@@ -18,6 +18,7 @@ pub mod qemu;
 pub mod qmp;
 pub mod remote;
 pub mod restapi;
+pub mod seamless;
 pub mod selftest;
 pub mod share;
 pub mod store;

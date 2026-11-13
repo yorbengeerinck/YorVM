@@ -37,6 +37,8 @@ struct AppState {
     /// schermen van externe computers ("<extern>:<vm>" -> tunnels).
     gateway: Mutex<Option<yorvm_core::remote::Gateway>>,
     tunnels: Mutex<HashMap<String, Vec<yorvm_core::remote::Tunnel>>>,
+    /// Seamless: lezer per draaiende VM (vm-id -> (poort, lezer)).
+    seamless: Mutex<HashMap<String, (u16, yorvm_core::seamless::Watcher)>>,
 }
 
 struct QmpSlot {
@@ -1096,6 +1098,27 @@ async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<A
     .await
 }
 
+// ---------- Seamless ----------
+
+/// Vensters van de VM (van de agent in de guest). `active` is false zolang er
+/// geen agent draait.
+#[tauri::command]
+async fn seamless_state(app: tauri::AppHandle, id: String) -> Result<yorvm_core::seamless::State, String> {
+    blocking(app, move |s| {
+        s.reap();
+        let port = s.running.lock().unwrap().get(&id).and_then(|r| r.info.seamless_port);
+        let mut map = s.seamless.lock().unwrap();
+        let running: Vec<String> = s.running.lock().unwrap().keys().cloned().collect();
+        map.retain(|k, _| running.contains(k));
+        let Some(port) = port else { return Ok(Default::default()) };
+        if map.get(&id).map(|(p, _)| *p) != Some(port) {
+            map.insert(id.clone(), (port, yorvm_core::seamless::Watcher::start(port)));
+        }
+        Ok(map[&id].1.state())
+    })
+    .await
+}
+
 // ---------- Toegang op afstand ----------
 
 struct AppGateway(tauri::AppHandle);
@@ -1326,6 +1349,7 @@ fn main() {
         api: Mutex::new(None),
         gateway: Mutex::new(None),
         tunnels: Mutex::new(HashMap::new()),
+        seamless: Mutex::new(HashMap::new()),
     };
     // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
     if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
@@ -1351,7 +1375,7 @@ fn main() {
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, host_pci, pci_bind_commands, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen
+            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");

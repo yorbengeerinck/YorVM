@@ -1,0 +1,39 @@
+// Seamless: een venster op je bureaublad dat precies een venster van de VM
+// toont. Het hoofdvenster opent, verplaatst en sluit deze vensters; hier
+// schuiven we alleen het zichtbare stuk van het VM-scherm mee.
+import RFB from './vendor/novnc/core/rfb.js';
+
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const params = new URLSearchParams(location.search);
+const vmId = params.get('vm');
+let want = { x: Number(params.get('x')) || 0, y: Number(params.get('y')) || 0 };
+let rfb = null;
+
+function place() {
+  const d = rfb?._display;
+  if (!d || !d._viewportLoc) return;
+  const dx = want.x - d._viewportLoc.x;
+  const dy = want.y - d._viewportLoc.y;
+  if (dx || dy) d.viewportChangePos(dx, dy);
+}
+
+async function connect() {
+  const vms = await invoke('list_vms');
+  const vm = vms.find((v) => v.id === vmId);
+  const vnc = vm?.running ? vm.runtime?.vnc : null;
+  if (!vnc) return;
+  rfb = new RFB(document.getElementById('screen'), `ws://127.0.0.1:${vnc.ws_port}`, { credentials: { password: vnc.password } });
+  rfb.scaleViewport = false;
+  rfb.resizeSession = false;
+  rfb.clipViewport = true;
+  rfb.focusOnClick = true;
+  rfb.addEventListener('credentialsrequired', () => rfb.sendCredentials({ password: vnc.password }));
+  rfb.addEventListener('connect', () => setTimeout(place, 50));
+  // De viewport volgt de grootte van het venster; na een resize opnieuw plaatsen.
+  new ResizeObserver(() => setTimeout(place, 0)).observe(document.getElementById('screen'));
+  setInterval(place, 500);
+}
+
+listen('seamless-pos', (e) => { want = { x: e.payload.x, y: e.payload.y }; place(); });
+connect().catch(() => {});

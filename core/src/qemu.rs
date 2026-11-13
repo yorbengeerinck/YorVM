@@ -219,6 +219,9 @@ pub struct LaunchOptions {
     /// VNC-server kijkt elke N ms naar nieuw beeld (alleen de QEMU-build van YorVM
     /// kent `refresh=N`; `None` = de standaard van QEMU, 30 ms, hooguit 33 fps).
     pub vnc_refresh_ms: Option<u32>,
+    /// TCP-poort voor de seamless-agent in de guest (virtio-poort
+    /// `org.yorvm.seamless.0`); `None` = geen seamless-kanaal.
+    pub seamless_port: Option<u16>,
     /// Tweede QMP-poort, alleen voor gebeurtenissen (b.v. "guest wil herstarten").
     /// Is die gezet, dan sluit QEMU af bij een reboot en start YorVM een nieuw
     /// proces: robuuster dan een reset binnen hetzelfde proces (WHPX!).
@@ -283,6 +286,7 @@ impl LaunchOptions {
             tpm: None, unattend_dir: None, data_dir: None, accel: None,
             clipboard: false,
             vnc_refresh_ms: None,
+            seamless_port: None,
             events_port: None,
             yornet_ports: HashMap::new(),
             audio: None,
@@ -481,6 +485,17 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push("virtio-serial-pci,id=yorvm-vser");
         push("-device");
         push("virtserialport,chardev=vdagent,name=com.redhat.spice.0,id=yorvm-vdport");
+    }
+    // Seamless: de agent in de guest schrijft vensterposities naar deze poort.
+    if let Some(p) = opts.seamless_port {
+        if !opts.clipboard {
+            push("-device");
+            push("virtio-serial-pci,id=yorvm-vser");
+        }
+        push("-chardev");
+        push(&format!("socket,id=seamless,host=127.0.0.1,port={p},server=on,wait=off"));
+        push("-device");
+        push(&format!("virtserialport,chardev=seamless,name={},id=yorvm-seamless", crate::seamless::PORT_NAME));
     }
 
     // Grafisch + invoer. USB 3 (xHCI) overal: snel genoeg voor doorgegeven
@@ -927,6 +942,13 @@ mod tests {
         assert!(a.contains("-vga none -device virtio-vga,id=gpu0,max_outputs=2,xres=1920,yres=1080"));
         assert!(a.contains("-vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on,lossy=on "));
         assert!(a.contains("-vnc 127.0.0.1:13,websocket=127.0.0.1:6081,password=on,lossy=on,id=scherm2,display=gpu0,head=1"));
+        // Seamless-kanaal, ook zonder klembord (dan met eigen virtio-serial).
+        o.seamless_port = Some(7001);
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-chardev socket,id=seamless,host=127.0.0.1,port=7001,server=on,wait=off"));
+        assert!(a.contains("virtserialport,chardev=seamless,name=org.yorvm.seamless.0"));
+        assert_eq!(a.matches("virtio-serial-pci").count(), 1);
+        o.seamless_port = None;
         // Een scherm: zoals vroeger.
         o.display = Display::InApp { vnc_display: 12, ws_port: 6080, extra: Vec::new() };
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");

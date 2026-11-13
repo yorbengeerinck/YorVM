@@ -1,0 +1,160 @@
+//! Seamless-modus: losse vensters van de VM tussen je eigen vensters.
+//!
+//! Een agent in de guest (Windows: PowerShell met user32, Linux/X11: een
+//! shell-script met xprop) schrijft elke 100 ms een regel JSON naar de
+//! virtio-poort `org.yorvm.seamless.0`:
+//!
+//! `{"w":[{"id":123,"x":10,"y":20,"w":800,"h":600,"t":"Kladblok"}, ...]}`
+//!
+//! van boven naar onder (z-volgorde). QEMU geeft die poort door aan een
+//! TCP-socket op 127.0.0.1; YorVM leest die hier en de app toont per guest-venster
+//! een eigen venster met alleen dat stuk van het scherm.
+//!
+//! Wat uit de guest komt is onbetrouwbaar: regels zijn begrensd (64 KiB, 64
+//! vensters, titels 200 tekens, coördinaten binnen ±32768).
+
+use std::io::{BufRead, BufReader, Read};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+/// Naam van de virtio-poort in de guest.
+pub const PORT_NAME: &str = "org.yorvm.seamless.0";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GuestWindow {
+    pub id: u64,
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    #[serde(default, rename = "t")]
+    pub title: String,
+}
+
+#[derive(Deserialize)]
+struct Line {
+    w: Vec<GuestWindow>,
+}
+
+const MAX_WINDOWS: usize = 64;
+const MAX_LINE: usize = 64 * 1024;
+
+/// Een regel van de agent controleren en opschonen.
+pub fn parse_line(line: &str) -> Option<Vec<GuestWindow>> {
+    if line.len() > MAX_LINE {
+        return None;
+    }
+    let l: Line = serde_json::from_str(line.trim()).ok()?;
+    let mut out: Vec<GuestWindow> = l
+        .w
+        .into_iter()
+        .filter(|w| w.w >= 2 && w.h >= 2 && w.w <= 16384 && w.h <= 16384 && w.x.abs() <= 32768 && w.y.abs() <= 32768)
+        .map(|mut w| {
+            w.title = w.title.chars().filter(|c| !c.is_control()).take(200).collect();
+            w
+        })
+        .collect();
+    out.truncate(MAX_WINDOWS);
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|w| seen.insert(w.id));
+    Some(out)
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct State {
+    /// Agent gevonden en de laatste regel is recent (minder dan 3 s oud).
+    pub active: bool,
+    pub windows: Vec<GuestWindow>,
+}
+
+/// Leest de seamless-socket van één VM op de achtergrond.
+pub struct Watcher {
+    shared: Arc<Mutex<(Option<Instant>, Vec<GuestWindow>)>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Watcher {
+    pub fn start(port: u16) -> Watcher {
+        let shared = Arc::new(Mutex::new((None, Vec::new())));
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (sh, st) = (shared.clone(), stop.clone());
+        let _ = std::thread::Builder::new().name(format!("yorvm-seamless-{port}")).spawn(move || {
+            use std::sync::atomic::Ordering;
+            while !st.load(Ordering::Relaxed) {
+                let Ok(sock) = std::net::TcpStream::connect(("127.0.0.1", port)) else {
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                };
+                let _ = sock.set_read_timeout(Some(Duration::from_secs(1)));
+                let mut r = BufReader::new(sock);
+                let mut line = String::new();
+                while !st.load(Ordering::Relaxed) {
+                    line.clear();
+                    match (&mut r).take(MAX_LINE as u64 + 1).read_line(&mut line) {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            if let Some(ws) = parse_line(&line) {
+                                *sh.lock().unwrap() = (Some(Instant::now()), ws);
+                            }
+                        }
+                        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+                        Err(_) => break,
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        });
+        Watcher { shared, stop }
+    }
+
+    pub fn state(&self) -> State {
+        let g = self.shared.lock().unwrap();
+        let active = g.0.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
+        State { active, windows: if active { g.1.clone() } else { Vec::new() } }
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn parses_and_cleans() {
+        let ws = parse_line(r#"{"w":[{"id":1,"x":10,"y":20,"w":800,"h":600,"t":"Kladblok\u0007"},{"id":1,"x":0,"y":0,"w":5,"h":5},{"id":2,"x":0,"y":0,"w":1,"h":600},{"id":3,"x":99999,"y":0,"w":50,"h":50}]}"#).unwrap();
+        assert_eq!(ws.len(), 1);
+        assert_eq!(ws[0].title, "Kladblok");
+        assert!(parse_line("kapot").is_none());
+        let many: Vec<String> = (0..200).map(|i| format!(r#"{{"id":{i},"x":0,"y":0,"w":10,"h":10}}"#)).collect();
+        assert_eq!(parse_line(&format!(r#"{{"w":[{}]}}"#, many.join(","))).unwrap().len(), MAX_WINDOWS);
+    }
+
+    #[test]
+    fn watcher_reads_socket() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            for _ in 0..30 {
+                let _ = s.write_all(b"{\"w\":[{\"id\":7,\"x\":1,\"y\":2,\"w\":300,\"h\":200,\"t\":\"a\"}]}\n");
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
+        let w = Watcher::start(port);
+        let t = Instant::now();
+        while !w.state().active && t.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let st = w.state();
+        assert!(st.active);
+        assert_eq!(st.windows[0].id, 7);
+    }
+}

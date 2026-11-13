@@ -3,7 +3,7 @@
 #   -Drivers  bij opstarten (SYSTEM): drivers installeren zodra de cd er is
 #   -Shares   bij elke aanmelding: gedeelde mappen koppelen als netwerkschijf
 #   -Timer    blijft draaien en zet de Windows-timer op 1 ms (vloeiend beeld)
-param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer)
+param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer, [switch]$Seamless)
 $ErrorActionPreference = 'Continue'
 $dir = Join-Path $env:ProgramData 'YorVM'
 New-Item -ItemType Directory -Force -Path $dir -ErrorAction SilentlyContinue | Out-Null
@@ -95,6 +95,86 @@ function Hold-Timer {
     Log "timer mislukt: $_"
   }
 }
+# Seamless-modus: vensterposities naar YorVM sturen via de virtio-poort
+# org.yorvm.seamless.0 (een regel JSON per 100 ms, van boven naar onder).
+function Run-Seamless {
+  try {
+    Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+namespace YorVM {
+public static class Seamless {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  static extern SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr sa, uint c, uint f, IntPtr t);
+  static string Esc(string s) {
+    var b = new StringBuilder();
+    foreach (char c in s) {
+      if (c == '"' || c == '\\') { b.Append('\\'); b.Append(c); }
+      else if (c < 32) { b.Append(' '); }
+      else b.Append(c);
+    }
+    return b.ToString();
+  }
+  public static string Snapshot() {
+    var items = new List<string>();
+    EnumWindows((h, l) => {
+      if (items.Count >= 64 || !IsWindowVisible(h) || IsIconic(h)) return true;
+      var cls = new StringBuilder(256); GetClassName(h, cls, 256);
+      bool tray = cls.ToString() == "Shell_TrayWnd";
+      int ex = GetWindowLong(h, -20);
+      if (!tray && (ex & 0x80) != 0) return true;                 // WS_EX_TOOLWINDOW
+      if (!tray && GetWindow(h, 4) != IntPtr.Zero) return true;   // eigenaar: popup van een ander venster
+      int cloaked; if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+      RECT r; if (DwmGetWindowAttribute(h, 9, out r, 16) != 0) return true;
+      int w = r.R - r.L, hh = r.B - r.T;
+      if (w < 2 || hh < 2) return true;
+      var t = new StringBuilder(201); GetWindowText(h, t, 201);
+      if (!tray && t.Length == 0) return true;
+      items.Add(string.Format("{{\"id\":{0},\"x\":{1},\"y\":{2},\"w\":{3},\"h\":{4},\"t\":\"{5}\"}}",
+        h.ToInt64(), r.L, r.T, w, hh, Esc(tray ? "Taakbalk" : t.ToString())));
+      return true;
+    }, IntPtr.Zero);
+    return "{\"w\":[" + string.Join(",", items) + "]}";
+  }
+  public static SafeFileHandle Open() {
+    return CreateFile(@"\\.\Global\org.yorvm.seamless.0", 0x40000000, 0, IntPtr.Zero, 3, 0, IntPtr.Zero);
+  }
+}
+}
+'@
+  } catch { Log "seamless: laden mislukt: $_"; return }
+  Log 'seamless-agent gestart'
+  while ($true) {
+    $h = [YorVM.Seamless]::Open()
+    if ($h.IsInvalid) { Start-Sleep -Seconds 5; continue }
+    $fs = New-Object System.IO.FileStream($h, [System.IO.FileAccess]::Write)
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    $last = ''; $sent = [DateTime]::MinValue
+    try {
+      while ($true) {
+        $j = [YorVM.Seamless]::Snapshot()
+        if ($j -ne $last -or ((Get-Date) - $sent).TotalSeconds -ge 1) {
+          $b = $enc.GetBytes($j + "`n"); $fs.Write($b, 0, $b.Length); $fs.Flush()
+          $last = $j; $sent = Get-Date
+        }
+        Start-Sleep -Milliseconds 100
+      }
+    } catch { } finally { try { $fs.Dispose() } catch { } }
+    Start-Sleep -Seconds 2
+  }
+}
+
 function Start-TimerProcess {
   $self = Join-Path $dir 'yorvm-guest.ps1'
   if (-not (Test-Path $self)) { $self = $PSCommandPath }
@@ -127,6 +207,10 @@ if ($Setup) {
   Register-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
   Start-ScheduledTask -TaskName 'YorVM timer' -ErrorAction SilentlyContinue
   Start-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -ErrorAction SilentlyContinue
+  # Seamless-agent: in de sessie van de gebruiker (die ziet de vensters).
+  $a4 = Hidden-Action "$ps -Seamless"
+  Register-ScheduledTask -TaskName 'YorVM seamless' -Action $a4 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
+  Start-ScheduledTask -TaskName 'YorVM seamless' -ErrorAction SilentlyContinue
   Log 'Setup klaar'
 }
 if ($Drivers) {
@@ -134,3 +218,4 @@ if ($Drivers) {
 }
 if ($Shares) { Mount-Shares; Start-TimerProcess }
 if ($Timer) { Hold-Timer }
+if ($Seamless) { Run-Seamless }

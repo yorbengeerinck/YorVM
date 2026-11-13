@@ -1,0 +1,116 @@
+# Testlijst voor alle golven
+
+Een lijst om alles in één ronde te testen. Commando's zijn voor PowerShell op
+de laptop, tenzij er "in de VM" staat. Noteer per punt: gelukt of niet, en bij
+een fout de melding of een schermafdruk. Gelukt wordt ✅ in FEATURES.md (met
+datum), mislukt komt in docs/FOUTEN.md.
+
+## 0. Voorbereiding
+
+1. Geautomatiseerde tests van de kern (ongeveer 90 tests, ook TLS-tunnel,
+   PCI-scan en seamless-lezer):
+   ```
+   cd C:\Users\yorbe\Desktop\YorVM
+   cargo test -p yorvm-core
+   ```
+   Verwacht: `test result: ok`, 0 failed.
+2. App bouwen en installeren:
+   ```
+   cd app
+   npm run tauri build
+   & ..\target\release\bundle\nsis\YorVM_0.1.0_x64-setup.exe
+   ```
+3. Nodig: een Windows 11-VM, een Linux-VM met X11 (b.v. Ubuntu, "Ubuntu op
+   Xorg" kiezen bij het aanmelden) en voor deel 4c een tweede computer.
+
+## 1. Golf 1 (basis)
+
+| # | Test | Verwacht |
+|---|---|---|
+| 1a | VM hernoemen, instellingen wijzigen (cpu, geheugen) | blijft bewaard na herstart van YorVM |
+| 1b | Klonen: volledig en gekoppeld | beide klonen starten |
+| 1c | Exporteren naar OVA, opnieuw importeren | geïmporteerde VM start |
+| 1d | Port forwarding 2222 naar 22 (Linux-VM met SSH) | `ssh -p 2222 gebruiker@127.0.0.1` werkt |
+| 1e | Netwerk uit | VM heeft geen internet |
+| 1f | Schijf controleren | "geen fouten" |
+| 1g | Snapshot terugzetten | er komt eerst een vangnet-snapshot (auto-...) |
+| 1h | Klembord heen en terug | tekst A pc naar VM, B VM naar pc, A opnieuw naar VM |
+| 1i | Eigen QEMU-argument (Geavanceerd, b.v. `-device` `intel-hda`) | VM start |
+
+## 2. Golf 2
+
+Volg docs/TESTLIJST-GOLF2.md (drivers, scherm, YorNet, bridged, USB,
+gedeelde mappen, geluid, versleuteling, snapshot-boom, automatische
+installatie). Alleen de punten die daar nog niet afgevinkt zijn.
+
+## 3. Golf 3
+
+### 3a. Openstaande tests uit TESTLIJST-GOLF3-nu.md
+REST-API 2c tot 2f en importeren 4a tot 4e.
+
+### 3b. Vloeiend beeld
+1. Meting aan (knop Meting), TestUFO in de VM, doel 30.
+   Verwacht: bijna elke seconde 29 tot 31 fps.
+2. Onbeperkt. Verwacht: rond 37 fps (plafond van Windows in de VM, zie
+   docs/VLOEIEND-BEELD.md).
+
+### 3c. Meerdere schermen (Linux-VM)
+1. VM uit, Instellingen, "Scherm & geluid", Aantal schermen 2, Opslaan.
+2. Starten. Verwacht: een tweede scherm onder het eerste; in Linux bij
+   Instellingen, Beeldschermen, twee monitoren.
+3. Bij scherm 2 "Eigen venster". Verwacht: apart venster, sleepbaar naar een
+   andere monitor. Sluiten of "Terughalen": scherm komt terug in de app.
+4. Windows-VM: de keuze staat vast op 1.
+
+### 3d. Vormgeving
+Licht, donker en automatisch (Voorkeuren). Verwacht: geen blauwe vlakken
+behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
+
+## 4. Golf 4
+
+### 4a. Seamless (Windows-VM)
+1. In de VM, als beheerder: "Installeer YorVM.cmd" op het YorVM-station
+   opnieuw uitvoeren (registreert de taak "YorVM seamless"). Afmelden en weer
+   aanmelden.
+2. In de VM: `Get-Content C:\ProgramData\YorVM\yorvm-guest.log -Tail 5`.
+   Verwacht: "seamless-agent gestart".
+3. Zet de resolutie van de VM gelijk aan die van je scherm (volledig scherm met
+   automatische resolutie, daarna weer terug). Open Kladblok in de VM.
+4. Knop Seamless. Verwacht: Kladblok en de taakbalk van de VM verschijnen als
+   eigen vensters op je bureaublad, op dezelfde plek. Sleep Kladblok aan de
+   titelbalk: het venster op je bureaublad volgt. Sluit Kladblok in de VM: het
+   venster verdwijnt.
+5. Nogmaals Seamless: alle vensters sluiten.
+
+### 4b. Seamless (Linux-VM, X11)
+1. In de VM: `sudo apt install x11-utils`, dan
+   `sudo sh /media/$USER/YORVMTOOLS/installeer-linux.sh`. Afmelden, aanmelden
+   in een X11-sessie.
+2. Zelfde stappen als 4a vanaf stap 3.
+
+### 4c. Toegang op afstand
+1. Computer A (met de VM's): Voorkeuren, REST-API aan, daarna "Toegang op
+   afstand aan". Kopieer de koppelcode. Windows vraagt misschien of YorVM
+   netwerkverkeer mag ontvangen: alleen "Privé netwerken" toestaan.
+2. Computer B: zijbalk "Op afstand", koppelcode plakken, naam "Thuis",
+   Koppelen. Verwacht: de VM's van A verschijnen.
+3. Starten, Scherm, Afsluiten vanaf B. Verwacht: werkt zoals lokaal.
+4. Op A "Nieuw certificaat". Verwacht: B kan niet meer verbinden ("certificaat
+   klopt niet met de koppelcode") tot je opnieuw koppelt.
+5. Geen tweede computer? Zet op dezelfde pc in de koppelcode `127.0.0.1` als
+   host en test zo.
+
+### 4d. PCI-doorgifte (alleen Linux-host met IOMMU)
+Op een Linux-pc: tabblad PCI toont per apparaat "Klaar" of de reden.
+"Toon commando" geeft de regels om aan vfio-pci te koppelen. Een gekozen
+apparaat dat niet klaar is, geeft bij het starten een duidelijke melding. Op
+Windows toont het tabblad alleen de uitleg.
+
+### 4e. Automatische updates
+Pas te testen na een publieke release met `latest.json` (zie docs/UPDATES.md).
+Dat vraagt de release-workflow; die draaien we alleen met jouw akkoord.
+
+## Wat doorgeven
+Per test gelukt of niet. Bij een fout: de melding, het einde van
+`%APPDATA%\YorVM\vms\<id>\qemu.log` en bij seamless of klembord het einde van
+`C:\ProgramData\YorVM\yorvm-guest.log` in de VM.

@@ -71,6 +71,9 @@ pub struct VncInfo {
 pub struct RuntimeInfo {
     pub qmp_port: u16,
     pub vnc: Option<VncInfo>,
+    /// Socket van het seamless-kanaal (alleen bij beeld in de app).
+    #[serde(default)]
+    pub seamless_port: Option<u16>,
     /// Accelerator die QEMU echt gebruikt.
     pub accelerator: Option<String>,
     /// Native accelerator verwacht maar niet gekregen (b.v. WHPX staat uit).
@@ -494,6 +497,9 @@ fn attempt(
     };
 
     opts.events_port = Some(qemu::free_port()?);
+    if matches!(opts.display, Display::InApp { .. }) {
+        opts.seamless_port = Some(qemu::free_port()?);
+    }
     let log = dir.join("qemu.log");
     let args = qemu::build_args(vm, &store.disk_path(&vm.id), host, &opts);
     let mut child = match qemu::spawn(loc, vm.arch, &args, &log) {
@@ -590,6 +596,7 @@ fn attempt(
         info: RuntimeInfo {
             qmp_port: opts.qmp_port,
             vnc,
+            seamless_port: opts.seamless_port,
             accelerator: opts.accel.map(|a| a.qemu_name().to_string()),
             accel_fallback: false,
             accel_fallback_reason: None,

@@ -883,7 +883,8 @@ function updateScreen(vm) {
   rfbKey = key;
   $('screen').replaceChildren();
   updateExtraScreens(null, null);
-  if (!vnc) return;
+  if (seamless.vm && seamless.vm !== vm?.id) seamlessStop();
+  if (!vnc) { if (seamless.vm) seamlessStop(); return; }
 
   $('screen-status').textContent = 'Verbinden…';
   rfb = new RFB($('screen'), `ws://127.0.0.1:${vnc.ws_port}`, { credentials: { password: vnc.password } });
@@ -907,6 +908,74 @@ function updateScreen(vm) {
     else $('clip-panel').classList.remove('hidden');
   });
 }
+// ---------- Seamless-modus ----------
+// Per venster in de VM een eigen venster op je bureaublad, op dezelfde plek.
+// De agent in de VM meldt elke 100 ms waar de vensters staan.
+const seamless = { vm: null, timer: null, wins: new Map() };
+function seamlessLabel(vmId, id) {
+  return `scherm-sw${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${id}`;
+}
+async function seamlessTick() {
+  if (seamless.busy) return; // vorige ronde nog bezig: geen dubbele vensters
+  seamless.busy = true;
+  try { await seamlessRound(); } finally { seamless.busy = false; }
+}
+async function seamlessRound() {
+  const vmId = seamless.vm;
+  let st;
+  try { st = await invoke('seamless_state', { id: vmId }); } catch { st = { active: false, windows: [] }; }
+  if (seamless.vm !== vmId) return;
+  const T = window.__TAURI__;
+  const W = T?.webviewWindow?.WebviewWindow;
+  const { LogicalPosition, LogicalSize } = T?.dpi ?? {};
+  if (!st.active) {
+    if (!seamless.warned) {
+      seamless.warned = true;
+      toast('Geen seamless-agent in de VM. Windows: voer "Installeer YorVM.cmd" opnieuw uit. Linux: sudo sh installeer-linux.sh op het YorVM-station (X11).', true);
+    }
+    return;
+  }
+  const seen = new Set();
+  for (const g of st.windows) {
+    seen.add(g.id);
+    const old = seamless.wins.get(g.id);
+    const label = seamlessLabel(vmId, g.id);
+    if (!old) {
+      const w = new W(label, {
+        url: `seamless.html?vm=${encodeURIComponent(vmId)}&x=${g.x}&y=${g.y}`,
+        title: g.title || 'VM', x: g.x, y: g.y, width: g.w, height: g.h,
+        decorations: false, resizable: false, shadow: false,
+      });
+      w.once('tauri://destroyed', () => seamless.wins.delete(g.id));
+      seamless.wins.set(g.id, { w, g });
+      continue;
+    }
+    const p = old.g;
+    if (p.x !== g.x || p.y !== g.y) { old.w.setPosition(new LogicalPosition(g.x, g.y)).catch(() => {}); T.event.emitTo(label, 'seamless-pos', { x: g.x, y: g.y }).catch(() => {}); }
+    if (p.w !== g.w || p.h !== g.h) old.w.setSize(new LogicalSize(g.w, g.h)).catch(() => {});
+    if (p.title !== g.title) old.w.setTitle(g.title || 'VM').catch(() => {});
+    old.g = g;
+  }
+  for (const [id, o] of seamless.wins) if (!seen.has(id)) { o.w.close().catch(() => {}); seamless.wins.delete(id); }
+}
+function seamlessStop() {
+  clearInterval(seamless.timer);
+  seamless.timer = null;
+  for (const o of seamless.wins.values()) o.w.close().catch(() => {});
+  seamless.wins.clear();
+  seamless.vm = null;
+  $('s-seamless').classList.remove('on');
+}
+$('s-seamless').onclick = () => {
+  if (seamless.vm) { seamlessStop(); return; }
+  if (!window.__TAURI__?.webviewWindow) { toast('Seamless werkt niet in deze versie.', true); return; }
+  seamless.vm = selected;
+  seamless.warned = false;
+  $('s-seamless').classList.add('on');
+  seamlessTick();
+  seamless.timer = setInterval(seamlessTick, 150);
+};
+
 // ---------- Extra schermen (scherm 2 en verder) ----------
 // Elk extra scherm heeft een eigen VNC-server in QEMU (eigen uitgang van de
 // virtio-GPU). In de app staan ze naast elkaar onder het eerste scherm; met

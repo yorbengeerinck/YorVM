@@ -222,5 +222,8 @@ body.compact .grid { gap: 10px; }
 .extra-tile .screen { width: 100%; }
 .extra-away { padding: 16px; border: 1px dashed var(--line-strong); border-radius: 2px; display: flex; gap: 8px; align-items: center; }
 body.screen-window { flex-direction: column; background: #000; }
+body.seamless-window { background: #000; overflow: hidden; }
+.seamless-view { width: 100vw; height: 100vh; }
+button.on { background: var(--text); color: var(--panel); border-color: var(--text); }
 .screen-window-bar { padding: 4px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .screen-window-view { flex: 1; min-height: 0; }
