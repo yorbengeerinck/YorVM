@@ -139,3 +139,19 @@ Het tekenraster in de app neemt nu het schermmoment dat het dichtst bij het doel
 ## Meting telde sommige beelden dubbel (2026-11-13)
 
 De meter telde elke aanroep van `flip`. Staat er nog werk in de wachtrij van noVNC (een JPEG die nog uitgepakt wordt), dan komt dezelfde flip later een tweede keer langs. Daardoor toonde de meter op doel 30 tot 35 fps en op Onbeperkt tot 89 fps, meer dan de 64 die de gast kan aanbieden. De meter telt nu alleen de flip die echt tekent. Alle eerdere fps-getallen uit de app kunnen dus te hoog zijn; de getallen uit het QEMU-logboek (aanbod van de gast, uitvoer van VNC) zijn hier niet door geraakt.
+
+## Waar de laatste rem zit: Windows in de VM (2026-11-13)
+
+Na de patch op de VNC-server en de verbeterde meter is het plafond rond 37 beelden per seconde, voor elk programma. Wat gemeten is:
+
+| Test | Uitkomst | Besluit |
+|---|---|---|
+| QEMU-logboek (res_flush tegenover VNC) | VNC volgt de gast een op een | QEMU, VNC en app verliezen niets |
+| Broncode viogpudo (VirtIO GPU DOD) | elk beeld: kopie van de gewijzigde rechthoeken, twee opdrachten, niet wachten | de driver zelf is niet traag |
+| Taakbeheer in de VM tijdens TestUFO | hele VM 3%, DWM 1,5%, Edge 0,4% | de processor is niet de rem |
+| 4 rekenlussen op de laagste prioriteit (vCPU's wakker houden) | nog steeds rond 35 | wekken van vCPU's is niet de rem |
+| PresentMon | schrijft niets (vermoedelijk geen gebeurtenissen zonder echte grafische kaart) | niet bruikbaar in deze VM |
+| Eigen testvenster (WinForms, 7000 tekeningen/s) | rond 35, net als Edge | Windows laat voor elk programma beelden vallen, niet alleen Edge |
+| Registerwaarde `UsePresentProgress=1` van viogpudo, na herstart | testvenster rond 51, TestUFO onveranderd rond 37 | geen winst op echte inhoud; niet in het gastscript opgenomen |
+
+Conclusie: Windows stelt het bureaublad in deze VM samen met een gesimuleerde verversing van 64 Hz, maar levert daarvan maar ongeveer 37 beelden per seconde af aan de display-only driver. De precieze reden binnen Windows is niet gevonden. Een echte oplossing vraagt een andere weergavedriver in de gast (een WDDM-driver met eigen verversing, b.v. de experimentele 3D-drivers), zie docs/BEELD-ZONDER-VNC.md. Doel 30 is wel stabiel.

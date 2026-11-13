@@ -6,9 +6,26 @@
 param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer)
 $ErrorActionPreference = 'Continue'
 $dir = Join-Path $env:ProgramData 'YorVM'
-New-Item -ItemType Directory -Force -Path $dir | Out-Null
+New-Item -ItemType Directory -Force -Path $dir -ErrorAction SilentlyContinue | Out-Null
 $log = Join-Path $dir 'yorvm-guest.log'
-function Log($m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date -Format s), $m) }
+# Taken van de gebruiker (zonder beheerdersrechten) mogen niet in ProgramData schrijven:
+# dan gaat hun regel naar de eigen map van de gebruiker, zonder foutmelding.
+function Log($m) {
+  $line = "{0} {1}" -f (Get-Date -Format s), $m
+  try { Add-Content -Path $log -Value $line -ErrorAction Stop }
+  catch {
+    try {
+      $own = Join-Path $env:LOCALAPPDATA 'YorVM'
+      New-Item -ItemType Directory -Force -Path $own -ErrorAction Stop | Out-Null
+      Add-Content -Path (Join-Path $own 'yorvm-guest.log') -Value $line -ErrorAction Stop
+    } catch { }
+  }
+}
+# Onzichtbaar starten. Op Windows 11 opent powershell.exe in Windows Terminal, en die
+# negeert -WindowStyle Hidden; conhost --headless toont nooit een venster.
+function Hidden-Action($argsPs) {
+  New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe $argsPs"
+}
 
 function Get-ToolsDrive {
   $v = Get-Volume -FileSystemLabel 'YORVMTOOLS' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -85,7 +102,7 @@ function Start-TimerProcess {
   $al = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Timer*' }
   if ($al) { return }
-  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`" -Timer"
+  Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`" -Timer"
 }
 
 if ($Setup) {
@@ -95,17 +112,17 @@ if ($Setup) {
   reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f | Out-Null
   Set-Service WebClient -StartupType Automatic -ErrorAction SilentlyContinue
   $ps = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`""
-  $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "$ps -Drivers"
+  $a = Hidden-Action "$ps -Drivers"
   Register-ScheduledTask -TaskName 'YorVM drivers' -Action $a -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
   # Als de gebruiker zelf (niet als beheerder): anders ziet Verkenner de schijven niet.
-  $a2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "$ps -Shares"
+  $a2 = Hidden-Action "$ps -Shares"
   $pr = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
   Register-ScheduledTask -TaskName 'YorVM gedeelde mappen' -Action $a2 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Force | Out-Null
   if (Install-Drivers) { Unregister-ScheduledTask -TaskName 'YorVM drivers' -Confirm:$false -ErrorAction SilentlyContinue }
   Start-ScheduledTask -TaskName 'YorVM gedeelde mappen' -ErrorAction SilentlyContinue
   # Timer: bij opstarten (SYSTEM) en bij aanmelden (gebruiker), zonder tijdslimiet.
   $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-  $a3 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "$ps -Timer"
+  $a3 = Hidden-Action "$ps -Timer"
   Register-ScheduledTask -TaskName 'YorVM timer' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Settings $set -Force | Out-Null
   Register-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
   Start-ScheduledTask -TaskName 'YorVM timer' -ErrorAction SilentlyContinue
