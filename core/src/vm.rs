@@ -139,6 +139,20 @@ fn yes() -> bool {
     true
 }
 
+fn one_screen() -> u8 {
+    1
+}
+
+/// Hoogste aantal schermen per VM.
+pub const MAX_SCREENS: u8 = 4;
+
+impl VmConfig {
+    /// Aantal schermen dat deze VM echt krijgt.
+    pub fn effective_screens(&self) -> u8 {
+        if self.windows_guest { 1 } else { self.screens.clamp(1, MAX_SCREENS) }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VmConfig {
     pub id: String,
@@ -174,6 +188,10 @@ pub struct VmConfig {
     /// Gedeeld klembord (vereist spice-vdagent in de guest).
     #[serde(default = "yes")]
     pub clipboard: bool,
+    /// Aantal schermen (1 tot 4). Alleen Linux-guests: de Windows-driver in de
+    /// guest (viogpudo) kent maar een scherm, daar blijft het 1.
+    #[serde(default = "one_screen")]
+    pub screens: u8,
     /// Gekoppelde kloon: id van de VM waarvan deze kloon gemaakt is (informatief).
     #[serde(default)]
     pub cloned_from: Option<String>,
@@ -190,6 +208,9 @@ pub struct VmConfig {
     /// USB-apparaten die bij het starten aan de VM gegeven worden.
     #[serde(default)]
     pub usb_devices: Vec<UsbDevice>,
+    /// PCI-apparaten (VFIO) die bij het starten aan de VM gegeven worden. Alleen Linux-host.
+    #[serde(default)]
+    pub pci_devices: Vec<crate::pci::PciDevice>,
     /// Gedeelde mappen.
     #[serde(default)]
     pub shares: Vec<SharedFolder>,

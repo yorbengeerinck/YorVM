@@ -16,6 +16,7 @@
 //! - `POST /v1/vms/{id}/start|stop|force-stop|pause|resume|reset`
 //! - `GET  /v1/vms/{id}/snapshots`, `POST /v1/vms/{id}/snapshots` met `{"name":"x"}`
 //! - `POST /v1/vms/{id}/snapshots/{naam}/apply`, `DELETE /v1/vms/{id}/snapshots/{naam}`
+//! - `GET  /v1/vms/{id}/screen` (VNC-poorten en wachtwoord; voor toegang op afstand)
 
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
@@ -44,6 +45,11 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn snapshots(&self, id: &str) -> std::result::Result<Value, ApiError>;
     /// create, apply, delete
     fn snapshot(&self, id: &str, action: &str, name: &str) -> std::result::Result<Value, ApiError>;
+    /// Schermen van een draaiende VM: `{ws_port, password, extra_ws_ports}`.
+    /// Nodig voor toegang op afstand (de tunnel loopt naar die poorten).
+    fn screen(&self, _id: &str) -> std::result::Result<Value, ApiError> {
+        Err(ApiError::NotFound("geen scherm".into()))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -153,6 +159,7 @@ pub fn handle(backend: &dyn ApiBackend, method: &str, path: &str, body: &[u8]) -
             }
         }
         ("GET", ["v1", "vms", id, "snapshots"]) if safe_name(id) => out(backend.snapshots(id)),
+        ("GET", ["v1", "vms", id, "screen"]) if safe_name(id) => out(backend.screen(id)),
         ("POST", ["v1", "vms", id, "snapshots"]) if safe_name(id) => match body_json() {
             Ok(b) => match b["name"].as_str().filter(|n| safe_name(n)) {
                 Some(n) => out(backend.snapshot(id, "create", n)),
@@ -276,6 +283,31 @@ mod tests {
             self.calls.lock().unwrap().push(format!("{id}:snap-{action}:{name}"));
             Ok(json!({ "ok": true }))
         }
+    }
+
+    /// De API via de gateway van toegang op afstand (TLS, token, Host-kop).
+    #[test]
+    fn api_over_remote_gateway() {
+        use crate::remote::*;
+        let token = "a1b2c3d4e5f6a7b8c9d0e1f2".to_string();
+        let api = ApiServer::start(0, token.clone(), Arc::new(Mock::default())).unwrap();
+        struct G(String, u16);
+        impl GatewayBackend for G {
+            fn token(&self) -> Option<String> { Some(self.0.clone()) }
+            fn api_port(&self) -> Option<u16> { Some(self.1) }
+            fn vnc_port_allowed(&self, _: u16) -> bool { false }
+        }
+        let mut cfg = GatewayConfig::load(&std::env::temp_dir().join(format!("yorvm-gw-{}", std::process::id()))).unwrap();
+        cfg.bind = "127.0.0.1".into();
+        cfg.port = 0;
+        let gw = Gateway::start(&cfg, Arc::new(G(token.clone(), api.port()))).unwrap();
+        let r = RemoteHost { name: "t".into(), host: "127.0.0.1".into(), port: gw.port(), token, fingerprint: cfg.fingerprint().unwrap() };
+        let (status, body) = api_request(&r, "GET", "/v1/vms", b"").unwrap();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body[0]["id"], "a");
+        let (status, _) = api_request(&r, "POST", "/v1/vms/a/start", b"{}").unwrap();
+        assert_eq!(status, 200);
+        assert!(api_request(&r, "GET", "/etc/passwd", b"").is_err());
     }
 
     #[test]

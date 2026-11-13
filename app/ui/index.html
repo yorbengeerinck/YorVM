@@ -9,12 +9,18 @@
 <body>
   <aside class="sidebar">
     <div class="brand"><span class="logo"></span><span id="app-name">YorVM</span></div>
-    <button id="btn-new" class="primary wide">+ Nieuwe VM</button>
-    <button id="btn-import" class="wide">Importeren…</button>
-    <button id="btn-nets" class="wide">🌐 YorNet-editor</button>
-    <button id="btn-selftest" class="wide">🩺 Zelftest</button>
-    <button id="btn-prefs" class="wide">⚙ Voorkeuren</button>
+    <div class="side-actions">
+      <button id="btn-new" class="primary">Nieuwe VM</button>
+      <button id="btn-import">Importeren</button>
+    </div>
+    <div class="side-label">Virtuele machines</div>
     <nav id="vm-list" class="vm-list"></nav>
+    <nav class="side-nav">
+      <button id="btn-remote" class="nav-link">Op afstand</button>
+      <button id="btn-nets" class="nav-link">Netwerken</button>
+      <button id="btn-selftest" class="nav-link">Zelftest</button>
+      <button id="btn-prefs" class="nav-link">Voorkeuren</button>
+    </nav>
     <footer id="host-line" class="host-line"></footer>
   </aside>
 
@@ -44,21 +50,21 @@
         </div>
         <div class="actions">
           <label class="check"><input type="checkbox" id="d-window"> apart venster</label>
-          <button id="d-start" class="primary" title="Is de VM nog niet geïnstalleerd, dan start ze vanzelf van de ISO.&#10;Shift+klik: eenmalig van de ISO starten (b.v. een herstel-ISO).">▶ Starten</button>
-          <button id="d-pause" class="hidden">⏸ Pauzeren</button>
+          <button id="d-start" class="primary" title="Is de VM nog niet geïnstalleerd, dan start ze vanzelf van de ISO.&#10;Shift+klik: eenmalig van de ISO starten (b.v. een herstel-ISO).">Starten</button>
+          <button id="d-pause" class="hidden">Pauzeren</button>
           <button id="d-resume" class="hidden">Hervatten</button>
-          <button id="d-reset" class="hidden">↻ Herstarten</button>
+          <button id="d-reset" class="hidden">Herstarten</button>
           <button id="d-stop" class="hidden">Afsluiten</button>
           <button id="d-kill" class="danger hidden">Forceer stop</button>
         </div>
       </header>
 
       <div id="tools" class="tools">
-        <button id="t-settings">⚙ Instellingen</button>
-        <button id="t-clone">⧉ Klonen</button>
-        <button id="t-export">⇪ Exporteren</button>
-        <button id="t-check">✓ Schijf controleren</button>
-        <button id="t-crypt">🔒 Versleuteling</button>
+        <button id="t-settings">Instellingen</button>
+        <button id="t-clone">Klonen</button>
+        <button id="t-export">Exporteren</button>
+        <button id="t-check">Schijf controleren</button>
+        <button id="t-crypt">Versleuteling</button>
         <span id="tools-hint" class="muted small hidden">Stop de VM om deze acties te gebruiken.</span>
       </div>
 
@@ -77,6 +83,7 @@
         </div>
         <div id="meter" class="meter hidden" title="Klik om de laatste metingen te kopiëren"></div>
         <div id="screen" class="screen"></div>
+        <div id="extra-screens" class="extra-screens"></div>
         <div id="usb-panel" class="clip-panel hidden">
           <p class="muted small">Vink een apparaat aan om het nu aan de VM te geven. Je computer kan het dan niet meer gebruiken tot je het terugneemt.</p>
           <ul id="usb-live" class="plain-list"></ul>
@@ -180,6 +187,7 @@
         <button type="button" data-tab="hardware">Hardware</button>
         <button type="button" data-tab="netwerk">Netwerk</button>
         <button type="button" data-tab="usb">USB</button>
+        <button type="button" data-tab="pci">PCI</button>
         <button type="button" data-tab="mappen">Gedeelde mappen</button>
         <button type="button" data-tab="beeld">Scherm &amp; geluid</button>
         <button type="button" data-tab="geavanceerd">Geavanceerd</button>
@@ -228,6 +236,15 @@
         <ul id="usb-rows" class="plain-list"></ul>
         <p id="usb-help" class="muted small"></p>
       </div>
+      <div class="tab hidden" data-tab="pci">
+        <p id="pci-help" class="muted small"></p>
+        <ul id="pci-rows" class="plain-list"></ul>
+        <details id="pci-bind" class="hidden">
+          <summary>Een apparaat aan vfio-pci koppelen</summary>
+          <p class="muted small">Voer dit uit in een terminal op deze computer (als root). Koppel elk apparaat uit dezelfde IOMMU-groep. Na een herstart van de computer moet het opnieuw, tenzij je het vastlegt met <code>vfio-pci.ids=</code> op de kernelregel.</p>
+          <div id="pci-bind-text" class="pre share-box"></div>
+        </details>
+      </div>
       <div class="tab hidden" data-tab="mappen">
         <p class="muted small">Mappen van deze computer die de VM ziet. Na het starten toont YorVM hoe je ze in de VM opent.</p>
         <table class="pf-table">
@@ -239,6 +256,12 @@
       <div class="tab hidden" data-tab="beeld">
         <label class="check big"><input type="checkbox" id="s-sound"> Geluid (luidsprekers en microfoon)</label>
         <label class="check big"><input type="checkbox" id="s-resize"> Schermresolutie automatisch aanpassen aan het venster</label>
+        <label>Aantal schermen
+          <select id="s-screens">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+          </select>
+        </label>
+        <p id="s-screens-hint" class="muted small">Extra schermen verschijnen naast het eerste, of elk in een eigen venster. Alleen voor Linux-VM's: de beelddriver van Windows in een VM kent maar een scherm.</p>
         <label class="check big"><input type="checkbox" id="s-exchange"> Bestanden slepen: uitwisselmap (sleep bestanden op het venster van de VM)</label>
         <p class="muted small">Gesleepte bestanden worden gekopieerd naar een map die de VM als netwerkstation "Uitwisselen" ziet, onder "Deze pc" (niet onder "Netwerk"). Staat het station er niet, meld je dan in de VM af en weer aan. Aanpassen kan alleen als de VM uit staat; de VM heeft een NAT-netwerkkaart nodig.</p>
         <p class="muted small">Automatisch aanpassen werkt met de virtio-GPU-driver: standaard in Linux, in Windows via de virtio-win-drivers + SPICE-guest-tools.</p>
@@ -311,7 +334,39 @@
         </div>
         <pre class="muted small" id="p-api-example"></pre>
       </div>
+
+      <h3>Toegang op afstand</h3>
+      <p class="muted small">Bedien de VM's van deze computer vanaf een andere computer met YorVM, ook hun schermen. Alles gaat versleuteld door één poort (TLS met een eigen certificaat en het token van de REST-API). Voor gebruik via internet zet je die poort open in je router, of je gebruikt je eigen VPN.</p>
+      <label class="check"><input type="checkbox" id="p-gw"> Toegang op afstand aan</label>
+      <div class="row">
+        <label style="flex:2">Luisteren op <input id="p-gw-bind" value="0.0.0.0"></label>
+        <label style="flex:1">Poort <input id="p-gw-port" type="number" min="1" max="65535" value="47891"></label>
+      </div>
+      <div id="p-gw-info" class="hidden">
+        <label>Koppelcode (geef die alleen aan jezelf) <input id="p-gw-code" readonly class="mono"></label>
+        <div class="row">
+          <button type="button" id="p-gw-copy" class="mini">Koppelcode kopiëren</button>
+          <button type="button" id="p-gw-rotate" class="mini">Nieuw certificaat</button>
+        </div>
+        <p class="muted small">Een nieuw certificaat maakt alle oude koppelcodes ongeldig. Een nieuw API-token ook.</p>
+      </div>
       <p id="p-error" class="error"></p>
+      <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
+    </form>
+  </dialog>
+
+  <!-- Externe computers -->
+  <dialog id="remote-dialog" class="wide-dialog">
+    <form method="dialog">
+      <h2>Op afstand</h2>
+      <p class="muted small">VM's op een andere computer bedienen. Zet daar bij Voorkeuren "Toegang op afstand" aan en plak de koppelcode hieronder.</p>
+      <div class="row">
+        <input id="r-code" class="mono" placeholder="yorvm://host:poort/token/vingerafdruk">
+        <input id="r-name" placeholder="naam, b.v. Thuis" style="max-width:160px">
+        <button type="button" id="r-add" class="primary">Koppelen</button>
+      </div>
+      <p id="r-error" class="error"></p>
+      <div id="r-hosts"></div>
       <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
     </form>
   </dialog>

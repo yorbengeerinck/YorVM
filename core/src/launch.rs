@@ -62,6 +62,9 @@ pub enum TpmMode {
 pub struct VncInfo {
     pub ws_port: u16,
     pub password: String,
+    /// Websocket-poorten van scherm 2 en verder (zelfde wachtwoord).
+    #[serde(default)]
+    pub extra_ws_ports: Vec<u16>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -187,6 +190,14 @@ pub fn start_with(
     ctx: StartContext,
 ) -> Result<RunningVm> {
     let dir = store.vm_dir(&vm.id);
+    // PCI-doorgifte: alleen Linux-host, en alleen als de apparaten echt klaar zijn
+    // (anders zou QEMU met een vage VFIO-fout stoppen).
+    if !vm.pci_devices.is_empty() {
+        if host.os != crate::host::HostOs::Linux {
+            return Err(Error::Invalid("PCI-doorgifte kan alleen op een Linux-host. Haal de PCI-apparaten weg in de instellingen.".into()));
+        }
+        crate::pci::check(&crate::pci::host_root(), &vm.pci_devices).map_err(Error::Invalid)?;
+    }
     // Met uitwisselmap erbij is dat voor de rest van de start gewoon een extra
     // gedeelde map.
     let with_exchange;
@@ -460,7 +471,24 @@ fn attempt(
 
     let password = qemu::random_password();
     opts.display = match mode {
-        DisplayMode::InApp => Display::InApp { vnc_display: qemu::free_vnc_display()?, ws_port: qemu::free_port()? },
+        DisplayMode::InApp => {
+            let first = qemu::free_vnc_display()?;
+            let mut taken_vnc = vec![first];
+            let ws_port = qemu::free_port()?;
+            let mut taken_ws = vec![ws_port];
+            let mut extra = Vec::new();
+            for _ in 1..vm.effective_screens() {
+                let d = qemu::free_vnc_display_except(&taken_vnc)?;
+                taken_vnc.push(d);
+                let mut p = qemu::free_port()?;
+                while taken_ws.contains(&p) {
+                    p = qemu::free_port()?;
+                }
+                taken_ws.push(p);
+                extra.push(qemu::ExtraScreen { vnc_display: d, ws_port: p });
+            }
+            Display::InApp { vnc_display: first, ws_port, extra }
+        }
         DisplayMode::Window => Display::Window(host.default_display().into()),
         DisplayMode::Headless => Display::Headless,
     };
@@ -511,9 +539,13 @@ fn attempt(
     }
 
     let vnc = match opts.display {
-        Display::InApp { ws_port, .. } => {
+        Display::InApp { ws_port, ref extra, .. } => {
             q.set_vnc_password(&password)?;
-            Some(VncInfo { ws_port, password })
+            for head in 1..=extra.len() {
+                q.set_vnc_password_for(&qemu::vnc_id(head), &password)?;
+            }
+            let extra_ws_ports = extra.iter().map(|s| s.ws_port).collect();
+            Some(VncInfo { ws_port, password, extra_ws_ports })
         }
         _ => None,
     };

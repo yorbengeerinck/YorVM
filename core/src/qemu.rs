@@ -175,11 +175,24 @@ impl QemuLocator {
 pub enum Display {
     /// In de YorVM-app via VNC-over-websocket (noVNC). Alleen op 127.0.0.1,
     /// met wachtwoord dat na het starten via QMP gezet wordt.
-    InApp { vnc_display: u16, ws_port: u16 },
+    InApp { vnc_display: u16, ws_port: u16, extra: Vec<ExtraScreen> },
     /// Eigen QEMU-venster: "cocoa", "gtk", "sdl".
     Window(String),
     /// Geen beeld.
     Headless,
+}
+
+/// Extra scherm (scherm 2 en verder): eigen VNC-server op een eigen uitgang
+/// van de virtio-GPU (`display=gpu0,head=N`), met hetzelfde wachtwoord.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtraScreen {
+    pub vnc_display: u16,
+    pub ws_port: u16,
+}
+
+/// QEMU-id van de VNC-server voor scherm `head` (scherm 1 heet "default").
+pub fn vnc_id(head: usize) -> String {
+    format!("scherm{}", head + 1)
 }
 
 /// Opties die per start verschillen (niet opgeslagen in de VM-config).
@@ -472,7 +485,20 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
 
     // Grafisch + invoer. USB 3 (xHCI) overal: snel genoeg voor doorgegeven
     // USB 3-apparaten, en Windows 8+/Linux hebben de driver standaard.
-    if vm.arch == Arch::X86_64 {
+    // Meer dan een scherm: de GPU krijgt een id (voor `display=` van de extra
+    // VNC-servers) en evenveel uitgangen.
+    let screens = match &opts.display {
+        Display::InApp { extra, .. } => extra.len() + 1,
+        _ => vm.effective_screens() as usize,
+    };
+    if vm.arch == Arch::X86_64 && screens > 1 {
+        push("-vga");
+        push("none");
+        push("-device");
+        push(&format!("virtio-vga,id=gpu0,max_outputs={screens},xres={DEFAULT_XRES},yres={DEFAULT_YRES}"));
+        push("-device");
+        push("qemu-xhci,id=xhci,p2=8,p3=8");
+    } else if vm.arch == Arch::X86_64 {
         push("-vga");
         push("virtio");
         // Beginresolutie 16:9 (Full HD) in plaats van de 4:3 van de VGA-kaart;
@@ -487,7 +513,11 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         // Windows op ARM toont tijdens het opstarten alleen beeld via een
         // eenvoudige framebuffer; virtio-gpu werkt daar niet mee.
         push("-device");
-        push(if vm.windows_guest { "ramfb".to_string() } else { format!("virtio-gpu-pci,xres={DEFAULT_XRES},yres={DEFAULT_YRES}") }.as_str());
+        push(if vm.windows_guest {
+            "ramfb".to_string()
+        } else {
+            format!("virtio-gpu-pci,id=gpu0,max_outputs={screens},xres={DEFAULT_XRES},yres={DEFAULT_YRES}")
+        }.as_str());
         push("-device");
         push("qemu-xhci,id=xhci,p2=8,p3=8");
         push("-device");
@@ -496,6 +526,16 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     let usb_bus = "xhci.0";
     push("-device");
     push(&format!("usb-tablet,bus={usb_bus}"));
+
+    // PCI-doorgifte (VFIO): alleen op een Linux-host; launch controleert vooraf
+    // of de apparaten klaar zijn.
+    if host.os == HostOs::Linux {
+        for d in &vm.pci_devices {
+            for x in crate::pci::qemu_args(d) {
+                push(&x);
+            }
+        }
+    }
 
     // USB-doorgifte: op vendor/product-id, dus ook als het apparaat later
     // ingeprikt wordt, gaat het naar de VM.
@@ -587,13 +627,21 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     }
 
     match &opts.display {
-        Display::InApp { vnc_display, ws_port } => {
+        Display::InApp { vnc_display, ws_port, extra } => {
             push("-display");
             push("none");
             push("-vnc");
             // Snelle klok van de VNC-server (QEMU-patch 0004, zie docs/VLOEIEND-BEELD.md).
             let refresh = opts.vnc_refresh_ms.map(|n| format!(",refresh={n}")).unwrap_or_default();
             push(&format!("127.0.0.1:{vnc_display},websocket=127.0.0.1:{ws_port},password=on,lossy=on{refresh}"));
+            for (i, s) in extra.iter().enumerate() {
+                let head = i + 1;
+                push("-vnc");
+                push(&format!(
+                    "127.0.0.1:{},websocket=127.0.0.1:{},password=on,lossy=on{refresh},id={},display=gpu0,head={head}",
+                    s.vnc_display, s.ws_port, vnc_id(head)
+                ));
+            }
         }
         Display::Window(w) => {
             push("-display");
@@ -815,7 +863,13 @@ pub fn free_port() -> Result<u16> {
 
 /// Vrij VNC-displaynummer (poort 5900 + n).
 pub fn free_vnc_display() -> Result<u16> {
+    free_vnc_display_except(&[])
+}
+
+/// Vrij VNC-nummer dat nog niet in `taken` staat (voor meerdere schermen).
+pub fn free_vnc_display_except(taken: &[u16]) -> Result<u16> {
     (10..200u16)
+        .filter(|n| !taken.contains(n))
         .find(|n| std::net::TcpListener::bind(("127.0.0.1", 5900 + n)).is_ok())
         .ok_or_else(|| Error::Qemu("geen vrije VNC-poort".into()))
 }
@@ -860,6 +914,30 @@ mod tests {
         let mut o = LaunchOptions::simple(4444, Display::Headless);
         o.boot_from_iso = true;
         o
+    }
+
+    #[test]
+    fn linux_guest_with_two_screens() {
+        let host = HostInfo { os: HostOs::Linux, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Kvm) };
+        let mut vm = templates::find("linux-x86").unwrap().instantiate("Twee");
+        vm.screens = 2;
+        let mut o = opts();
+        o.display = Display::InApp { vnc_display: 12, ws_port: 6080, extra: vec![ExtraScreen { vnc_display: 13, ws_port: 6081 }] };
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-vga none -device virtio-vga,id=gpu0,max_outputs=2,xres=1920,yres=1080"));
+        assert!(a.contains("-vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on,lossy=on "));
+        assert!(a.contains("-vnc 127.0.0.1:13,websocket=127.0.0.1:6081,password=on,lossy=on,id=scherm2,display=gpu0,head=1"));
+        // Een scherm: zoals vroeger.
+        o.display = Display::InApp { vnc_display: 12, ws_port: 6080, extra: Vec::new() };
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
+        assert!(a.contains("-vga virtio"));
+        assert!(!a.contains("max_outputs"));
+        // Windows-guests houden een scherm (de driver kent er maar een).
+        let mut win = templates::find("windows11").unwrap().instantiate("W");
+        win.screens = 3;
+        assert_eq!(win.effective_screens(), 1);
+        vm.screens = 9;
+        assert_eq!(vm.effective_screens(), 4);
     }
 
     #[test]
@@ -914,7 +992,7 @@ mod tests {
         o.firmware = Some(("code.fd".into(), "vars.fd".into()));
         // Windows: yorvm-tpm via TCP (QEMU-patch data-addr).
         o.tpm = Some(TpmEndpoint::Tcp { ctrl: 41001, data: 41002 });
-        o.display = Display::InApp { vnc_display: 12, ws_port: 6080 };
+        o.display = Display::InApp { vnc_display: 12, ws_port: 6080, extra: Vec::new() };
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("-machine q35,smm=on"));
         assert!(a.contains("property=secure,value=on"));

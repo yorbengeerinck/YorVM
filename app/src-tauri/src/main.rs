@@ -33,6 +33,10 @@ struct AppState {
     qmp_cv: Condvar,
     /// Lokale REST-API (alleen als de gebruiker die aanzet).
     api: Mutex<Option<yorvm_core::restapi::ApiServer>>,
+    /// Toegang op afstand: de gateway (deze computer) en open tunnels naar
+    /// schermen van externe computers ("<extern>:<vm>" -> tunnels).
+    gateway: Mutex<Option<yorvm_core::remote::Gateway>>,
+    tunnels: Mutex<HashMap<String, Vec<yorvm_core::remote::Tunnel>>>,
 }
 
 struct QmpSlot {
@@ -812,6 +816,40 @@ async fn host_fix(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup::Ch
 // ---------- USB ----------
 
 #[derive(Serialize)]
+struct PciView {
+    /// Alleen een Linux-host kan PCI-apparaten doorgeven.
+    available: bool,
+    iommu: bool,
+    devices: Vec<yorvm_core::pci::HostPciDevice>,
+    help: &'static str,
+}
+
+/// PCI-apparaten van de host (Linux), met per apparaat of het klaar is.
+#[tauri::command]
+async fn host_pci(app: tauri::AppHandle) -> Result<PciView, String> {
+    blocking(app, |s| {
+        let available = s.host.os == yorvm_core::host::HostOs::Linux;
+        let root = yorvm_core::pci::host_root();
+        Ok(PciView {
+            available,
+            iommu: available && yorvm_core::pci::iommu_enabled(&root),
+            devices: if available { yorvm_core::pci::scan(&root) } else { Vec::new() },
+            help: yorvm_core::pci::HELP,
+        })
+    })
+    .await
+}
+
+/// Commando's om een apparaat aan vfio-pci te koppelen (de gebruiker voert ze zelf uit).
+#[tauri::command]
+fn pci_bind_commands(address: String) -> Result<String, String> {
+    if !yorvm_core::pci::valid_address(&address) {
+        return Err("ongeldig PCI-adres".into());
+    }
+    Ok(yorvm_core::pci::bind_commands(&address))
+}
+
+#[derive(Serialize)]
 struct UsbView {
     devices: Vec<devices::HostUsbDevice>,
     help: &'static str,
@@ -981,6 +1019,14 @@ impl yorvm_core::restapi::ApiBackend for AppApi {
         Ok(serde_json::json!(names))
     }
 
+    fn screen(&self, id: &str) -> Result<serde_json::Value, ApiError> {
+        let s = self.0.state::<AppState>();
+        s.reap();
+        let vnc = s.running.lock().unwrap().get(id).and_then(|r| r.info.vnc.clone());
+        let vnc = vnc.ok_or_else(|| ApiError::NotFound("VM draait niet in de app".into()))?;
+        serde_json::to_value(&vnc).map_err(|e| ApiError::Bad(err(e)))
+    }
+
     fn snapshot(&self, id: &str, action: &str, name: &str) -> Result<serde_json::Value, ApiError> {
         let s = self.0.state::<AppState>();
         let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
@@ -1050,6 +1096,189 @@ async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<A
     .await
 }
 
+// ---------- Toegang op afstand ----------
+
+struct AppGateway(tauri::AppHandle);
+
+impl yorvm_core::remote::GatewayBackend for AppGateway {
+    fn token(&self) -> Option<String> {
+        let s = self.0.state::<AppState>();
+        let c = yorvm_core::restapi::ApiConfig::load(s.store.root()).ok()?;
+        c.enabled.then_some(c.token)
+    }
+    fn api_port(&self) -> Option<u16> {
+        self.0.state::<AppState>().api.lock().unwrap().as_ref().map(|a| a.port())
+    }
+    fn vnc_port_allowed(&self, port: u16) -> bool {
+        let s = self.0.state::<AppState>();
+        let running = s.running.lock().unwrap();
+        running.values().filter_map(|r| r.info.vnc.as_ref()).any(|v| v.ws_port == port || v.extra_ws_ports.contains(&port))
+    }
+}
+
+#[derive(Serialize)]
+struct GatewayView {
+    enabled: bool,
+    running: bool,
+    bind: String,
+    port: u16,
+    fingerprint: String,
+    /// Koppelcode voor een andere computer (alleen als de gateway draait).
+    code: Option<String>,
+}
+
+fn gateway_view(s: &AppState) -> Result<GatewayView, String> {
+    let c = yorvm_core::remote::GatewayConfig::load(s.store.root()).map_err(err)?;
+    let running = s.gateway.lock().unwrap().is_some();
+    let api = yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?;
+    let fingerprint = c.fingerprint().map_err(err)?;
+    let host = if c.bind == "0.0.0.0" { yorvm_core::remote::local_ip().unwrap_or_else(|| "127.0.0.1".into()) } else { c.bind.clone() };
+    let code = running.then(|| yorvm_core::remote::pairing_code(&host, c.port, &api.token, &fingerprint));
+    Ok(GatewayView { enabled: c.enabled, running, bind: c.bind, port: c.port, fingerprint, code })
+}
+
+fn apply_gateway(app: &tauri::AppHandle) -> Result<(), String> {
+    let s = app.state::<AppState>();
+    let c = yorvm_core::remote::GatewayConfig::load(s.store.root()).map_err(err)?;
+    let mut slot = s.gateway.lock().unwrap();
+    *slot = None;
+    if c.enabled {
+        *slot = Some(yorvm_core::remote::Gateway::start(&c, std::sync::Arc::new(AppGateway(app.clone()))).map_err(err)?);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_gateway(app: tauri::AppHandle) -> Result<GatewayView, String> {
+    blocking(app, |s| gateway_view(s)).await
+}
+
+/// Toegang op afstand aan/uit. Vraagt de REST-API (zelfde token). `rotate`
+/// maakt een nieuw certificaat: oude koppelcodes werken dan niet meer.
+#[tauri::command]
+async fn set_gateway(app: tauri::AppHandle, enabled: bool, bind: String, port: u16, rotate: bool) -> Result<GatewayView, String> {
+    let handle = app.clone();
+    blocking(app, move |s| {
+        if enabled && !yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?.enabled {
+            return Err("zet eerst de REST-API aan; toegang op afstand gebruikt hetzelfde token".into());
+        }
+        if bind.parse::<std::net::IpAddr>().is_err() || port == 0 {
+            return Err("geef een geldig IP-adres en een poort".into());
+        }
+        let mut c = yorvm_core::remote::GatewayConfig::load(s.store.root()).map_err(err)?;
+        c.enabled = enabled;
+        c.bind = bind;
+        c.port = port;
+        if rotate {
+            c.rotate_certificate().map_err(err)?;
+        }
+        c.save(s.store.root()).map_err(err)?;
+        let result = apply_gateway(&handle);
+        if result.is_err() {
+            c.enabled = false;
+            let _ = c.save(s.store.root());
+        }
+        result?;
+        gateway_view(s)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct RemoteView {
+    name: String,
+    host: String,
+    port: u16,
+}
+
+fn find_remote(s: &AppState, name: &str) -> Result<yorvm_core::remote::RemoteHost, String> {
+    yorvm_core::remote::load_remotes(s.store.root()).into_iter().find(|r| r.name == name).ok_or_else(|| "externe computer niet gevonden".into())
+}
+
+#[tauri::command]
+async fn remotes_list(app: tauri::AppHandle) -> Result<Vec<RemoteView>, String> {
+    blocking(app, |s| {
+        Ok(yorvm_core::remote::load_remotes(s.store.root()).into_iter().map(|r| RemoteView { name: r.name, host: r.host, port: r.port }).collect())
+    })
+    .await
+}
+
+/// Koppelen met een koppelcode; test meteen de verbinding.
+#[tauri::command]
+async fn remote_add(app: tauri::AppHandle, code: String, name: String) -> Result<(), String> {
+    blocking(app, move |s| {
+        let r = yorvm_core::remote::RemoteHost::parse(&code, &name).map_err(err)?;
+        let (status, body) = yorvm_core::remote::api_request(&r, "GET", "/v1/vms", b"").map_err(err)?;
+        if status != 200 {
+            return Err(format!("de externe computer antwoordt met fout {status}: {}", body["error"].as_str().unwrap_or("")));
+        }
+        let mut list = yorvm_core::remote::load_remotes(s.store.root());
+        list.retain(|x| x.name != r.name);
+        list.push(r);
+        yorvm_core::remote::save_remotes(s.store.root(), &list).map_err(err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remote_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    blocking(app, move |s| {
+        let mut list = yorvm_core::remote::load_remotes(s.store.root());
+        list.retain(|x| x.name != name);
+        s.tunnels.lock().unwrap().retain(|k, _| !k.starts_with(&format!("{name}:")));
+        yorvm_core::remote::save_remotes(s.store.root(), &list).map_err(err)
+    })
+    .await
+}
+
+/// Een API-aanroep naar een externe computer (lijst, start, stop, ...).
+#[tauri::command]
+async fn remote_call(app: tauri::AppHandle, name: String, method: String, path: String) -> Result<serde_json::Value, String> {
+    blocking(app, move |s| {
+        let r = find_remote(s, &name)?;
+        let body: &[u8] = if method == "POST" { b"{}" } else { b"" };
+        let (status, v) = yorvm_core::remote::api_request(&r, &method, &path, body).map_err(err)?;
+        if status != 200 {
+            return Err(v["error"].as_str().unwrap_or("fout van de externe computer").to_string());
+        }
+        Ok(v)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct RemoteScreen {
+    password: String,
+    /// Lokale poorten (127.0.0.1) die naar de schermen van de VM lopen.
+    ports: Vec<u16>,
+}
+
+/// Tunnels openen naar de schermen van een VM op een externe computer.
+#[tauri::command]
+async fn remote_screen(app: tauri::AppHandle, name: String, id: String) -> Result<RemoteScreen, String> {
+    blocking(app, move |s| {
+        let r = find_remote(s, &name)?;
+        if !id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+            return Err("ongeldige VM".into());
+        }
+        let (status, v) = yorvm_core::remote::api_request(&r, "GET", &format!("/v1/vms/{id}/screen"), b"").map_err(err)?;
+        if status != 200 {
+            return Err(v["error"].as_str().unwrap_or("geen scherm").to_string());
+        }
+        let password = v["password"].as_str().unwrap_or_default().to_string();
+        let mut remote_ports: Vec<u16> = vec![v["ws_port"].as_u64().unwrap_or(0) as u16];
+        remote_ports.extend(v["extra_ws_ports"].as_array().into_iter().flatten().filter_map(|p| p.as_u64()).map(|p| p as u16));
+        let mut tunnels = Vec::new();
+        for p in remote_ports.into_iter().filter(|p| *p != 0) {
+            tunnels.push(yorvm_core::remote::Tunnel::open(&r, yorvm_core::remote::Target::Vnc(p)).map_err(err)?);
+        }
+        let ports = tunnels.iter().map(|t| t.port()).collect();
+        s.tunnels.lock().unwrap().insert(format!("{name}:{id}"), tunnels);
+        Ok(RemoteScreen { password, ports })
+    })
+    .await
+}
+
 // ---------- Updates van YorVM zelf ----------
 
 #[derive(Serialize)]
@@ -1095,6 +1324,8 @@ fn main() {
         qmp_pool: Mutex::new(HashMap::new()),
         qmp_cv: Condvar::new(),
         api: Mutex::new(None),
+        gateway: Mutex::new(None),
+        tunnels: Mutex::new(HashMap::new()),
     };
     // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
     if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
@@ -1119,14 +1350,15 @@ fn main() {
             get_vm, update_vm, clone_vm, inspect_import, import_vm, drop_files, test_start_vm, apply_recipe, export_vm, check_disk,
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
-            host_usb, usb_live, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest, get_api, set_api
+            host_usb, usb_live, host_pci, pci_bind_commands, check_update, install_update, host_checks, host_fix, guest_tools_status,
+            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
 
     // De API start alleen als de gebruiker hem heeft aangezet.
     let _ = apply_api(app.handle());
+    let _ = apply_gateway(app.handle());
 
     app.run(|handle, event| {
         // Bij afsluiten van YorVM: draaiende VM's hard stoppen, zodat er geen

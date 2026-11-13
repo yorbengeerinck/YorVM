@@ -200,6 +200,12 @@ impl Qmp {
             .map(|_| ())
     }
 
+    /// Wachtwoord van een extra VNC-server (`-vnc ...,id=<display>`).
+    pub fn set_vnc_password_for(&mut self, display: &str, password: &str) -> Result<()> {
+        self.execute("set_password", Some(json!({ "protocol": "vnc", "password": password, "display": display })))
+            .map(|_| ())
+    }
+
     /// Herstart de VM. Met `-action reboot=shutdown` sluit QEMU daarbij meteen
     /// af, dus een verbroken verbinding is hier verwacht en geen fout.
     pub fn reset(&mut self) -> Result<()> {

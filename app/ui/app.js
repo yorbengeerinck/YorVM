@@ -76,7 +76,7 @@ function askPassword({ title = 'Wachtwoord', text = '', confirm = false } = {}) 
 /** Wachtwoord als de VM versleuteld is; `undefined` als de gebruiker annuleert. */
 async function vmPassword(vm, why) {
   if (!vm?.encrypted) return null;
-  const pw = await askPassword({ title: `🔒 ${vm.name}`, text: why || 'Deze VM is versleuteld.' });
+  const pw = await askPassword({ title: vm.name, text: why || 'Deze VM is versleuteld.' });
   return pw === null ? undefined : pw;
 }
 
@@ -167,7 +167,7 @@ function renderDetail(forceSnaps = false) {
     rt?.secure_boot ? '<span class="badge ok">Secure Boot</span>' : '',
     rt && TPM_LABEL[rt.tpm] ? `<span class="badge ${rt.tpm === 'emulated' ? 'ok' : 'slow'}">${TPM_LABEL[rt.tpm]}</span>` : '',
     vm.cloned_from ? `<span class="badge">kloon van ${esc(vm.cloned_from)}</span>` : '',
-    vm.encrypted ? '<span class="badge ok">🔒 versleuteld</span>' : '',
+    vm.encrypted ? '<span class="badge ok">versleuteld</span>' : '',
     rt?.unattended ? '<span class="badge ok">automatische installatie</span>' : '',
     vm.paused ? '<span class="badge slow">gepauzeerd</span>'
       : vm.running ? '<span class="badge ok">draait</span>' : '<span class="badge">uit</span>',
@@ -323,8 +323,8 @@ function applyTemplate() {
   $('n-note').textContent = t.note;
   const native = host.info.arch === t.arch && host.info.native_accel;
   $('n-speed').textContent = native
-    ? '✓ Draait op native snelheid op deze computer.'
-    : '⚠ Deze architectuur wordt geëmuleerd op deze computer en is merkbaar trager.';
+    ? 'Draait op native snelheid op deze computer.'
+    : 'Deze architectuur wordt geëmuleerd op deze computer en is merkbaar trager.';
 }
 $('n-template').onchange = () => { applyTemplate(); detectInstaller(); };
 $('btn-new').onclick = async () => {
@@ -363,8 +363,8 @@ async function detectInstaller() {
   if (!iso) { $('n-auto-detect').textContent = 'Kies eerst een ISO. Ondersteund: Windows 10/11, Ubuntu 22.04+ en Debian.'; return; }
   const kind = await invoke('detect_installer', { path: iso }).catch(() => null);
   $('n-auto-detect').textContent = kind
-    ? `✓ ${INSTALLER_LABEL[kind]}-installatie herkend: kan volledig automatisch.`
-    : '⚠ Deze ISO wordt niet herkend voor automatische installatie (dan installeer je zoals gewoonlijk).';
+    ? `${INSTALLER_LABEL[kind]}-installatie herkend: kan volledig automatisch.`
+    : 'Deze ISO wordt niet herkend voor automatische installatie (dan installeer je zoals gewoonlijk).';
   $('n-auto').disabled = !kind;
   if (!kind) { $('n-auto').checked = false; $('n-auto-fields').classList.add('hidden'); }
 }
@@ -439,7 +439,7 @@ function pfRow(pf = { protocol: 'tcp', host_port: '', guest_port: '', expose_to_
     <td><input class="pf-host" type="number" min="1" max="65535" required></td>
     <td><input class="pf-guest" type="number" min="1" max="65535" required></td>
     <td><input class="pf-lan" type="checkbox"></td>
-    <td><button type="button" class="mini danger">✕</button></td>`;
+    <td><button type="button" class="mini danger">Wis</button></td>`;
   tr.querySelector('.pf-proto').value = pf.protocol;
   tr.querySelector('.pf-host').value = pf.host_port;
   tr.querySelector('.pf-guest').value = pf.guest_port;
@@ -488,7 +488,10 @@ $('t-settings').onclick = async () => {
   $('share-rows').replaceChildren(...v.shares.map(shareRow));
   $('s-sound').checked = v.sound;
   $('s-resize').checked = v.auto_resize;
+  $('s-screens').value = String(v.windows_guest ? 1 : (v.screens ?? 1));
+  $('s-screens').disabled = !!v.windows_guest;
   loadUsbSettings(v);
+  loadPciSettings(v);
   $('s-extra').value = v.extra_args.join('\n');
   $('s-error').textContent = '';
   document.querySelector('#set-tabs button').click();
@@ -523,8 +526,10 @@ $('set-form').onsubmit = async (e) => {
       read_only: tr.querySelector('.sh-ro').checked,
     })),
     usb_devices: [...$('usb-rows').querySelectorAll('input:checked')].map((c) => JSON.parse(c.value)),
+    pci_devices: [...$('pci-rows').querySelectorAll('input:checked')].map((c) => JSON.parse(c.value)),
     sound: $('s-sound').checked,
     auto_resize: $('s-resize').checked,
+    screens: +$('s-screens').value,
     port_forwards: [...$('pf-rows').children].map((tr) => ({
       protocol: tr.querySelector('.pf-proto').value,
       host_port: +tr.querySelector('.pf-host').value,
@@ -674,6 +679,7 @@ $('btn-prefs').onclick = async () => {
   $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact; $('p-quality').value = p.quality; setFpsControls(p.fps);
   $('p-error').textContent = '';
   try { showApi(await invoke('get_api')); } catch (err) { $('p-error').textContent = String(err); }
+  try { showGateway(await invoke('get_gateway')); } catch (err) { $('p-error').textContent = String(err); }
   $('prefs-dialog').showModal();
 };
 function fpsFromControls() {
@@ -705,6 +711,96 @@ $('p-api-rotate').onclick = () => setApi(true, true);
 $('p-api-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('p-api-token').value); toast('Token gekopieerd'); }
   catch { $('p-api-token').select(); toast('Selecteer het token en kopieer het met Ctrl+C'); }
+};
+
+// ---------- Toegang op afstand (deze computer als gateway) ----------
+function showGateway(g) {
+  $('p-gw').checked = g.enabled && g.running;
+  $('p-gw-bind').value = g.bind;
+  $('p-gw-port').value = g.port;
+  $('p-gw-info').classList.toggle('hidden', !g.code);
+  $('p-gw-code').value = g.code ?? '';
+}
+async function setGateway(enabled, rotate = false) {
+  $('p-error').textContent = '';
+  try {
+    showGateway(await invoke('set_gateway', { enabled, bind: $('p-gw-bind').value.trim(), port: +$('p-gw-port').value, rotate }));
+  } catch (err) { $('p-error').textContent = String(err); $('p-gw').checked = false; $('p-gw-info').classList.add('hidden'); }
+}
+$('p-gw').onchange = () => setGateway($('p-gw').checked);
+$('p-gw-rotate').onclick = () => setGateway(true, true);
+$('p-gw-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('p-gw-code').value); toast('Koppelcode gekopieerd'); }
+  catch { $('p-gw-code').select(); toast('Selecteer de code en kopieer met Ctrl+C'); }
+};
+
+// ---------- Externe computers (deze computer als client) ----------
+async function renderRemotes() {
+  $('r-hosts').replaceChildren();
+  const list = await invoke('remotes_list').catch(() => []);
+  if (!list.length) { $('r-hosts').innerHTML = '<p class="muted small">Nog geen externe computers.</p>'; return; }
+  for (const h of list) {
+    const box = document.createElement('div');
+    box.className = 'card';
+    box.style.marginBottom = '10px';
+    const head = document.createElement('div');
+    head.className = 'row';
+    head.style.justifyContent = 'space-between';
+    head.append(Object.assign(document.createElement('strong'), { textContent: `${h.name}` }), Object.assign(document.createElement('span'), { className: 'muted small', textContent: `${h.host}:${h.port}` }));
+    const del = Object.assign(document.createElement('button'), { type: 'button', className: 'mini danger', textContent: 'Ontkoppelen' });
+    del.onclick = async () => { await invoke('remote_remove', { name: h.name }).catch((e) => toast(String(e), true)); renderRemotes(); };
+    head.append(del);
+    const ul = document.createElement('ul');
+    ul.className = 'plain-list';
+    ul.innerHTML = '<li class="muted">VM\'s ophalen…</li>';
+    box.append(head, ul);
+    $('r-hosts').append(box);
+    loadRemoteVms(h.name, ul);
+  }
+}
+async function loadRemoteVms(name, ul) {
+  let vms;
+  try { vms = await invoke('remote_call', { name, method: 'GET', path: '/v1/vms' }); }
+  catch (e) { ul.innerHTML = ''; ul.append(Object.assign(document.createElement('li'), { className: 'muted', textContent: `Niet bereikbaar: ${e}` })); return; }
+  ul.replaceChildren(...vms.map((vm) => {
+    const li = document.createElement('li');
+    li.append(Object.assign(document.createElement('span'), { className: `dot ${vm.running ? 'on' : ''}` }), Object.assign(document.createElement('span'), { textContent: vm.name, style: 'flex:1' }));
+    const act = (label, path, cls = 'mini') => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, textContent: label });
+      b.onclick = async () => {
+        try { await invoke('remote_call', { name, method: 'POST', path: `/v1/vms/${encodeURIComponent(vm.id)}/${path}` }); setTimeout(() => loadRemoteVms(name, ul), 1500); }
+        catch (e) { toast(String(e), true); }
+      };
+      return b;
+    };
+    if (vm.running) {
+      const scr = Object.assign(document.createElement('button'), { type: 'button', className: 'mini primary', textContent: 'Scherm' });
+      scr.onclick = () => openRemoteScreen(name, vm);
+      li.append(scr, act('Afsluiten', 'stop'));
+    } else {
+      li.append(act('Starten', 'start', 'mini primary'));
+    }
+    return li;
+  }));
+}
+async function openRemoteScreen(name, vm) {
+  const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
+  if (!W) { toast('Een eigen venster openen lukt niet in deze versie.', true); return; }
+  const label = `scherm-r${String(name + vm.id).replace(/[^a-zA-Z0-9]/g, '')}`;
+  new W(label, {
+    url: `scherm.html?remote=${encodeURIComponent(name)}&vm=${encodeURIComponent(vm.id)}&n=1`,
+    title: `${vm.name} op ${name}`,
+    width: 1100, height: 660, minWidth: 480, minHeight: 300,
+  });
+}
+$('btn-remote').onclick = () => { $('r-error').textContent = ''; renderRemotes(); $('remote-dialog').showModal(); };
+$('r-add').onclick = async () => {
+  $('r-error').textContent = '';
+  try {
+    await busy('Verbinden…', invoke('remote_add', { code: $('r-code').value.trim(), name: $('r-name').value.trim() }));
+    $('r-code').value = ''; $('r-name').value = '';
+    renderRemotes();
+  } catch (e) { $('r-error').textContent = String(e); }
 };
 
 // ---------- Teststart na import ----------
@@ -786,6 +882,7 @@ function updateScreen(vm) {
   rfb = null;
   rfbKey = key;
   $('screen').replaceChildren();
+  updateExtraScreens(null, null);
   if (!vnc) return;
 
   $('screen-status').textContent = 'Verbinden…';
@@ -802,6 +899,7 @@ function updateScreen(vm) {
     if (rfbKey === key) { rfb = null; rfbKey = null; }
   });
   rfb.addEventListener('credentialsrequired', () => rfb.sendCredentials({ password: vnc.password }));
+  updateExtraScreens(vm, vnc);
   rfb.addEventListener('clipboard', (e) => {
     $('clip-text').value = e.detail.text;
     // Automatisch naar het klembord van je eigen pc (alleen als gedeeld klembord aan staat).
@@ -809,6 +907,77 @@ function updateScreen(vm) {
     else $('clip-panel').classList.remove('hidden');
   });
 }
+// ---------- Extra schermen (scherm 2 en verder) ----------
+// Elk extra scherm heeft een eigen VNC-server in QEMU (eigen uitgang van de
+// virtio-GPU). In de app staan ze naast elkaar onder het eerste scherm; met
+// "Eigen venster" opent het scherm in een apart venster, dat je naar een andere
+// monitor kunt slepen. Sluit je dat venster, dan komt het scherm terug in de app.
+const extraTiles = new Map(); // nummer -> { rfb, el }
+let extraVm = null;
+const detached = new Map(); // "<vm-id>:<nummer>" -> venster
+
+function screenLabel(vmId, n) {
+  return `scherm-${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${n}`;
+}
+function connectExtra(tile, port, password, vm) {
+  const r = new RFB(tile.querySelector('.extra-view'), `ws://127.0.0.1:${port}`, { credentials: { password } });
+  r.scaleViewport = true;
+  r.resizeSession = !!vm.auto_resize;
+  r.focusOnClick = true;
+  const q = QUALITY[loadPrefs().quality] ?? QUALITY.sharp;
+  r.qualityLevel = q.q;
+  r.compressionLevel = q.c;
+  r.addEventListener('credentialsrequired', () => r.sendCredentials({ password }));
+  return r;
+}
+function updateExtraScreens(vm, vnc) {
+  const ports = vnc?.extra_ws_ports ?? [];
+  const sameVm = vm && extraVm === vm.id;
+  if (!sameVm) {
+    for (const t of extraTiles.values()) { try { t.rfb?.disconnect(); } catch { /* al dicht */ } }
+    extraTiles.clear();
+    $('extra-screens').replaceChildren();
+    extraVm = vm?.id ?? null;
+  }
+  if (!vm) return;
+  ports.forEach((port, i) => {
+    const n = i + 2;
+    if (extraTiles.has(n)) return;
+    const el = document.createElement('div');
+    el.className = 'extra-tile';
+    el.innerHTML = `<div class="extra-bar"><span class="muted small">Scherm ${n}</span><button class="mini" data-act="detach">Eigen venster</button></div><div class="extra-view screen"></div><div class="extra-away muted small hidden">Dit scherm staat in een eigen venster. <button class="mini" data-act="attach">Terughalen</button></div>`;
+    $('extra-screens').append(el);
+    const tile = { el, rfb: null };
+    extraTiles.set(n, tile);
+    const key = `${vm.id}:${n}`;
+    const show = (inApp) => {
+      el.querySelector('.extra-view').classList.toggle('hidden', !inApp);
+      el.querySelector('.extra-away').classList.toggle('hidden', inApp);
+      el.querySelector('[data-act=detach]').classList.toggle('hidden', !inApp);
+      if (inApp && !tile.rfb) tile.rfb = connectExtra(el, port, vnc.password, vm);
+      if (!inApp && tile.rfb) { try { tile.rfb.disconnect(); } catch { /* al dicht */ } tile.rfb = null; el.querySelector('.extra-view').replaceChildren(); }
+    };
+    el.querySelector('[data-act=detach]').onclick = () => openScreenWindow(vm, n, () => show(true)).then((ok) => { if (ok) show(false); });
+    el.querySelector('[data-act=attach]').onclick = () => { try { detached.get(key)?.close(); } catch { /* al dicht */ } };
+    show(!detached.has(key));
+  });
+}
+async function openScreenWindow(vm, n, onClose) {
+  const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
+  if (!W) { toast('Een eigen venster openen lukt niet in deze versie.'); return false; }
+  const key = `${vm.id}:${n}`;
+  const label = screenLabel(vm.id, n);
+  const w = new W(label, {
+    url: `scherm.html?vm=${encodeURIComponent(vm.id)}&n=${n}`,
+    title: `${vm.name} · scherm ${n}`,
+    width: 1100, height: 660, minWidth: 480, minHeight: 300,
+  });
+  w.once('tauri://error', (e) => { detached.delete(key); onClose(); toast(`Venster openen mislukte: ${e.payload ?? e}`); });
+  w.once('tauri://destroyed', () => { detached.delete(key); onClose(); });
+  detached.set(key, w);
+  return true;
+}
+
 // Klembord automatisch gelijk houden: VM -> pc zodra je in de VM kopieert,
 // pc -> VM zodra je naar het VM-scherm gaat (focus), zodat plakken gewoon werkt.
 let lastClip = '';
@@ -1068,7 +1237,7 @@ function nicRow(mode = 'nat') {
   if (!opts.some(([k]) => k === v)) opts.push([v, netLabel(mode)]);
   sel.innerHTML = opts.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('');
   sel.value = v;
-  tr.innerHTML = '<td class="nic-no"></td><td></td><td class="mono nic-mac"></td><td><button type="button" class="mini danger">✕</button></td>';
+  tr.innerHTML = '<td class="nic-no"></td><td></td><td class="mono nic-mac"></td><td><button type="button" class="mini danger">Wis</button></td>';
   tr.children[1].append(sel);
   tr.querySelector('button').onclick = () => { tr.remove(); renumberNics(); };
   return tr;
@@ -1104,13 +1273,67 @@ async function loadUsbSettings(v) {
   }) : [Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Geen USB-apparaten gevonden.' })]));
 }
 
+async function loadPciSettings(v) {
+  $('pci-rows').innerHTML = '<li class="muted">Apparaten zoeken…</li>';
+  const r = await invoke('host_pci').catch(() => ({ available: false, iommu: false, devices: [], help: '' }));
+  const chosen = new Set((v.pci_devices ?? []).map((d) => d.address));
+  $('pci-help').textContent = r.help;
+  $('pci-bind').classList.add('hidden');
+  if (!r.available) {
+    // Op een andere host toch tonen wat er gekozen is, zodat het niet stilletjes verdwijnt.
+    $('pci-rows').replaceChildren(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Alleen beschikbaar als YorVM op Linux draait.' }));
+    for (const d of v.pci_devices ?? []) {
+      const li = document.createElement('li');
+      const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true, value: JSON.stringify(d) });
+      li.append(cb, Object.assign(document.createElement('span'), { textContent: `${d.name || 'PCI-apparaat'} (${d.address})` }));
+      $('pci-rows').append(li);
+    }
+    return;
+  }
+  if (!r.iommu) {
+    $('pci-rows').replaceChildren(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'De IOMMU staat uit. Zet VT-d of AMD-Vi aan in het BIOS/UEFI en voeg intel_iommu=on of amd_iommu=on toe aan de kernelregel.' }));
+    return;
+  }
+  const items = r.devices.filter((d) => (d.class >> 8) !== 0x0604);
+  $('pci-rows').replaceChildren(...items.map((d) => {
+    const li = document.createElement('li');
+    li.style.alignItems = 'flex-start';
+    const cb = Object.assign(document.createElement('input'), {
+      type: 'checkbox',
+      checked: chosen.has(d.address),
+      disabled: !d.ready && !chosen.has(d.address),
+      value: JSON.stringify({ address: d.address, name: d.name }),
+    });
+    const text = document.createElement('div');
+    const head = Object.assign(document.createElement('div'), { textContent: `${d.name} · ${d.address} (${hex4(d.vendor_id)}:${hex4(d.device_id)})` });
+    const sub = Object.assign(document.createElement('div'), {
+      className: 'muted small',
+      textContent: d.ready ? 'Klaar om door te geven.' : `${d.problem ?? ''}${d.group_members.length ? ` Zelfde groep: ${d.group_members.join(', ')}.` : ''}`,
+    });
+    text.append(head, sub);
+    if (!d.ready && d.iommu_group != null && (d.class >> 8) !== 0x0604) {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'mini', textContent: 'Toon commando' });
+      b.onclick = async () => {
+        const all = [d.address, ...d.group_members];
+        const parts = await Promise.all(all.map((a) => invoke('pci_bind_commands', { address: a }).catch(() => '')));
+        $('pci-bind-text').textContent = parts.filter(Boolean).join('\n\n');
+        $('pci-bind').classList.remove('hidden');
+        $('pci-bind').open = true;
+      };
+      text.append(b);
+    }
+    li.append(cb, text);
+    return li;
+  }));
+}
+
 function shareRow(sh = { name: '', path: '', read_only: false }) {
   const tr = document.createElement('tr');
   tr.innerHTML = `
     <td><input class="sh-name" required pattern="[A-Za-z0-9_\\-]{1,31}" placeholder="documenten"></td>
     <td><span class="row"><input class="sh-path" required><button type="button" class="mini sh-browse">…</button></span></td>
     <td><input class="sh-ro" type="checkbox"></td>
-    <td><button type="button" class="mini danger sh-del">✕</button></td>`;
+    <td><button type="button" class="mini danger sh-del">Wis</button></td>`;
   tr.querySelector('.sh-name').value = sh.name;
   tr.querySelector('.sh-path').value = sh.path;
   tr.querySelector('.sh-ro').checked = sh.read_only;
@@ -1132,11 +1355,11 @@ $('t-crypt').onclick = async () => {
   const vm = current();
   if (!vm.encrypted) {
     if (!(await confirmBox(`"${vm.name}" versleutelen?\n\n• De hele schijf wordt omgezet (kan even duren).\n• Snapshots moeten eerst verwijderd zijn.\n• Vergeet je het wachtwoord, dan is de VM niet meer te openen.`))) return;
-    const pw = await askPassword({ title: '🔒 Nieuw wachtwoord', text: 'Kies een sterk wachtwoord. YorVM bewaart het nergens.', confirm: true });
+    const pw = await askPassword({ title: 'Nieuw wachtwoord', text: 'Kies een sterk wachtwoord. YorVM bewaart het nergens.', confirm: true });
     if (!pw) return;
     await busy('Schijf versleutelen…', call('set_encryption', { id: vm.id, encrypt: true, password: pw }, 'VM is nu versleuteld'));
   } else {
-    const pw = await askPassword({ title: '🔓 Versleuteling uitzetten', text: 'Geef het huidige wachtwoord. De schijf wordt daarna onversleuteld bewaard.' });
+    const pw = await askPassword({ title: 'Versleuteling uitzetten', text: 'Geef het huidige wachtwoord. De schijf wordt daarna onversleuteld bewaard.' });
     if (!pw) return;
     await busy('Schijf ontsleutelen…', call('set_encryption', { id: vm.id, encrypt: false, password: pw }, 'Versleuteling uitgezet'));
   }

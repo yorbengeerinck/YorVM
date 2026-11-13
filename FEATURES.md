@@ -56,16 +56,17 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Slepen en neerzetten van bestanden | ✅ | ✅ | 🧪 sleep op het venster; bestanden komen in een uitwisselmap die de VM als gedeelde map ziet (aan te zetten per VM; bewezen op Windows 11 in beide richtingen, zie docs/UITWISSELMAP.md) |
 | Automatische schermresolutie | ✅ | ✅ | 🧪 (VNC SetDesktopSize + virtio-GPU) |
 | Geluid | ✅ | ✅ | 🧪 (HDA op x86, USB-audio op ARM; backend per OS automatisch) |
-| 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 3 (virgl / venus); nog niet gebouwd: vraagt een grafische host-omgeving die hier niet te testen is |
-| Meerdere schermen | ✅ | ✅ | 🗺️ golf 3; nog niet gebouwd: vraagt een weergave per scherm (zie vloeiend scherm) |
+| 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 4; niet gebouwd. Windows-guests: alleen experimentele, test-ondertekende drivers; op een Windows-host ontbreken ook EGL/ANGLE in QEMU (zie docs/BEELD-ZONDER-VNC.md) |
+| Meerdere schermen | ✅ | ✅ | 🧪 tot 4 per VM (Linux-guests): naast elkaar in de app of elk in een eigen venster; eigen VNC-server per uitgang van de virtio-GPU. Windows-guests: één scherm, de driver viogpudo kent er maar één (MAX_VIEWS = 1) |
 | Seamless / Unity-modus | ✅ | ✅ (Windows) | 🗺️ golf 4 |
 | Versleutelde VM's | ✅ | ✅ | ✅ qcow2 + LUKS (AES-256), wachtwoord nooit opgeslagen |
 | Snapshot-boom (vertakkingen) visueel | ✅ | ✅ | ✅ |
 | Opdrachtregel (CLI) | ✅ VBoxManage | ✅ vmrun | ✅ yorvm-cli |
 | REST-API / scripting | beperkt | ✅ (Pro) | 🧪 lokale API op 127.0.0.1 met token (VM's starten, stoppen, pauzeren, snapshots); standaard uit, aan te zetten bij Voorkeuren |
+| VM's op afstand beheren | ❌ | beperkt (vSphere) | 🧪 eigen versleutelde tunnel (TLS met vastgepind certificaat + token, één poort): koppelcode, VM's starten/stoppen en hun schermen vanaf een andere YorVM. Standaard uit; via internet met een open poort of je eigen VPN |
 | Automatische Windows/Linux-installatie (unattended) | ✅ | ✅ (Easy Install) | 🧪 Windows 10/11 (x64/ARM), Ubuntu, Debian |
 | Automatische updates | ✅ | ❌ (kapot sinds Broadcom) | 🧪 gepland voor golf 4 (ondertekend, Tauri-updater; testbaar na een publieke release) |
-| PCI/GPU-doorgifte | ❌ | ❌ | 🗺️ golf 4 (Linux-host, VFIO) |
+| PCI/GPU-doorgifte | ❌ | ❌ | 🧪 Linux-host met KVM en IOMMU (VFIO): tabblad PCI toont per apparaat of het klaar is, de IOMMU-groep, en de commando's om het aan vfio-pci te koppelen; controle vóór de start. Nog niet op echte hardware getest |
 | Zelftest van de computer (echte proef-VM, rapport om door te sturen) | ❌ | ❌ | ✅ |
 
 ## Golven
@@ -80,7 +81,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 3, vloeiend scherm in de app.** Het scherm in de app loopt nu via VNC
 (QEMU naar noVNC). Dat hapert soms, ook met de virtio-beelddriver in de
-guest. Gebouwd: meting in de app (knop Meting), beeldprofielen Snel/Gebalanceerd/Scherp en `lossy=on` in QEMU-VNC; zie docs/VLOEIEND-BEELD.md. Nog te meten op echte hardware. Taken:
+guest. Gebouwd: meting in de app (knop Meting), beeldprofielen Snel/Gebalanceerd/Scherp, `lossy=on` in QEMU-VNC, een vast tempo naar keuze en een QEMU-patch waardoor de VNC-server de VM volgt (`refresh=N`, patches/qemu/0004). **Stand (13 nov.):** gemeten op Windows 11 (WHPX): doel 30 is stabiel; het plafond ligt rond 37 beelden per seconde en zit in Windows in de VM (display-only driver), niet in QEMU, VNC of de app. Zie docs/VLOEIEND-BEELD.md. Taken:
 
 1. Meten: beelden per seconde en vertraging in de app tegenover "apart
    venster", per host en hypervisor.

@@ -3,10 +3,13 @@
   "identifier": "default",
   "description": "Rechten voor het hoofdvenster",
   "windows": [
-    "main"
+    "main",
+    "scherm-*"
   ],
   "permissions": [
     "core:default",
+    "core:webview:allow-create-webview-window",
+    "core:window:allow-close",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-ask",
