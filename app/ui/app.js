@@ -901,10 +901,15 @@ function meterAttach() {
   meter.frames = 0; meter.bytes = 0; meter.lat = []; meter.pending = 0;
   const d = rfb._display;
   const flip = d.flip.bind(d);
-  d.flip = (...a) => {
-    meter.frames++;
-    if (meter.pending) { meter.lat.push(performance.now() - meter.pending); meter.pending = 0; }
-    return flip(...a);
+  d.flip = (fromQueue) => {
+    // Alleen echte beelden tellen. Staat er nog werk in de wachtrij van noVNC (b.v. een
+    // JPEG die nog uitgepakt wordt), dan zet noVNC deze flip in de wachtrij en komt hij
+    // later opnieuw langs met fromQueue. Zonder deze controle telde zo'n beeld dubbel.
+    if (fromQueue || !d.pending()) {
+      meter.frames++;
+      if (meter.pending) { meter.lat.push(performance.now() - meter.pending); meter.pending = 0; }
+    }
+    return flip(fromQueue);
   };
   // Tekenen op vaste maat: na een haper levert de VM soms meerdere beelden tegelijk
   // aan. Die laten we niet in een stoot tekenen maar op het ingestelde tempo

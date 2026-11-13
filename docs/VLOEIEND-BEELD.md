@@ -135,3 +135,7 @@ Resultaat (zelfde dag, zelfde VM, TestUFO):
 | Doel 30, in de app | gemiddeld 27 | gemiddeld 29,4 (26 tot 32) |
 
 Het tekenraster in de app neemt nu het schermmoment dat het dichtst bij het doel ligt (speling van een half schermbeeld in plaats van 1 ms). Wat overblijft: tijdens de meting op doel 30 bood de gast aan QEMU maar 27 tot 43 beelden per seconde aan, met vaak meer dan 40 ms tussen twee beelden, terwijl TestUFO in de gast 64 telt. De oorzaak daarvan is niet onderzocht. Nog te verklaren: een eerdere meting in de app gaf op Onbeperkt gemiddeld 45 fps, meer dan deze 33.
+
+## Meting telde sommige beelden dubbel (2026-11-13)
+
+De meter telde elke aanroep van `flip`. Staat er nog werk in de wachtrij van noVNC (een JPEG die nog uitgepakt wordt), dan komt dezelfde flip later een tweede keer langs. Daardoor toonde de meter op doel 30 tot 35 fps en op Onbeperkt tot 89 fps, meer dan de 64 die de gast kan aanbieden. De meter telt nu alleen de flip die echt tekent. Alle eerdere fps-getallen uit de app kunnen dus te hoog zijn; de getallen uit het QEMU-logboek (aanbod van de gast, uitvoer van VNC) zijn hier niet door geraakt.
