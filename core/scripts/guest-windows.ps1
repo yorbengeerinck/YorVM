@@ -3,7 +3,7 @@
 #   -Drivers  bij opstarten (SYSTEM): drivers installeren zodra de cd er is
 #   -Shares   bij elke aanmelding: gedeelde mappen koppelen als netwerkschijf
 #   -Timer    blijft draaien en zet de Windows-timer op 1 ms (vloeiend beeld)
-param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer, [switch]$Seamless, [switch]$Check)
+param([switch]$Setup, [switch]$Drivers, [switch]$Shares, [switch]$Timer, [switch]$Seamless, [switch]$SeamlessRelay, [switch]$Check)
 $ErrorActionPreference = 'Continue'
 $dir = Join-Path $env:ProgramData 'YorVM'
 New-Item -ItemType Directory -Force -Path $dir -ErrorAction SilentlyContinue | Out-Null
@@ -97,7 +97,8 @@ function Hold-Timer {
 }
 # Seamless-modus: vensterposities naar YorVM sturen via de virtio-poort
 # org.yorvm.seamless.0 (een regel JSON per 100 ms, van boven naar onder).
-function Run-Seamless {
+function Load-Seamless {
+  if ('YorVM.Seamless' -as [type]) { return $true }
   try {
     Add-Type -TypeDefinition @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -153,12 +154,38 @@ public static class Seamless {
 }
 }
 '@
-  } catch { Log "seamless: laden mislukt: $_"; return }
+  } catch { Log "seamless: laden mislukt: $_"; return $false }
+  return $true
+}
+
+# Naam van de pijp tussen de agent (gebruiker) en de relay (SYSTEM).
+$SeamlessPipe = 'yorvm-seamless'
+
+# Agent: draait in de sessie van de gebruiker (alleen die ziet de vensters).
+# Windows laat alleen SYSTEM en beheerders naar de virtio-poort schrijven, dus
+# gaat het normaal via de relay; als beheerder kan het ook rechtstreeks.
+function Run-Seamless {
+  if (-not (Load-Seamless)) { return }
   Log 'seamless-agent gestart'
+  $lastErr = -1
   while ($true) {
+    $fs = $null; $via = ''
     $h = [YorVM.Seamless]::Open()
-    if ($h.IsInvalid) { Start-Sleep -Seconds 5; continue }
-    $fs = New-Object System.IO.FileStream($h, [System.IO.FileAccess]::Write)
+    if (-not $h.IsInvalid) { $fs = New-Object System.IO.FileStream($h, [System.IO.FileAccess]::Write); $via = 'poort' }
+    else {
+      $code = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      try {
+        $pc = New-Object System.IO.Pipes.NamedPipeClientStream('.', $SeamlessPipe, [System.IO.Pipes.PipeDirection]::Out)
+        $pc.Connect(2000); $fs = $pc; $via = 'relay'
+      } catch { $fs = $null }
+      if (-not $fs) {
+        # Elke nieuwe fout een keer loggen: 2 = poort bestaat niet (VM gestart met
+        # een oude YorVM), 5 = geen toegang en geen relay, 32 = al in gebruik.
+        if ($code -ne $lastErr) { Log "seamless: poort openen mislukt (foutcode $code) en relay niet bereikbaar"; $lastErr = $code }
+        Start-Sleep -Seconds 5; continue
+      }
+    }
+    if ($lastErr -ne 0) { Log "seamless: verbonden met YorVM (via $via)"; $lastErr = 0 }
     $enc = New-Object System.Text.UTF8Encoding($false)
     $last = ''; $sent = [DateTime]::MinValue
     try {
@@ -171,6 +198,45 @@ public static class Seamless {
         Start-Sleep -Milliseconds 100
       }
     } catch { } finally { try { $fs.Dispose() } catch { } }
+    Start-Sleep -Seconds 2
+  }
+}
+
+# Relay: draait als SYSTEM, houdt de virtio-poort open en geeft regels van de
+# agent door. De pijp aanvaardt alleen schrijven van aangemelde gebruikers.
+function Run-SeamlessRelay {
+  if (-not (Load-Seamless)) { return }
+  Log 'seamless-relay gestart'
+  $enc = New-Object System.Text.UTF8Encoding($false)
+  $sec = New-Object System.IO.Pipes.PipeSecurity
+  $users = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::AuthenticatedUserSid, $null)
+  $system = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null)
+  $sec.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($users, [System.IO.Pipes.PipeAccessRights]::ReadWrite, 'Allow')))
+  $sec.AddAccessRule((New-Object System.IO.Pipes.PipeAccessRule($system, [System.IO.Pipes.PipeAccessRights]::FullControl, 'Allow')))
+  $lastErr = -1
+  while ($true) {
+    $h = [YorVM.Seamless]::Open()
+    if ($h.IsInvalid) {
+      $code = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      if ($code -ne $lastErr) { Log "seamless-relay: poort openen mislukt (foutcode $code)"; $lastErr = $code }
+      Start-Sleep -Seconds 5; continue
+    }
+    if ($lastErr -ne 0) { Log 'seamless-relay: poort open'; $lastErr = 0 }
+    $port = New-Object System.IO.FileStream($h, [System.IO.FileAccess]::Write)
+    try {
+      while ($true) {
+        $srv = New-Object System.IO.Pipes.NamedPipeServerStream($SeamlessPipe, [System.IO.Pipes.PipeDirection]::In, 1,
+          [System.IO.Pipes.PipeTransmissionMode]::Byte, [System.IO.Pipes.PipeOptions]::None, 65536, 65536, $sec)
+        try {
+          $srv.WaitForConnection()
+          $rd = New-Object System.IO.StreamReader($srv, $enc)
+          while ($null -ne ($line = $rd.ReadLine())) {
+            if ($line.Length -gt 65536) { continue }
+            $b = $enc.GetBytes($line + "`n"); $port.Write($b, 0, $b.Length); $port.Flush()
+          }
+        } finally { $srv.Dispose() }
+      }
+    } catch { Log "seamless-relay: $_" } finally { try { $port.Dispose() } catch { } }
     Start-Sleep -Seconds 2
   }
 }
@@ -188,18 +254,21 @@ function Run-Check {
   foreach ($d in @(
       @('*VirtIO GPU*', 'Beelddriver (VirtIO GPU)', $true),
       @('*VirtIO Serial*', 'Seriele poorten (klembord, seamless)', $true),
-      @('*VirtIO Ethernet*', 'Netwerkdriver (NetKVM)', $false),
-      @('*Balloon*', 'Geheugendriver (balloon)', $false))) {
+      @('*VirtIO Ethernet*', 'Netwerkdriver (NetKVM)', 'deze VM gebruikt een andere netwerkkaart (b.v. e1000)'),
+      @('*Balloon*', 'Geheugendriver (balloon)', 'geen balloon-apparaat in deze VM'))) {
     $m = $devs | Where-Object { $_.FriendlyName -like $d[0] } | Select-Object -First 1
     if ($m) { Add-Res $d[1] ($m.Status -eq 'OK') "$($m.FriendlyName): $($m.Status)" }
-    elseif ($d[2]) { Add-Res $d[1] $false 'niet gevonden: drivers installeren met "Installeer YorVM.cmd"' }
-    else { Add-Res $d[1] $null 'niet aanwezig (andere netwerkkaart of geen balloon)' }
+    elseif ($d[2] -eq $true) { Add-Res $d[1] $false 'niet gevonden: drivers installeren met "Installeer YorVM.cmd"' }
+    else { Add-Res $d[1] $null $d[2] }
   }
   $sa = Get-Service -Name 'spice-agent', 'vdservice' -ErrorAction SilentlyContinue | Select-Object -First 1
   Add-Res 'Klembord (SPICE-agent)' ($sa -and $sa.Status -eq 'Running') $(if ($sa) { "$($sa.Name): $($sa.Status)" } else { 'dienst ontbreekt' })
-  foreach ($t in 'YorVM timer', 'YorVM timer (gebruiker)', 'YorVM gedeelde mappen', 'YorVM seamless') {
+  $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  foreach ($t in 'YorVM timer', 'YorVM timer (gebruiker)', 'YorVM gedeelde mappen', 'YorVM seamless', 'YorVM seamless relay') {
     $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
-    Add-Res "Taak: $t" ([bool]$task) $(if ($task) { $task.State } else { 'ontbreekt: "Installeer YorVM.cmd" opnieuw uitvoeren' })
+    if ($task) { Add-Res "Taak: $t" $true $task.State }
+    elseif ($t -in 'YorVM timer', 'YorVM seamless relay' -and -not $admin) { Add-Res "Taak: $t" $null 'taak van SYSTEM: alleen zichtbaar als beheerder' }
+    else { Add-Res "Taak: $t" $false 'ontbreekt: "Installeer YorVM.cmd" opnieuw uitvoeren' }
   }
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)
   $timer = $procs | Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Timer*' }
@@ -210,17 +279,23 @@ function Run-Check {
   foreach ($lp in @($log, (Join-Path $env:LOCALAPPDATA 'YorVM\yorvm-guest.log'))) {
     if (Test-Path $lp) { $logLines += @(Get-Content $lp -Tail 300 -ErrorAction SilentlyContinue) }
   }
-  $bad = @($logLines | Where-Object { $_ -match 'mislukt' })
+  $seamLog = @($logLines | Where-Object { $_ -match 'seamless: (verbonden|poort openen mislukt)' }) | Select-Object -Last 1
+  if ($seamLog) { Add-Res 'Seamless verbonden met YorVM' ($seamLog -match 'verbonden') $seamLog }
+  else { Add-Res 'Seamless verbonden met YorVM' $null 'nog geen melding in het logboek' }
+  $bad = @($logLines | Where-Object { $_ -match 'mislukt' } | Select-Object -Last 20)
+  # Een oude fout telt niet meer als seamless daarna wel verbonden is.
+  if ($seamLog -match 'verbonden') { $bad = @($bad | Where-Object { $_ -notmatch 'seamless: poort openen mislukt' }) }
   Add-Res 'Logboek zonder fouten' ($bad.Count -eq 0) $(if ($bad.Count) { $bad[-1] } else { "$($logLines.Count) regels bekeken" })
   $tools = Get-ToolsDrive
   if ($tools -and (Test-Path (Join-Path $tools 'shares.json'))) {
     $cfg = Get-Content -Raw -Path (Join-Path $tools 'shares.json') | ConvertFrom-Json
     $mapped = (net use | Out-String)
     if (@($cfg.shares).Count -eq 0) { Add-Res 'Gedeelde mappen' $null 'geen mappen ingesteld' }
-    foreach ($sh in $cfg.shares) {
+    elseif ($admin) { Add-Res 'Gedeelde mappen' $null 'als beheerder ziet Windows je netwerkstations niet: start "Controleer YorVM.cmd" gewoon (dubbelklik) voor deze test' }
+    else { foreach ($sh in $cfg.shares) {
       $path = ([uri]$sh.url).AbsolutePath.Replace('/', '\')
       Add-Res "Gedeelde map: $($sh.name)" ($mapped -like "*$path*") $(if ($mapped -like "*$path*") { 'gekoppeld' } else { 'niet gekoppeld (meld je af en weer aan)' })
-    }
+    } }
   } else { Add-Res 'YorVM-station' $false 'station YORVMTOOLS niet gevonden' }
   $vc = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1
   Add-Res 'Schermresolutie' $null "$($vc.CurrentHorizontalResolution)x$($vc.CurrentVerticalResolution)"
@@ -266,10 +341,19 @@ if ($Setup) {
   Register-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
   Start-ScheduledTask -TaskName 'YorVM timer' -ErrorAction SilentlyContinue
   Start-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -ErrorAction SilentlyContinue
+  # Seamless: een vorige versie van agent of relay stoppen, anders blijft de
+  # oude code draaien tot de volgende aanmelding.
+  foreach ($old in 'YorVM seamless', 'YorVM seamless relay') { Stop-ScheduledTask -TaskName $old -ErrorAction SilentlyContinue }
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Seamless*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   # Seamless-agent: in de sessie van de gebruiker (die ziet de vensters).
   $a4 = Hidden-Action "$ps -Seamless"
   Register-ScheduledTask -TaskName 'YorVM seamless' -Action $a4 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
   Start-ScheduledTask -TaskName 'YorVM seamless' -ErrorAction SilentlyContinue
+  $a5 = Hidden-Action "$ps -SeamlessRelay"
+  Register-ScheduledTask -TaskName 'YorVM seamless relay' -Action $a5 -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Settings $set -Force | Out-Null
+  Start-ScheduledTask -TaskName 'YorVM seamless relay' -ErrorAction SilentlyContinue
   Log 'Setup klaar'
 }
 if ($Drivers) {
@@ -278,4 +362,5 @@ if ($Drivers) {
 if ($Shares) { Mount-Shares; Start-TimerProcess }
 if ($Timer) { Hold-Timer }
 if ($Seamless) { Run-Seamless }
+if ($SeamlessRelay) { Run-SeamlessRelay }
 if ($Check) { Run-Check }

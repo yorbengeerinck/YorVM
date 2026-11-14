@@ -931,7 +931,7 @@ async function seamlessRound() {
   if (!st.active) {
     if (!seamless.warned) {
       seamless.warned = true;
-      toast('Geen seamless-agent in de VM. Windows: voer "Installeer YorVM.cmd" opnieuw uit. Linux: sudo sh installeer-linux.sh op het YorVM-station (X11).', true);
+      toast('YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit (Linux: yorvm-check.sh) om te zien wat ontbreekt.', true);
     }
     return;
   }

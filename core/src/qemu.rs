@@ -388,7 +388,9 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     if let Some(iso) = &vm.iso {
         push("-drive");
         push(&format!("file={},media=cdrom,if=none,id=cd0,readonly=on", qesc(iso)));
-        let idx = if opts.boot_from_iso { 0 } else { 2 };
+        // Met -kernel (automatische Linux-installatie) neemt QEMU zelf
+        // bootindex 0 voor de kernel; de cd mag die dan niet ook claimen.
+        let idx = if opts.boot_from_iso && opts.direct_kernel.is_none() { 0 } else { 2 };
         if vm.arch == Arch::X86_64 {
             push("-device");
             push(&format!("ide-cd,drive=cd0,bus=ide.1,id=yorvm-cd,bootindex={idx}"));
@@ -1134,6 +1136,13 @@ mod tests {
         assert!(a.contains("local,path=/home/jij/Mijn,, docs,mount_tag=docs,security_model=none,id=share0,readonly=on"));
         assert!(a.contains("-object secret,id=yorvm-key,format=raw,file=/vm/key -drive file=/vm/d.qcow2,format=qcow2,if=none,id=disk0,encrypt.key-secret=yorvm-key"));
         assert!(a.contains("-kernel /vm/vmlinuz -initrd /vm/initrd -append autoinstall"));
+        // -kernel neemt bootindex 0: de installatie-cd mag dat dan niet ook (F37).
+        let mut with_iso = vm.clone();
+        with_iso.iso = Some("/iso/debian.iso".into());
+        let mut ob = o.clone();
+        ob.boot_from_iso = true;
+        let ab = build_args(&with_iso, Path::new("/vm/d.qcow2"), &host, &ob).join(" ");
+        assert!(ab.contains("id=yorvm-cd,bootindex=2") && !ab.contains("bootindex=0"), "{ab}");
         // Windows-variant: usbredir in plaats van usb-host
         let mut o2 = o.clone();
         o2.usb_redir_ports.insert("usb-046d-c52b".into(), 4000);

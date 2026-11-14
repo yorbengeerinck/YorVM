@@ -470,12 +470,18 @@
         </table>
         <div class="row">
           <select id="net-new-kind" style="width:auto">
-            <option value="nat">NAT</option><option value="host-only">Host-only</option><option value="segment">Segment</option>
+            <option value="nat">NAT (met internet)</option><option value="host-only">Host-only (met deze pc)</option><option value="segment">Segment (alleen VM's onderling)</option>
           </select>
           <button type="button" id="net-add" class="mini">+ Netwerk toevoegen</button>
           <span style="flex:1"></span>
           <button type="button" id="net-reset" class="mini danger">Standaard herstellen</button>
         </div>
+        <dl class="net-types">
+          <dt>NAT</dt><dd>De VM's op dit netwerk zien elkaar en hebben internet via je computer. Van buitenaf zijn ze alleen bereikbaar via port forwarding.</dd>
+          <dt>Host-only</dt><dd>De VM's zien elkaar en je computer, maar hebben geen internet.</dd>
+          <dt>Segment</dt><dd>Een losse kabel tussen VM's: geen internet, geen DHCP, je computer kan er niet bij. Handig voor testlabo's met een eigen router- of server-VM.</dd>
+          <dt>Bridged</dt><dd>De VM hangt rechtstreeks aan het netwerk van je computer (thuisnetwerk) en krijgt daar een eigen IP-adres. Dat is geen YorNet: je kiest het per VM bij Instellingen, Netwerk ("Bridged: ..."). Op Windows vraagt het eenmalig beheerdersrechten.</dd>
+        </dl>
       </div>
       <form id="net-form" class="net-edit hidden">
         <h3 id="ne-title"></h3>

@@ -581,3 +581,11 @@ Symptoom: bij een ingesteld doel (30 of 60) ongeveer 22 fps, terwijl Onbeperkt o
 ### F35 aanvulling: de VNC-server van QEMU kijkt maar elke 30 ms (2026-11-13)
 
 Symptoom: nooit een vaste 30 fps, gemiddeld 26, ook als de gast meer aanbiedt. Oorzaak (gemeten met QEMU-tracing): vaste klok van 30 ms in de VNC-server en een afremming naar 80 ms na elke lege tik. Oplossing: `patches/qemu/0004-vnc-refresh-option.patch` (optie `refresh=N`), door YorVM meegegeven op Windows met de eigen QEMU-build. Gemeten: Onbeperkt van gemiddeld 26 naar ruim 60 fps. Zie docs/VLOEIEND-BEELD.md.
+
+## F36. Seamless: YorVM krijgt geen vensters door (2026-11-13)
+
+Symptoom: knop Seamless meldt dat er geen vensters binnenkomen, terwijl de controle in de VM toont dat de seamless-agent draait. Oorzaak: de agent draait als gewone gebruiker (alleen die ziet de vensters), maar Windows laat alleen SYSTEM en beheerders naar de virtio-poort schrijven (CreateFile gaf foutcode 5, toegang geweigerd). De agent logde die fout niet. Oplossing: een relay als SYSTEM (taak "YorVM seamless relay") houdt de poort open; de agent schrijft via een lokale pijp die alleen schrijven van aangemelde gebruikers toelaat. Fouten bij het openen komen nu met foutcode in het logboek, en "Controleer YorVM.cmd" toont of seamless verbonden is.
+
+## F37. Automatische Linux-installatie start niet: "The bootindex 0 has already been used" (2026-11-14)
+
+Symptoom: een nieuwe Linux-VM met automatische installatie (Debian 13 netinst) stopt meteen met `ide-cd ... bootindex=0: The bootindex 0 has already been used`. Oorzaak: bij automatische installatie start YorVM de kernel van de ISO rechtstreeks (`-kernel`), en QEMU geeft die kernel zelf bootindex 0; YorVM gaf de installatie-cd ook bootindex 0. Oplossing: met `-kernel` krijgt de cd bootindex 2. Nagebootst met een echte QEMU (0 faalt, 2 start) en vastgelegd in een test.
