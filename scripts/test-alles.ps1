@@ -23,11 +23,23 @@ function Add-Res($naam, $ok, $info) {
 if ($ZonderCargo) { Add-Res 'Automatische tests (cargo)' $null 'overgeslagen (-ZonderCargo)' }
 elseif (Get-Command cargo -ErrorAction SilentlyContinue) {
   Push-Location $root
-  $out = (cargo test -p yorvm-core 2>&1 | Out-String)
+  # Volledige uitvoer bewaren: bij een fout staat daar de echte reden.
+  $log = Join-Path $root 'diagnose\cargo-test.txt'
+  New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  $out = (& cargo test -p yorvm-core 2>&1 | ForEach-Object { "$_" } | Out-String)
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = $prev
+  Set-Content -Path $log -Value $out -Encoding UTF8
   Pop-Location
   $sum = ([regex]::Matches($out, 'test result: \w+\. (\d+) passed; (\d+) failed') | ForEach-Object { [int]$_.Groups[1].Value }) | Measure-Object -Sum
   $failed = ([regex]::Matches($out, 'test result: \w+\. \d+ passed; (\d+) failed') | ForEach-Object { [int]$_.Groups[1].Value }) | Measure-Object -Sum
-  Add-Res 'Automatische tests (cargo)' (($failed.Sum -eq 0) -and ($sum.Sum -gt 0)) "$($sum.Sum) geslaagd, $($failed.Sum) mislukt"
+  $why = ''
+  if ($sum.Sum -eq 0) {
+    $first = ($out -split "`r?`n" | Where-Object { $_ -match '^(error|warning: unused)|could not|failed to' } | Select-Object -First 1)
+    $why = " (exitcode $code; $first; zie diagnose\cargo-test.txt)"
+  }
+  Add-Res 'Automatische tests (cargo)' (($failed.Sum -eq 0) -and ($sum.Sum -gt 0)) "$($sum.Sum) geslaagd, $($failed.Sum) mislukt$why"
 } else { Add-Res 'Automatische tests (cargo)' $null 'cargo niet gevonden' }
 
 # 2. Meegeleverde QEMU
@@ -40,7 +52,7 @@ if (Test-Path $q) {
   $tpm = (& $q -tpmdev help 2>&1 | Out-String)
   Add-Res 'TPM-emulator in QEMU' ($tpm -match 'emulator') ''
   # Patch 0004: de optie refresh=N van de VNC-server.
-  $p = Start-Process -FilePath $q -ArgumentList '-machine none -display none -S -vnc 127.0.0.1:99,refresh=4' -PassThru -WindowStyle Hidden -RedirectStandardError "$env:TEMP\yorvm-qemu-test.txt"
+  $p = Start-Process -FilePath $q -ArgumentList "-L `"$qdir\share`" -machine none -display none -S -vnc 127.0.0.1:99,refresh=4" -PassThru -WindowStyle Hidden -RedirectStandardError "$env:TEMP\yorvm-qemu-test.txt"
   Start-Sleep -Seconds 2
   $alive = -not $p.HasExited
   if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }

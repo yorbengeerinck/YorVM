@@ -73,6 +73,8 @@ REST-API 2c tot 2f en importeren 4a tot 4e.
    andere monitor. Sluiten of "Terughalen": scherm komt terug in de app.
 4. Windows-VM: de keuze staat vast op 1.
 5. Met 2 schermen in de app staan ze naast elkaar en passen ze allebei in het venster, zonder scrollen.
+6. Met 3 of 4 schermen: een vierkant van 2 x 2. Een scherm in een eigen venster staat als een smalle regel onderaan.
+7. Linux-VM met grafisch bureaublad en de YorVM-hulpprogramma's (installeer-linux.sh): kies per scherm Uitbreiden, Dupliceren of Uit in de balk boven het scherm. Verwacht: uitbreiden geeft een eigen bureaublad rechts van het vorige (sleep een venster ernaar), dupliceren toont hetzelfde als scherm 1, uit maakt het scherm zwart. De keuze blijft na herstarten.
 
 ### 3d. Vormgeving
 Licht, donker en automatisch (Voorkeuren); ook de titelbalk volgt. YorVM gemaximaliseerd sluiten en opnieuw openen: blijft gemaximaliseerd. Geen lege strook bovenaan, de zijbalk staat volledig in beeld, en scrollen met het muiswiel boven de zijbalk of de titel verschuift het venster nooit. Verwacht: geen blauwe vlakken
@@ -81,7 +83,7 @@ behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
 ## 4. Golf 4
 
 ### 4a. Seamless (Windows-VM)
-1. In de VM, als beheerder: "Installeer YorVM.cmd" op het YorVM-station
+1. In de VM, als beheerder: "YorVM drivers installeren.cmd" op het YorVM-station
    opnieuw uitvoeren (registreert de taak "YorVM seamless"). Afmelden en weer
    aanmelden.
 2. In de VM: `Get-Content C:\ProgramData\YorVM\yorvm-guest.log -Tail 5`.

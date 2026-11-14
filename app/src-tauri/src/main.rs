@@ -167,6 +167,26 @@ impl AppState {
         launch::start_with(&self.store, &self.loc, &self.host, vm, boot_iso, mode, ctx)
     }
 
+    /// Het kanaal naar de agent in de VM (seamless en schermindeling), gestart
+    /// bij het eerste gebruik; `None` zonder beeld in de app.
+    fn with_agent<T>(&self, id: &str, f: impl FnOnce(&yorvm_core::seamless::Watcher) -> T) -> Option<T> {
+        let port = self.running.lock().unwrap().get(id).and_then(|r| r.info.seamless_port);
+        let mut map = self.seamless.lock().unwrap();
+        let running: Vec<String> = self.running.lock().unwrap().keys().cloned().collect();
+        map.retain(|k, _| running.contains(k));
+        let port = port?;
+        if map.get(id).map(|(p, _)| *p) != Some(port) {
+            let w = yorvm_core::seamless::Watcher::start(port);
+            if let Ok(vm) = self.store.get(id) {
+                if vm.effective_screens() > 1 {
+                    w.send(&vm.layout_message());
+                }
+            }
+            map.insert(id.to_string(), (port, w));
+        }
+        Some(f(&map[id].1))
+    }
+
     /// Draaiende plus opstartende VM's.
     fn vm_count(&self) -> usize {
         self.running.lock().unwrap().len() + self.starting.load(std::sync::atomic::Ordering::SeqCst)
@@ -418,6 +438,10 @@ fn start_now(s: &AppState, id: &str, boot_iso: bool, mode: DisplayMode, password
     }
     let info = run.info.clone();
     s.running.lock().unwrap().insert(id.to_string(), run);
+    // Meerdere schermen: de indeling klaarzetten voor de agent in de VM.
+    if s.store.get(id).map(|v| v.effective_screens() > 1).unwrap_or(false) {
+        s.with_agent(id, |_| ());
+    }
     // Gestart terwijl YorVM aan het sluiten is: meteen mee afsluiten.
     if s.closing.load(Ordering::SeqCst) {
         if let Ok(Some(mut q)) = s.qmp(id) {
@@ -1220,15 +1244,27 @@ async fn open_ssh(app: tauri::AppHandle, id: String, user: String) -> Result<u16
 async fn seamless_state(app: tauri::AppHandle, id: String) -> Result<yorvm_core::seamless::State, String> {
     blocking(app, move |s| {
         s.reap();
-        let port = s.running.lock().unwrap().get(&id).and_then(|r| r.info.seamless_port);
-        let mut map = s.seamless.lock().unwrap();
-        let running: Vec<String> = s.running.lock().unwrap().keys().cloned().collect();
-        map.retain(|k, _| running.contains(k));
-        let Some(port) = port else { return Ok(Default::default()) };
-        if map.get(&id).map(|(p, _)| *p) != Some(port) {
-            map.insert(id.clone(), (port, yorvm_core::seamless::Watcher::start(port)));
+        Ok(s.with_agent(&id, |w| w.state()).unwrap_or_default())
+    })
+    .await
+}
+
+/// Wat een extra scherm toont (uitbreiden, dupliceren, uit). Wordt bewaard en
+/// meteen naar de agent in de VM gestuurd als die draait.
+#[tauri::command]
+async fn set_screen_mode(app: tauri::AppHandle, id: String, screen: u8, mode: yorvm_core::vm::ScreenMode) -> Result<VmConfig, String> {
+    blocking(app, move |s| {
+        let mut vm = s.store.get(&id).map_err(err)?;
+        let idx = screen.checked_sub(2).ok_or("scherm 1 is altijd het hoofdscherm")? as usize;
+        if idx + 1 >= vm.effective_screens() as usize {
+            return Err("dat scherm bestaat niet in deze VM".into());
         }
-        Ok(map[&id].1.state())
+        vm.screen_modes = vm.screen_layout();
+        vm.screen_modes[idx] = mode;
+        s.store.save(&vm).map_err(err)?;
+        let msg = vm.layout_message();
+        s.with_agent(&id, |w| w.send(&msg));
+        Ok(vm)
     })
     .await
 }
@@ -1564,7 +1600,7 @@ fn main() {
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, host_pci, pci_bind_commands, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, open_ssh, stop_all, cancel_quit, running_count, quit_app
+            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, set_screen_mode, open_ssh, stop_all, cancel_quit, running_count, quit_app
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");

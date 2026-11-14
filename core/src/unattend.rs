@@ -770,6 +770,7 @@ mod tests {
         assert!(p.contains("keyboard-configuration/layoutcode string be") && p.contains("XKBLAYOUT=be") && p.contains("> /etc/default/keyboard'"));
         assert!(p.contains("partman/early_command string DISK=$(for d in $(list-devices disk)") && p.contains("debconf-set grub-installer/bootdev"));
         // Het commando moet geldige shell zijn (het draait in de busybox van het installatieprogramma).
+        #[cfg(unix)]
         assert!(std::process::Command::new("sh").args(["-n", "-c", DEBIAN_DISK_CMD]).status().unwrap().success());
         assert!(p.contains("d-i passwd/username string yorben") && p.contains("user-password-crypted password $6$"));
         // cpio: correcte magic, uitlijning en afsluiter

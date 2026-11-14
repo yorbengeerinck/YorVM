@@ -103,6 +103,8 @@ fn windows11_with_swtpm_secure_boot_and_in_app_display() {
     assert!(matches!(r.swtpm.as_mut().unwrap().try_wait(), Ok(Some(_))), "swtpm moet mee stoppen");
 }
 
+/// Alleen op Linux/macOS: gebruikt symlinks en /usr/share/qemu.
+#[cfg(unix)]
 #[test]
 fn windows11_without_swtpm_uses_setup_bypass() {
     let full = QemuLocator::default();

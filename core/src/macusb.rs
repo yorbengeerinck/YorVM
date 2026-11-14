@@ -138,7 +138,10 @@ mod tests {
         let a = qemu_args(&d, &raw_path("disk4"), "xhci.0").join(" ");
         assert_eq!(a, "-drive file=/dev/rdisk4,format=raw,if=none,id=disk-usb-0781-5581,file.driver=host_device,cache=none -device usb-storage,drive=disk-usb-0781-5581,id=usb-0781-5581,bus=xhci.0,removable=on");
         assert!(prepare("disk4; rm -rf /").is_err());
-        let st = std::process::Command::new("sh").args(["-n", "-c", PREPARE]).status().unwrap();
-        assert!(st.success());
+        #[cfg(unix)]
+        {
+            let st = std::process::Command::new("sh").args(["-n", "-c", PREPARE]).status().unwrap();
+            assert!(st.success());
+        }
     }
 }

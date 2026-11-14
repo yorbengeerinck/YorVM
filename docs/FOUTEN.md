@@ -618,3 +618,13 @@ Gevonden bij het zelf testen: kruisje vlak na Starten sloot YorVM meteen, want d
 ## F42. Het hele venster kon scrollen, met een lege strook bovenaan (2026-11-14)
 
 Symptoom: na het openen (gemaximaliseerd) stond er bovenaan een lege strook en was onderaan de zijbalk (Zelftest, Voorkeuren) afgesneden; de pagina zelf liet zich verschuiven. Oorzaak: twee dingen samen. De pagina mocht als geheel scrollen (alleen horizontaal was dicht), en het maximaliseren gebeurde vanuit JavaScript nadat de pagina al getekend was, waardoor de webview even een andere maat had dan het venster. Oplossing: html en body scrollen nooit meer (alleen het inhoudsdeel rechts mag schuiven, zoals in elke app), en het venster start onzichtbaar: YorVM zet eerst de vorige grootte of maximaliseert in Rust, en toont het venster pas daarna. De grootte wordt bewaard in window.json.
+
+## F43. test-alles.ps1: twee valse fouten (2026-11-14)
+
+- "VNC refresh=N": QEMU vond zijn toetsenbordkaarten niet omdat het script QEMU zonder -L startte (de app geeft die map wel mee). Het script geeft nu -L ...\qemu\share mee.
+- "Automatische tests (cargo): 0 geslaagd": de echte uitvoer ging verloren. Het script bewaart die nu in diagnose\cargo-test.txt en toont de eerste foutregel en de exitcode.
+- Daarna bleek de echte oorzaak: de tests compileerden niet op Windows (qemu_smoke gebruikte Unix-symlinks; enkele proeven roepen sh aan). Die proeven draaien nu alleen op Linux en macOS (#[cfg(unix)]); de rest draait overal.
+
+## F44. Extra schermen toonden altijd hetzelfde als scherm 1 (2026-11-14)
+
+Symptoom: alle schermen lieten hetzelfde zien, en de VM rekende met een enorm beeld (5120x2160) zodat de tekst piepklein werd. Oorzaak: YorVM gaf de VM wel meerdere uitgangen, maar zei de VM nooit hoe ze te gebruiken; de tekstconsole van Linux toont op elke uitgang hetzelfde, en een bureaublad zonder instructie kiest zelf. Oplossing: per scherm een keuze (uitbreiden, dupliceren, uit), bewaard in de VM en via het YorVM-kanaal (dezelfde virtio-poort als seamless, nu in beide richtingen) naar de agent in de VM gestuurd; die zet het om in xrandr (X11) of gdctl (GNOME op Wayland). In een tekstconsole kan uitbreiden niet: dat staat bij de keuze uitgelegd. Met 3 of 4 schermen staan ze nu in een vierkant van 2 x 2.

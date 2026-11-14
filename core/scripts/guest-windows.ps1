@@ -258,7 +258,7 @@ function Run-Check {
       @('*Balloon*', 'Geheugendriver (balloon)', 'geen balloon-apparaat in deze VM'))) {
     $m = $devs | Where-Object { $_.FriendlyName -like $d[0] } | Select-Object -First 1
     if ($m) { Add-Res $d[1] ($m.Status -eq 'OK') "$($m.FriendlyName): $($m.Status)" }
-    elseif ($d[2] -eq $true) { Add-Res $d[1] $false 'niet gevonden: drivers installeren met "Installeer YorVM.cmd"' }
+    elseif ($d[2] -eq $true) { Add-Res $d[1] $false 'niet gevonden: drivers installeren met "YorVM drivers installeren.cmd"' }
     else { Add-Res $d[1] $null $d[2] }
   }
   $sa = Get-Service -Name 'spice-agent', 'vdservice' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -268,7 +268,7 @@ function Run-Check {
     $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
     if ($task) { Add-Res "Taak: $t" $true $task.State }
     elseif ($t -in 'YorVM timer', 'YorVM seamless relay' -and -not $admin) { Add-Res "Taak: $t" $null 'taak van SYSTEM: alleen zichtbaar als beheerder' }
-    else { Add-Res "Taak: $t" $false 'ontbreekt: "Installeer YorVM.cmd" opnieuw uitvoeren' }
+    else { Add-Res "Taak: $t" $false 'ontbreekt: "YorVM drivers installeren.cmd" opnieuw uitvoeren' }
   }
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)
   $timer = $procs | Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Timer*' }

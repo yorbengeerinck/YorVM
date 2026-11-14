@@ -20,7 +20,7 @@ installatie). Maak je account aan.
 - `C:\ProgramData\YorVM\yorvm-guest.log` bestaat en eindigt op "Setup klaar".
 - Het scherm hapert minder dan voorheen?
 
-Mislukt: stuur `yorvm-guest.log` en zeg of "Installeer YorVM.cmd" op het
+Mislukt: stuur `yorvm-guest.log` en zeg of "YorVM drivers installeren.cmd" op het
 YORVMTOOLS-station staat.
 
 **Resultaat 11 november 2026 (Windows 11 25H2, WHPX, TPM 2.0):** `yorvm-guest.log`

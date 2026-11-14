@@ -560,6 +560,7 @@ mod tests {
     }
 
     /// Het Linux-script echt uitvoeren, in een nep-root (alleen paden omgebogen).
+    #[cfg(unix)]
     #[test]
     fn linux_setup_script_is_valid_shell() {
         let st = std::process::Command::new("sh").args(["-n", "-c", LINUX_SETUP]).status().unwrap();

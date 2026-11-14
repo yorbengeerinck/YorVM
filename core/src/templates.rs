@@ -138,6 +138,7 @@ impl Template {
             port_forwards: Vec::new(),
             clipboard: true,
             screens: 1,
+            screen_modes: Vec::new(),
             cloned_from: None,
             notes: String::new(),
             extra_nics: Vec::new(),

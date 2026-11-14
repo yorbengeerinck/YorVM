@@ -11,4 +11,5 @@ udevadm trigger --subsystem-match=virtio-ports 2>/dev/null || true
 mkdir -p /etc/xdg/autostart
 printf '[Desktop Entry]\nType=Application\nName=YorVM seamless\nExec=/usr/local/bin/yorvm-seamless\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n' > /etc/xdg/autostart/yorvm-seamless.desktop
 command -v xprop >/dev/null 2>&1 && command -v xwininfo >/dev/null 2>&1 || echo "Let op: installeer het pakket x11-utils (xprop en xwininfo)."
-echo "Klaar. Meld je af en weer aan in een X11-sessie (Wayland wordt niet ondersteund)."
+command -v xrandr >/dev/null 2>&1 || command -v gdctl >/dev/null 2>&1 || echo "Let op: installeer x11-xserver-utils (xrandr) voor uitbreiden/dupliceren van schermen."
+echo "Klaar. Meld je af en weer aan. Schermindeling werkt op X11 en GNOME (Wayland); seamless alleen op X11."

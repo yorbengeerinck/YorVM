@@ -69,17 +69,21 @@ pub struct State {
     pub windows: Vec<GuestWindow>,
 }
 
-/// Leest de seamless-socket van één VM op de achtergrond.
+/// Leest de seamless-socket van één VM op de achtergrond. Hetzelfde kanaal
+/// werkt ook de andere kant op: YorVM stuurt de schermindeling (uitbreiden,
+/// dupliceren, uit) naar de agent, bij elke (her)verbinding en bij elke wijziging.
 pub struct Watcher {
     shared: Arc<Mutex<(Option<Instant>, Vec<GuestWindow>)>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
+    out: Arc<Mutex<(Option<std::net::TcpStream>, Option<String>)>>,
 }
 
 impl Watcher {
     pub fn start(port: u16) -> Watcher {
         let shared = Arc::new(Mutex::new((None, Vec::new())));
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (sh, st) = (shared.clone(), stop.clone());
+        let out: Arc<Mutex<(Option<std::net::TcpStream>, Option<String>)>> = Arc::new(Mutex::new((None, None)));
+        let (sh, st, o) = (shared.clone(), stop.clone(), out.clone());
         let _ = std::thread::Builder::new().name(format!("yorvm-seamless-{port}")).spawn(move || {
             use std::sync::atomic::Ordering;
             while !st.load(Ordering::Relaxed) {
@@ -88,6 +92,15 @@ impl Watcher {
                     continue;
                 };
                 let _ = sock.set_read_timeout(Some(Duration::from_secs(1)));
+                {
+                    let mut g = o.lock().unwrap();
+                    if let Ok(mut w) = sock.try_clone() {
+                        if let Some(msg) = &g.1 {
+                            let _ = std::io::Write::write_all(&mut w, format!("{msg}\n").as_bytes());
+                        }
+                        g.0 = Some(w);
+                    }
+                }
                 let mut r = BufReader::new(sock);
                 let mut line = String::new();
                 while !st.load(Ordering::Relaxed) {
@@ -106,7 +119,18 @@ impl Watcher {
                 std::thread::sleep(Duration::from_millis(500));
             }
         });
-        Watcher { shared, stop }
+        Watcher { shared, stop, out }
+    }
+
+    /// Een regel naar de agent sturen (en onthouden voor een volgende verbinding).
+    pub fn send(&self, msg: &str) {
+        let mut g = self.out.lock().unwrap();
+        g.1 = Some(msg.to_string());
+        if let Some(w) = g.0.as_mut() {
+            if std::io::Write::write_all(w, format!("{msg}\n").as_bytes()).is_err() {
+                g.0 = None;
+            }
+        }
     }
 
     pub fn state(&self) -> State {
@@ -135,6 +159,25 @@ mod tests {
         assert!(parse_line("kapot").is_none());
         let many: Vec<String> = (0..200).map(|i| format!(r#"{{"id":{i},"x":0,"y":0,"w":10,"h":10}}"#)).collect();
         assert_eq!(parse_line(&format!(r#"{{"w":[{}]}}"#, many.join(","))).unwrap().len(), MAX_WINDOWS);
+    }
+
+    #[test]
+    fn watcher_sends_layout_on_connect_and_change() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let w = Watcher::start(port);
+        w.send(r#"{"layout":["extend"]}"#);
+        let (s, _) = l.accept().unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut r = BufReader::new(s);
+        let mut line = String::new();
+        r.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), r#"{"layout":["extend"]}"#);
+        std::thread::sleep(Duration::from_millis(200));
+        w.send(r#"{"layout":["mirror"]}"#);
+        line.clear();
+        r.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), r#"{"layout":["mirror"]}"#);
     }
 
     #[test]

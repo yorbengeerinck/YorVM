@@ -25,9 +25,15 @@ if [ -e /dev/virtio-ports/org.yorvm.seamless.0 ]; then
   esac
   has xprop && has xwininfo && res OK "x11-utils (xprop, xwininfo)" "" || res FOUT "x11-utils (xprop, xwininfo)" "sudo apt install x11-utils"
 else res OVERGESLAGEN "Seamless" "geen seamless-poort (VM niet in de app gestart?)"; fi
-if has xrandr && [ -n "${DISPLAY:-}" ]; then
+if has xrandr && [ -n "${DISPLAY:-}" ] && [ "${XDG_SESSION_TYPE:-}" != wayland ]; then
   n=$(xrandr --listmonitors 2>/dev/null | head -n 1 | sed 's/[^0-9]//g')
-  res OK "Schermen" "${n:-?} actief (meerdere schermen: zie VM-instellingen)"
+  res OK "Schermen (xrandr)" "${n:-?} actief; uitbreiden/dupliceren per scherm in YorVM"
+elif has gdctl; then
+  res OK "Schermen (gdctl, GNOME)" "uitbreiden/dupliceren per scherm in YorVM"
+elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+  res FOUT "Schermen" "xrandr of gdctl ontbreekt: sudo apt install x11-xserver-utils"
+else
+  res OVERGESLAGEN "Schermen" "geen grafisch bureaublad (in een tekstconsole tonen alle schermen hetzelfde)"
 fi
 found=0
 for t in /sys/bus/virtio/drivers/9pnet_virtio/virtio*/mount_tag; do

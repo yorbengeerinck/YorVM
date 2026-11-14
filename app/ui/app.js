@@ -1090,7 +1090,7 @@ function updateExtraScreens(vm, vnc) {
     if (extraTiles.has(n)) return;
     const el = document.createElement('div');
     el.className = 'extra-tile';
-    el.innerHTML = `<div class="extra-bar"><span class="muted small">Scherm ${n}</span><button class="mini" data-act="detach">Eigen venster</button></div><div class="extra-view screen"></div><div class="extra-away muted small hidden">Dit scherm staat in een eigen venster. <button class="mini" data-act="attach">Terughalen</button></div>`;
+    el.innerHTML = `<div class="extra-bar"><span class="muted small">Scherm ${n}</span><span class="row"><select class="mini" data-act="mode" title="Zoals bij een echte pc met meerdere monitors. Werkt in een grafisch bureaublad met de YorVM-hulpprogramma's in de VM (installeer-linux.sh); in een tekstconsole tonen alle schermen hetzelfde."><option value="extend">Uitbreiden</option><option value="mirror">Dupliceren</option><option value="off">Uit</option></select><button class="mini" data-act="detach">Eigen venster</button></span></div><div class="extra-view screen"></div><div class="extra-away muted small hidden">Scherm ${n} staat in een eigen venster. <button class="mini" data-act="attach">Terughalen</button></div>`;
     $('extra-screens').append(el);
     const tile = { el, rfb: null };
     extraTiles.set(n, tile);
@@ -1104,6 +1104,16 @@ function updateExtraScreens(vm, vnc) {
       if (!inApp && tile.rfb) { try { tile.rfb.disconnect(); } catch { /* al dicht */ } tile.rfb = null; el.querySelector('.extra-view').replaceChildren(); }
       fitScreens();
     };
+    const sel = el.querySelector('[data-act=mode]');
+    sel.value = vm.screen_modes?.[n - 2] ?? 'extend';
+    sel.onchange = async () => {
+      try {
+        const updated = await invoke('set_screen_mode', { id: vm.id, screen: n, mode: sel.value });
+        vm.screen_modes = updated.screen_modes;
+        const what = { extend: 'eigen bureaublad (uitgebreid)', mirror: 'hetzelfde als scherm 1', off: 'uit' }[sel.value];
+        toast(`Scherm ${n}: ${what}.`);
+      } catch (e) { toast(String(e), true); sel.value = vm.screen_modes?.[n - 2] ?? 'extend'; }
+    };
     el.querySelector('[data-act=detach]').onclick = () => openScreenWindow(vm, n, () => show(true)).then((ok) => { if (ok) show(false); });
     el.querySelector('[data-act=attach]').onclick = () => { try { detached.get(key)?.close(); } catch { /* al dicht */ } };
     show(!detached.has(key));
@@ -1114,8 +1124,13 @@ function updateExtraScreens(vm, vnc) {
 function fitScreens() {
   const inApp = [...extraTiles.values()].filter((t) => t.rfb).length;
   const row = $('screens-row');
+  // 2 schermen naast elkaar, 3 of 4 in een vierkant (2 x 2).
+  const n = inApp + 1;
+  const cols = n <= 2 ? n : 2;
+  const rows = Math.ceil(n / cols);
   row.classList.toggle('multi', inApp > 0);
-  row.style.gridTemplateColumns = inApp > 0 ? `repeat(${inApp + 1}, minmax(0, 1fr))` : '';
+  row.style.gridTemplateColumns = inApp > 0 ? `repeat(${cols}, minmax(0, 1fr))` : '';
+  row.style.setProperty('--rows', String(rows));
 }
 async function openScreenWindow(vm, n, onClose) {
   const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
@@ -1436,7 +1451,7 @@ async function loadPciSettings(v) {
   $('pci-bind').classList.add('hidden');
   if (!r.available) {
     // Op een andere host toch tonen wat er gekozen is, zodat het niet stilletjes verdwijnt.
-    $('pci-rows').replaceChildren(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Alleen beschikbaar als YorVM op Linux draait.' }));
+    $('pci-rows').replaceChildren(Object.assign(document.createElement('li'), { className: 'muted', textContent: 'Kan hier niet: PCI-doorgifte hangt af van je computer (de host), niet van het systeem in de VM. Op Windows en macOS kan QEMU geen apparaat doorgeven. Draait je computer zelf Linux, dan kan het wel, ook naar een Windows- of Linux-VM.' }));
     for (const d of v.pci_devices ?? []) {
       const li = document.createElement('li');
       const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true, value: JSON.stringify(d) });

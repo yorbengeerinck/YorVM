@@ -8,7 +8,7 @@
 //!   en de actuele lijst gedeelde mappen. Bij een automatische installatie
 //!   registreert Windows dat script; daarna installeert het zelf de drivers en
 //!   koppelt het bij elke aanmelding de gedeelde mappen als netwerkschijf.
-//!   Bij een gewone installatie volstaat één dubbelklik op "Installeer YorVM.cmd".
+//!   Bij een gewone installatie volstaat één dubbelklik op "YorVM drivers installeren.cmd".
 //!
 //! **Linux-guests** (automatische installatie) krijgen een systemd-dienst die
 //! bij elke start alle gedeelde mappen (virtio-9p) koppelt onder /mnt/<naam>.
@@ -172,7 +172,9 @@ struct ShareEntry<'a> {
 pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     std::fs::write(dir.join("yorvm-guest.ps1"), WINDOWS_GUEST_PS1.replace("\r\n", "\n").replace('\n', "\r\n"))?;
-    std::fs::write(dir.join("Installeer YorVM.cmd"), WINDOWS_GUEST_CMD)?;
+    std::fs::write(dir.join("YorVM drivers installeren.cmd"), WINDOWS_GUEST_CMD)?;
+    // Oude naam (tot november 2026) opruimen, zodat er maar één knop staat.
+    let _ = std::fs::remove_file(dir.join("Installeer YorVM.cmd"));
     let entries: Vec<ShareEntry> = shares.iter().map(|(n, u)| ShareEntry { name: n, url: u }).collect();
     std::fs::write(dir.join("shares.json"), serde_json::to_string_pretty(&serde_json::json!({ "shares": entries }))?)?;
     // Zelfde lijst voor Linux-guests (eenvoudig te lezen in een shell-script).
@@ -184,7 +186,7 @@ pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     std::fs::write(dir.join("Controleer YorVM.cmd"), WINDOWS_CHECK_CMD)?;
     std::fs::write(
         dir.join("LEESMIJ.txt"),
-        "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows zelf geïnstalleerd? Dubbelklik dan op \"Installeer YorVM.cmd\".\r\n",
+        "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows zelf geïnstalleerd? Dubbelklik dan op \"YorVM drivers installeren.cmd\".\r\n",
     )?;
     Ok(())
 }
@@ -203,6 +205,7 @@ mod tests {
     #[test]
     fn tools_dir_contents() {
         let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("Installeer YorVM.cmd"), "oud").unwrap();
         write_tools_dir(d.path(), &[("docs".into(), "http://10.0.2.2:41000/abc/docs".into())]).unwrap();
         let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(d.path().join("shares.json")).unwrap()).unwrap();
         assert_eq!(j["shares"][0]["url"], "http://10.0.2.2:41000/abc/docs");
@@ -212,12 +215,55 @@ mod tests {
         assert!(ps.contains("timeBeginPeriod(1)") && ps.contains("[switch]$Timer"), "timer voor vloeiend beeld");
         assert!(ps.contains("[switch]$Seamless") && ps.contains("org.yorvm.seamless.0"), "seamless-agent");
         assert!(ps.contains("[switch]$Check"), "controle in de VM");
+        assert!(d.path().join("YorVM drivers installeren.cmd").exists() && !d.path().join("Installeer YorVM.cmd").exists(), "duidelijke naam, oude weg");
         assert!(d.path().join("Controleer YorVM.cmd").exists() && d.path().join("yorvm-check.sh").exists());
         assert!(!ps.contains("\r\r"), "geen dubbele regeleinden (CR CR LF)");
         assert!(windows_first_logon_command().len() < 1024, "FirstLogonCommands-limiet");
         assert!(TOOLS_LABEL.len() <= 11);
     }
 
+    /// De agent zet de schermindeling van YorVM om in xrandr- of gdctl-opdrachten
+    /// (met nep-programma's, zodat het overal draait waar sh bestaat).
+    #[cfg(unix)]
+    #[test]
+    fn linux_agent_applies_screen_layout() {
+        use std::os::unix::fs::PermissionsExt;
+        let run = |with_xrandr: bool, layout: &str| -> String {
+            let d = tempfile::tempdir().unwrap();
+            let bin = d.path().join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            let log = d.path().join("log");
+            if with_xrandr {
+                std::fs::write(bin.join("xrandr"), "#!/bin/sh\nif [ \"$1\" = --query ]; then printf 'Screen 0\\nVirtual-1 connected primary\\nVirtual-2 connected\\nVirtual-3 connected\\nVirtual-4 connected\\n'; exit 0; fi\necho \"xrandr $*\" >> \"$LOG\"\n").unwrap();
+            }
+            std::fs::write(bin.join("gdctl"), "#!/bin/sh\nif [ \"$1\" = show ]; then printf 'Monitors:\\n  Monitor Virtual-1\\n  Monitor Virtual-2\\n  Monitor Virtual-3\\n'; exit 0; fi\necho \"gdctl $*\" >> \"$LOG\"\n").unwrap();
+            for f in std::fs::read_dir(&bin).unwrap().flatten() {
+                std::fs::set_permissions(f.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let port = d.path().join("port");
+            std::fs::write(&port, format!("{layout}\n")).unwrap();
+            let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+            let mut c = std::process::Command::new("sh");
+            c.args(["-c", LINUX_SEAMLESS_SH]).env("PATH", path).env("LOG", &log).env("YORVM_SEAMLESS_PORT", &port).env("YORVM_SEAMLESS_ONCE", "1").env_remove("WAYLAND_DISPLAY");
+            if with_xrandr { c.env("DISPLAY", ":0"); } else { c.env_remove("DISPLAY"); }
+            assert!(c.status().unwrap().success());
+            for _ in 0..40 {
+                if log.exists() { break; }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::fs::read_to_string(&log).unwrap_or_default()
+        };
+        let x = run(true, r#"{"layout":["mirror","extend","off"]}"#);
+        assert!(x.contains("--output Virtual-2 --auto --same-as Virtual-1"), "{x}");
+        assert!(x.contains("--output Virtual-3 --auto --right-of Virtual-1"), "{x}");
+        assert!(x.contains("--output Virtual-4 --off"), "{x}");
+        let g = run(false, r#"{"layout":["mirror","extend"]}"#);
+        assert!(g.contains("gdctl set --logical-monitor --primary --monitor Virtual-1 --monitor Virtual-2 --logical-monitor --monitor Virtual-3 --right-of Virtual-1"), "{g}");
+    }
+
+    /// Shell-controle van de Linux-scripts: alleen waar sh bestaat.
+    #[cfg(unix)]
     #[test]
     fn linux_script_is_valid_shell() {
         for sh in [LINUX_SEAMLESS_SH, LINUX_INSTALL_SH, LINUX_CHECK_SH] {

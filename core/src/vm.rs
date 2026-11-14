@@ -146,10 +146,47 @@ fn one_screen() -> u8 {
 /// Hoogste aantal schermen per VM.
 pub const MAX_SCREENS: u8 = 4;
 
+/// Wat een extra scherm (2, 3, 4) toont, zoals bij een echte pc met meerdere
+/// monitors. De agent in de VM stelt dit in (X11: xrandr, GNOME: gdctl).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScreenMode {
+    /// Eigen bureaublad, rechts van het vorige scherm.
+    #[default]
+    Extend,
+    /// Hetzelfde als scherm 1.
+    Mirror,
+    /// Scherm uit.
+    Off,
+}
+
+impl ScreenMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ScreenMode::Extend => "extend",
+            ScreenMode::Mirror => "mirror",
+            ScreenMode::Off => "off",
+        }
+    }
+}
+
 impl VmConfig {
     /// Aantal schermen dat deze VM echt krijgt.
     pub fn effective_screens(&self) -> u8 {
         if self.windows_guest { 1 } else { self.screens.clamp(1, MAX_SCREENS) }
+    }
+
+    /// Modus van elk extra scherm (ontbrekend = uitbreiden).
+    pub fn screen_layout(&self) -> Vec<ScreenMode> {
+        (0..self.effective_screens().saturating_sub(1) as usize)
+            .map(|i| self.screen_modes.get(i).copied().unwrap_or_default())
+            .collect()
+    }
+
+    /// Regel voor de agent in de VM: `{"layout":["extend","mirror"]}`.
+    pub fn layout_message(&self) -> String {
+        let l: Vec<&str> = self.screen_layout().iter().map(|m| m.as_str()).collect();
+        serde_json::json!({ "layout": l }).to_string()
     }
 }
 
@@ -192,6 +229,9 @@ pub struct VmConfig {
     /// guest (viogpudo) kent maar een scherm, daar blijft het 1.
     #[serde(default = "one_screen")]
     pub screens: u8,
+    /// Per extra scherm (index 0 = scherm 2): uitbreiden, dupliceren of uit.
+    #[serde(default)]
+    pub screen_modes: Vec<ScreenMode>,
     /// Gekoppelde kloon: id van de VM waarvan deze kloon gemaakt is (informatief).
     #[serde(default)]
     pub cloned_from: Option<String>,
@@ -342,6 +382,19 @@ pub fn slugify(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screen_layout_defaults_to_extend() {
+        let mut vm = crate::templates::find("linux-x86").unwrap().instantiate("x");
+        vm.screens = 3;
+        vm.screen_modes = vec![ScreenMode::Mirror];
+        assert_eq!(vm.screen_layout(), vec![ScreenMode::Mirror, ScreenMode::Extend]);
+        assert_eq!(vm.layout_message(), r#"{"layout":["mirror","extend"]}"#);
+        vm.windows_guest = true;
+        assert!(vm.screen_layout().is_empty());
+        let old: VmConfig = serde_json::from_str(&serde_json::to_string(&vm).unwrap().replace(r#""screen_modes":["mirror"],"#, "")).unwrap();
+        assert!(old.screen_modes.is_empty(), "oude vm.json zonder veld blijft werken");
+    }
 
     #[test]
     fn macs_are_stable_and_unique() {

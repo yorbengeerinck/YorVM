@@ -105,7 +105,9 @@ button.primary:hover { background: color-mix(in srgb, var(--accent) 85%, #000); 
 button.danger { color: var(--danger); }
 button.danger:hover { background: color-mix(in srgb, var(--danger) 8%, var(--panel)); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 button.wide { width: 100%; }
-button.mini { height: 24px; padding: 0 8px; font-size: 12px; }
+button.mini, select.mini { height: 24px; padding: 0 8px; font-size: 12px; }
+select.mini { width: auto; }
+.extra-bar .row { gap: 6px; }
 input, select, textarea { font: inherit; padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); width: 100%; }
 input, select { height: 30px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
@@ -241,10 +243,15 @@ body.compact .grid { gap: 10px; }
 .screens-row.multi { display: grid; gap: 12px; align-items: start; justify-items: center; }
 .screens-row.multi .extra-tile { width: 100%; align-items: center; }
 .screens-row.multi .extra-bar { width: 100%; }
-.screens-row.multi .extra-tile.away { grid-column: 1 / -1; }
-.screens-row.multi > .screen { width: 100%; margin-top: 26px; max-width: calc((100vh - 300px) * 16 / 9); }
+/* Schermen in een eigen venster nemen geen plaats in het raster: onderaan, smal. */
+.screens-row.multi .extra-tile.away { grid-column: 1 / -1; order: 99; }
+.screens-row.multi .extra-tile.away .extra-bar { display: none; }
+.screens-row.multi .extra-away { padding: 6px 10px; }
+/* Elk scherm zo groot dat alle rijen samen in het venster passen (16:9). */
+.screens-row.multi > .screen { width: 100%; margin-top: 26px; max-width: calc(((100vh - 300px) / var(--rows, 1) - 32px) * 16 / 9); }
 .screens-row.multi .extra-screens { display: contents; }
-.screens-row.multi .extra-tile .screen { max-width: calc((100vh - 300px) * 16 / 9); }
+.screens-row.multi .extra-tile .screen { max-width: calc(((100vh - 300px) / var(--rows, 1) - 32px) * 16 / 9); }
+.screens-row.multi .extra-tile:not(.away) { max-width: calc(((100vh - 300px) / var(--rows, 1) - 32px) * 16 / 9); }
 .extra-away { padding: 16px; border: 1px dashed var(--line-strong); border-radius: 2px; display: flex; gap: 8px; align-items: center; }
 body.screen-window { flex-direction: column; background: #000; }
 body.seamless-window { background: #000; overflow: hidden; }
