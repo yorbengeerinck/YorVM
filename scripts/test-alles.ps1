@@ -100,6 +100,14 @@ if ($gw -and $gw.enabled -and $api -and $api.enabled) {
 } else { Add-Res 'Toegang op afstand' $null 'staat uit (Voorkeuren)' }
 
 # 5. Seamless en schermen in de VM: daar controleren
+# Geen losse QEMU: elk qemu-proces hoort een kindproces van YorVM te zijn.
+$qp = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'qemu-system-%'" -ErrorAction SilentlyContinue)
+if ($qp.Count -eq 0) { Add-Res 'QEMU onder YorVM' $null 'geen VM aan' }
+else {
+  $los = @($qp | Where-Object { $p = Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue; -not $p -or $p.ProcessName -notlike 'yorvm*' })
+  Add-Res 'QEMU onder YorVM' ($los.Count -eq 0) $(if ($los.Count -eq 0) { "$($qp.Count) proces(sen), allemaal onder YorVM" } else { "$($los.Count) los proces(sen): PID $($los.ProcessId -join ', ')" })
+}
+
 Add-Res 'Controle in de VM' $null 'Windows: "Controleer YorVM.cmd", Linux: sh yorvm-check.sh (YorVM-station)'
 
 $fout = @($res | Where-Object { $_.Uitslag -eq 'FOUT' }).Count

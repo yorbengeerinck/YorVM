@@ -529,6 +529,8 @@ pub fn debian_preseed(setup: &UnattendedSetup) -> String {
         r#"# Gemaakt door YorVM. Wordt na de installatie gewist.
 d-i debian-installer/locale string {locale}
 d-i keyboard-configuration/xkb-keymap select {kb}
+d-i keyboard-configuration/layoutcode string {kb}
+d-i keyboard-configuration/variantcode string
 d-i netcfg/choose_interface select auto
 d-i netcfg/get_hostname string {host}
 d-i netcfg/get_domain string local
@@ -543,6 +545,7 @@ d-i passwd/username string {user}
 d-i passwd/user-password-crypted password {hash}
 d-i clock-setup/utc boolean true
 d-i time/zone string {tz}
+d-i partman/early_command string {disk_cmd}
 d-i partman-auto/method string regular
 d-i partman-auto/choose_recipe select atomic
 d-i partman-partitioning/confirm_write_new_label boolean true
@@ -558,7 +561,7 @@ popularity-contest popularity-contest/participate boolean false
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/bootdev string default
 d-i finish-install/reboot_in_progress note
-d-i preseed/late_command string in-target sh -c 'echo {shares_sh} | base64 -d > /usr/local/sbin/yorvm-shares && chmod 755 /usr/local/sbin/yorvm-shares && echo {shares_unit} | base64 -d > /etc/systemd/system/yorvm-shares.service && systemctl enable yorvm-shares.service'
+d-i preseed/late_command string in-target sh -c 'echo {shares_sh} | base64 -d > /usr/local/sbin/yorvm-shares && chmod 755 /usr/local/sbin/yorvm-shares && echo {shares_unit} | base64 -d > /etc/systemd/system/yorvm-shares.service && systemctl enable yorvm-shares.service && printf "XKBMODEL=pc105\\nXKBLAYOUT={kb}\\nXKBVARIANT=\\nXKBOPTIONS=\\nBACKSPACE=guess\\n" > /etc/default/keyboard'
 "#,
         locale = r.linux_locale,
         kb = r.linux_keyboard,
@@ -569,8 +572,15 @@ d-i preseed/late_command string in-target sh -c 'echo {shares_sh} | base64 -d > 
         tz = r.timezone,
         shares_sh = base64(crate::guest::LINUX_SHARES_SH.as_bytes()),
         shares_unit = base64(crate::guest::LINUX_SHARES_SERVICE.as_bytes()),
+        disk_cmd = DEBIAN_DISK_CMD,
     )
 }
+
+/// Kiest in het Debian-installatieprogramma de echte schijf: de eerste die niet
+/// via USB hangt. Het antwoordbestand zit als USB-stick in de VM en heet daar
+/// vaak /dev/sda; "default" koos die stick voor GRUB (F38).
+const DEBIAN_DISK_CMD: &str = "DISK=$(for d in $(list-devices disk); do readlink -f /sys/block/${d#/dev/} | grep -q /usb || { echo $d; break; }; done); \
+[ -n \"$DISK\" ] && debconf-set partman-auto/disk \"$DISK\" && debconf-set grub-installer/bootdev \"$DISK\"";
 
 /// Minimale cpio (newc) met één bestand, om aan een initrd vast te hangen.
 fn cpio_with(name: &str, data: &[u8]) -> Vec<u8> {
@@ -756,6 +766,11 @@ mod tests {
         assert!(u.contains("yorvm-shares.service") && u.contains("encoding: b64"));
         let p = debian_preseed(&setup());
         assert!(p.contains("preseed/late_command") && p.contains("systemctl enable yorvm-shares.service"));
+        // Toetsenbord ook in het geinstalleerde systeem (F39), niet alleen tijdens de installatie.
+        assert!(p.contains("keyboard-configuration/layoutcode string be") && p.contains("XKBLAYOUT=be") && p.contains("> /etc/default/keyboard'"));
+        assert!(p.contains("partman/early_command string DISK=$(for d in $(list-devices disk)") && p.contains("debconf-set grub-installer/bootdev"));
+        // Het commando moet geldige shell zijn (het draait in de busybox van het installatieprogramma).
+        assert!(std::process::Command::new("sh").args(["-n", "-c", DEBIAN_DISK_CMD]).status().unwrap().success());
         assert!(p.contains("d-i passwd/username string yorben") && p.contains("user-password-crypted password $6$"));
         // cpio: correcte magic, uitlijning en afsluiter
         let c = cpio_with("preseed.cfg", b"abc");

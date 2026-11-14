@@ -146,6 +146,7 @@ fn spawn_usbredirect(loc: &QemuLocator, dev: &UsbDevice, port: u16) -> Result<Ch
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()?;
+    crate::qemu::contain(&child);
     // Uitvoer wegschrijven zodat de pipe nooit volloopt.
     if let Some(mut e) = child.stderr.take() {
         std::thread::spawn(move || {

@@ -74,6 +74,9 @@ pub struct RuntimeInfo {
     /// Socket van het seamless-kanaal (alleen bij beeld in de app).
     #[serde(default)]
     pub seamless_port: Option<u16>,
+    /// Poort op 127.0.0.1 naar SSH (poort 22) in de VM, voor "Terminal (SSH)".
+    #[serde(default)]
+    pub ssh_port: Option<u16>,
     /// Accelerator die QEMU echt gebruikt.
     pub accelerator: Option<String>,
     /// Native accelerator verwacht maar niet gekregen (b.v. WHPX staat uit).
@@ -500,6 +503,12 @@ fn attempt(
     if matches!(opts.display, Display::InApp { .. }) {
         opts.seamless_port = Some(qemu::free_port()?);
     }
+    // Terminal (SSH): bij Linux- en andere niet-Windows-guests met NAT meteen een
+    // doorgang naar poort 22 klaarzetten (geen QMP nodig bij het klikken).
+    let has_ssh_forward = vm.port_forwards.iter().any(|p| p.guest_port == 22 && p.protocol == crate::vm::Protocol::Tcp);
+    if !vm.windows_guest && vm.network == crate::vm::NetMode::Nat && !has_ssh_forward {
+        opts.ssh_port = Some(qemu::free_port()?);
+    }
     let log = dir.join("qemu.log");
     let args = qemu::build_args(vm, &store.disk_path(&vm.id), host, &opts);
     let mut child = match qemu::spawn(loc, vm.arch, &args, &log) {
@@ -537,7 +546,8 @@ fn attempt(
     // verbinding die al open is (elke extra QMP-verbinding kost op Windows een
     // lekkend socket in QEMU).
     let mut key_presses = 0u64;
-    if opts.boot_from_iso {
+    // Met -kernel heeft de cd al bootindex 2 (F37); nog eens 2 zetten weigert QEMU.
+    if opts.boot_from_iso && opts.direct_kernel.is_none() {
         q.boot_iso_only_once()?;
         if vm.windows_guest && opts.direct_kernel.is_none() {
             key_presses = if opts.accel == Some(crate::host::Accelerator::Tcg) { 40 } else { 10 };
@@ -597,6 +607,7 @@ fn attempt(
             qmp_port: opts.qmp_port,
             vnc,
             seamless_port: opts.seamless_port,
+            ssh_port: opts.ssh_port,
             accelerator: opts.accel.map(|a| a.qemu_name().to_string()),
             accel_fallback: false,
             accel_fallback_reason: None,

@@ -117,6 +117,20 @@ Op een Linux-pc: tabblad PCI toont per apparaat "Klaar" of de reden.
 apparaat dat niet klaar is, geeft bij het starten een duidelijke melding. Op
 Windows toont het tabblad alleen de uitleg.
 
+### 4f. Terminal (SSH) (Linux-VM)
+1. Start de Linux-VM (NAT als eerste netwerkkaart). Klik "Terminal (SSH)" en geef je gebruikersnaam in de VM.
+2. Verwacht: een terminalvenster op je pc met ssh; de eerste keer "yes" en je wachtwoord.
+3. Plak tekst met de rechtermuisknop of Ctrl+Shift+V. Verwacht: werkt, met je eigen toetsenbord.
+4. Tweede keer op de knop: opent meteen, zonder de naam te vragen.
+
+### 4g. Sluiten met draaiende VM's
+1. Start een VM en open Taakbeheer. Verwacht: qemu-system-x86_64 staat onder YorVM (klik op het pijltje bij YorVM).
+2. Sluit het YorVM-venster. Verwacht: een vraag "YorVM sluit die nu netjes af", daarna "Nog 1 VM draait" en de VM sluit zelf af. Daarna gaat YorVM dicht en staat er geen qemu meer in Taakbeheer.
+3. Herhaal tijdens een automatische Linux-installatie. Na 30 s verschijnt de uitleg; klik "Hard stoppen". Verwacht: VM stopt meteen, YorVM sluit.
+4. Klik "Annuleren" in het venster. Verwacht: YorVM blijft open.
+5. Beeindig YorVM in Taakbeheer ("Taak beeindigen") terwijl een VM draait. Verwacht: qemu verdwijnt mee, en YorVM start daarna gewoon weer.
+6. Tijdens een automatische installatie is de knop "Terminal (SSH)" verborgen.
+
 ### 4e. Automatische updates
 Pas te testen na een publieke release met `latest.json` (zie docs/UPDATES.md).
 Dat vraagt de release-workflow; die draaien we alleen met jouw akkoord.

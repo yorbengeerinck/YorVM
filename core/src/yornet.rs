@@ -594,6 +594,7 @@ impl YorNetManager {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
             .spawn()?;
+        crate::qemu::contain(&child);
         std::thread::sleep(Duration::from_millis(300));
         if let Ok(Some(st)) = child.try_wait() {
             let mut err = String::new();
@@ -645,6 +646,7 @@ fn spawn_router(net: &YorNet, switch_port: u16, loc: &QemuLocator, host: &HostIn
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .spawn()?;
+    crate::qemu::contain(&child);
     // Even wachten: stopt de router meteen (b.v. hostpoort bezet), dan een duidelijke fout.
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(400) {

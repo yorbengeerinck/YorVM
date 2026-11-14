@@ -53,6 +53,7 @@
           <button id="d-start" class="primary" title="Is de VM nog niet geïnstalleerd, dan start ze vanzelf van de ISO.&#10;Shift+klik: eenmalig van de ISO starten (b.v. een herstel-ISO).">Starten</button>
           <button id="d-pause" class="hidden">Pauzeren</button>
           <button id="d-resume" class="hidden">Hervatten</button>
+          <button id="d-ssh" class="hidden" title="Terminal op deze computer met SSH naar de VM: plakken en je eigen toetsenbord werken dan gewoon">Terminal (SSH)</button>
           <button id="d-reset" class="hidden">Herstarten</button>
           <button id="d-stop" class="hidden">Afsluiten</button>
           <button id="d-kill" class="danger hidden">Forceer stop</button>
@@ -353,6 +354,27 @@
       </div>
       <p id="p-error" class="error"></p>
       <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
+    </form>
+  </dialog>
+
+  <!-- Terminal (SSH) -->
+  <dialog id="ssh-dialog">
+    <form method="dialog" id="ssh-form">
+      <h2>Terminal (SSH)</h2>
+      <p class="muted small">YorVM opent een terminal op deze computer met SSH naar de VM. Plakken en je eigen toetsenbord werken daar gewoon, ook in een VM zonder grafische omgeving. De VM heeft een SSH-server nodig (bij automatische installatie staat die erop).</p>
+      <label>Gebruikersnaam in de VM <input id="ssh-user" autocomplete="off" spellcheck="false" pattern="[a-z_][a-z0-9_\-]*" maxlength="32" required></label>
+      <p id="ssh-error" class="error"></p>
+      <div class="row end"><button type="button" class="cancel">Annuleren</button><button class="primary">Openen</button></div>
+    </form>
+  </dialog>
+
+  <!-- Sluiten: wachten tot alle VM's gestopt zijn -->
+  <dialog id="quit-dialog">
+    <form method="dialog" onsubmit="return false">
+      <h2>YorVM sluiten</h2>
+      <p id="quit-status"></p>
+      <p id="quit-hint" class="muted small" hidden>Reageert een VM niet (b.v. een installatie of een vastgelopen systeem)? Stop hem dan hard.</p>
+      <div class="row end"><button type="button" id="quit-cancel">Annuleren</button><button type="button" id="quit-force" class="danger">Hard stoppen</button></div>
     </form>
   </dialog>
 

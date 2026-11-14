@@ -59,6 +59,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 4; niet gebouwd. Windows-guests: alleen experimentele, test-ondertekende drivers; op een Windows-host ontbreken ook EGL/ANGLE in QEMU (zie docs/BEELD-ZONDER-VNC.md) |
 | Meerdere schermen | ✅ | ✅ | 🧪 tot 4 per VM (Linux-guests): naast elkaar in de app of elk in een eigen venster; eigen VNC-server per uitgang van de virtio-GPU. Windows-guests: één scherm, de driver viogpudo kent er maar één (MAX_VIEWS = 1) |
 | Seamless / Unity-modus | ✅ | ✅ (Windows) | 🧪 knop Seamless: per venster in de VM een eigen venster op je bureaublad. Agent in de guest: Windows (via "Installeer YorVM.cmd") en Linux met X11 (installeer-linux.sh); Wayland en macOS-guests nog niet |
+| Terminal naar de VM | ❌ | ❌ | 🧪 knop "Terminal (SSH)" bij Linux-VM's: zet de port forwarding naar poort 22 zelf op en opent een terminal op de host (Windows Terminal, Terminal op macOS, terminal op Linux). Plakken en eigen toetsenbord werken, ook zonder grafische omgeving |
 | Versleutelde VM's | ✅ | ✅ | ✅ qcow2 + LUKS (AES-256), wachtwoord nooit opgeslagen |
 | Snapshot-boom (vertakkingen) visueel | ✅ | ✅ | ✅ |
 | Opdrachtregel (CLI) | ✅ VBoxManage | ✅ vmrun | ✅ yorvm-cli |

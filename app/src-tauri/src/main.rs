@@ -11,7 +11,7 @@ use yorvm_core::launch::{self, DisplayMode, RunningVm, RuntimeInfo, StartContext
 use yorvm_core::yornet::{YorNet, YorNetKind, YorNetManager, YorNetStatus, YorNetStore};
 use yorvm_core::{devices, disk, host::HostInfo, import, qemu, qmp::Qmp, store::Store, templates, unattend, vm::VmConfig};
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 struct AppState {
     host: HostInfo,
@@ -39,6 +39,8 @@ struct AppState {
     tunnels: Mutex<HashMap<String, Vec<yorvm_core::remote::Tunnel>>>,
     /// Seamless: lezer per draaiende VM (vm-id -> (poort, lezer)).
     seamless: Mutex<HashMap<String, (u16, yorvm_core::seamless::Watcher)>>,
+    /// Gezet als de gebruiker bevestigde dat YorVM mag sluiten met draaiende VM's.
+    quitting: std::sync::atomic::AtomicBool,
 }
 
 struct QmpSlot {
@@ -1098,6 +1100,82 @@ async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<A
     .await
 }
 
+/// YorVM sluiten na bevestiging (draaiende VM's worden gestopt).
+/// Alle draaiende VM's stoppen voor het sluiten van YorVM. Netjes = de
+/// aan-uitknop indrukken (het besturingssysteem sluit zelf af); hard = het
+/// QEMU-proces meteen beeindigen. Geeft terug hoeveel VM's nog draaien.
+#[tauri::command]
+async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
+    blocking(app, move |s| {
+        s.reap();
+        if force {
+            for v in s.running.lock().unwrap().values_mut() {
+                let _ = v.qemu.kill();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        } else {
+            let ids: Vec<String> = s.running.lock().unwrap().keys().cloned().collect();
+            for id in ids {
+                if let Ok(Some(mut q)) = s.qmp(&id) {
+                    let _ = q.powerdown();
+                }
+            }
+        }
+        s.reap();
+        Ok(s.running.lock().unwrap().len())
+    })
+    .await
+}
+
+/// Hoeveel VM's draaien er nog (voor het wachten bij het sluiten).
+#[tauri::command]
+async fn running_count(app: tauri::AppHandle) -> Result<usize, String> {
+    blocking(app, move |s| {
+        s.reap();
+        Ok(s.running.lock().unwrap().len())
+    })
+    .await
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.state::<AppState>().quitting.store(true, std::sync::atomic::Ordering::SeqCst);
+    app.exit(0);
+}
+
+// ---------- Terminal (SSH) ----------
+
+/// Opent een terminal op deze computer met SSH naar de VM. Geeft de poort op
+/// de host terug.
+#[tauri::command]
+async fn open_ssh(app: tauri::AppHandle, id: String, user: String) -> Result<u16, String> {
+    use yorvm_core::vm::{NetMode, Protocol};
+    blocking(app, move |s| {
+        if !yorvm_core::sshterm::valid_user(&user) {
+            return Err("ongeldige gebruikersnaam (kleine letters, cijfers, _ en -)".into());
+        }
+        let vm = s.store.get(&id).map_err(err)?;
+        s.reap();
+        let info = s.running.lock().unwrap().get(&id).map(|r| r.info.clone()).ok_or("start de VM eerst")?;
+        if vm.network != NetMode::Nat {
+            return Err("Terminal (SSH) werkt met een NAT-netwerkkaart als eerste kaart. Bij YorNet of bridged: ssh naar het IP-adres van de VM.".into());
+        }
+        // Eigen port forwarding naar 22 heeft voorrang; anders de poort die YorVM
+        // bij het starten al klaarzette (geen QMP nodig, dus nooit wachten).
+        let port = vm
+            .port_forwards
+            .iter()
+            .find(|p| p.guest_port == 22 && p.protocol == Protocol::Tcp)
+            .map(|p| p.host_port)
+            .or(info.ssh_port)
+            .ok_or("herstart de VM een keer: deze start heeft nog geen doorgang naar SSH")?;
+        let args = yorvm_core::sshterm::ssh_args(port, &user, &id).map_err(err)?;
+        yorvm_core::sshterm::open(s.host.os, &args, &format!("{} (SSH)", vm.name)).map_err(err)?;
+        Ok(port)
+    })
+    .await
+}
+
 // ---------- Seamless ----------
 
 /// Vensters van de VM (van de agent in de guest). `active` is false zolang er
@@ -1350,6 +1428,7 @@ fn main() {
         gateway: Mutex::new(None),
         tunnels: Mutex::new(HashMap::new()),
         seamless: Mutex::new(HashMap::new()),
+        quitting: std::sync::atomic::AtomicBool::new(false),
     };
     // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
     if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
@@ -1366,6 +1445,22 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Sluiten terwijl een VM draait: niet sluiten, maar de app eerst alle
+        // VM's laten afsluiten; pas als alles gestopt is gaat YorVM dicht.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return;
+                }
+                let s = window.state::<AppState>();
+                s.reap();
+                let any = !s.running.lock().unwrap().is_empty();
+                if any && !s.quitting.load(std::sync::atomic::Ordering::SeqCst) {
+                    api.prevent_close();
+                    let _ = window.emit("close-requested", ());
+                }
+            }
+        })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
@@ -1375,7 +1470,7 @@ fn main() {
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, host_pci, pci_bind_commands, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state
+            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, open_ssh, stop_all, running_count, quit_app
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
@@ -1389,14 +1484,31 @@ fn main() {
         // onzichtbare QEMU-processen achterblijven.
         if let tauri::RunEvent::Exit = event {
             let s = handle.state::<AppState>();
-            let mut pool = s.qmp_pool.lock().unwrap();
-            for (id, mut vm) in s.running.lock().unwrap().drain() {
-                // De vaste verbinding hergebruiken: QEMU neemt maar één client aan.
-                let held = pool.remove(&id).and_then(|slot| slot.conn);
-                if let Some(mut q) = held.or_else(|| Qmp::connect(vm.info.qmp_port).ok()) {
-                    let _ = q.quit();
+            // Nooit eindeloos wachten: anders blijft YorVM onzichtbaar draaien en
+            // gaat de app niet meer open (een tweede start brengt alleen het
+            // oude, onzichtbare proces naar voren).
+            let vms: Vec<_> = s.running.lock().unwrap().drain().collect();
+            let held: Vec<_> = {
+                let mut pool = s.qmp_pool.lock().unwrap();
+                vms.iter().map(|(id, _)| pool.remove(id).and_then(|slot| slot.conn)).collect()
+            };
+            for ((_, mut vm), conn) in vms.into_iter().zip(held) {
+                // De vaste verbinding hergebruiken (QEMU neemt maar een client aan),
+                // anders kort proberen; lukt dat niet, dan hard stoppen.
+                // `quit` is net als kill een harde stop; zonder open verbinding
+                // meteen kill (een nieuwe QMP-verbinding kan lang wachten).
+                match conn {
+                    Some(mut q) => { let _ = q.quit(); }
+                    None => { let _ = vm.qemu.kill(); }
                 }
-                let _ = vm.qemu.wait();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < deadline && matches!(vm.qemu.try_wait(), Ok(None)) {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                if matches!(vm.qemu.try_wait(), Ok(None)) {
+                    let _ = vm.qemu.kill();
+                    let _ = vm.qemu.wait();
+                }
                 vm.alive();
             }
             s.nets.stop_all();

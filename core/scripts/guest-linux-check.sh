@@ -36,5 +36,7 @@ for t in /sys/bus/virtio/drivers/9pnet_virtio/virtio*/mount_tag; do
   mountpoint -q "/mnt/$tag" && res OK "Gedeelde map: $tag" "/mnt/$tag" || res FOUT "Gedeelde map: $tag" "niet gekoppeld (yorvm-shares.service)"
 done
 [ "$found" = 0 ] && res OVERGESLAGEN "Gedeelde mappen (9p)" "geen 9p-mappen (Windows-host gebruikt WebDAV)"
+if pgrep -x sshd >/dev/null 2>&1; then res OK "SSH-server (Terminal (SSH) in YorVM)" "draait"
+else res FOUT "SSH-server (Terminal (SSH) in YorVM)" "sudo apt install openssh-server"; fi
 pgrep -x qemu-ga >/dev/null 2>&1 && res OK "QEMU-guest-agent" "draait" || res OVERGESLAGEN "QEMU-guest-agent" "niet actief"
 echo "Resultaat: $ok in orde, $fout fout."

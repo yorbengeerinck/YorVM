@@ -222,6 +222,8 @@ pub struct LaunchOptions {
     /// TCP-poort voor de seamless-agent in de guest (virtio-poort
     /// `org.yorvm.seamless.0`); `None` = geen seamless-kanaal.
     pub seamless_port: Option<u16>,
+    /// Poort op 127.0.0.1 die naar poort 22 van de VM loopt (Terminal (SSH)).
+    pub ssh_port: Option<u16>,
     /// Tweede QMP-poort, alleen voor gebeurtenissen (b.v. "guest wil herstarten").
     /// Is die gezet, dan sluit QEMU af bij een reboot en start YorVM een nieuw
     /// proces: robuuster dan een reset binnen hetzelfde proces (WHPX!).
@@ -287,6 +289,7 @@ impl LaunchOptions {
             clipboard: false,
             vnc_refresh_ms: None,
             seamless_port: None,
+            ssh_port: None,
             events_port: None,
             yornet_ports: HashMap::new(),
             audio: None,
@@ -441,6 +444,9 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
                         let proto = match pf.protocol { Protocol::Tcp => "tcp", Protocol::Udp => "udp" };
                         let bind = if pf.expose_to_lan { "" } else { "127.0.0.1" };
                         n.push_str(&format!(",hostfwd={proto}:{bind}:{}-:{}", pf.host_port, pf.guest_port));
+                    }
+                    if let Some(p) = opts.ssh_port {
+                        n.push_str(&format!(",hostfwd=tcp:127.0.0.1:{p}-:22"));
                     }
                 }
                 n
@@ -709,6 +715,86 @@ fn background(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// Hulpprocessen (QEMU, swtpm, usbredir, netwerk) in een Windows-taakobject
+/// van YorVM zetten. Ze blijven kindprocessen van YorVM, en stopt YorVM om
+/// welke reden ook (ook een crash of Taakbeheer), dan sluit Windows ze mee af.
+/// Er blijft dus nooit een losse QEMU achter. Op andere systemen doet dit niets.
+pub fn contain(child: &Child) {
+    #[cfg(windows)]
+    winjob::assign(child);
+    #[cfg(not(windows))]
+    let _ = child;
+}
+
+#[cfg(windows)]
+mod winjob {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+
+    #[repr(C)]
+    struct BasicLimit {
+        per_process_user_time_limit: i64,
+        per_job_user_time_limit: i64,
+        limit_flags: u32,
+        minimum_working_set_size: usize,
+        maximum_working_set_size: usize,
+        active_process_limit: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+    }
+
+    #[repr(C)]
+    struct ExtendedLimit {
+        basic: BasicLimit,
+        io: [u64; 6],
+        process_memory_limit: usize,
+        job_memory_limit: usize,
+        peak_process_memory_used: usize,
+        peak_job_memory_used: usize,
+    }
+
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION: i32 = 9;
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x2000;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateJobObjectW(attrs: *mut c_void, name: *const u16) -> *mut c_void;
+        fn SetInformationJobObject(job: *mut c_void, class: i32, info: *const c_void, len: u32) -> i32;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+    }
+
+    /// Het taakobject leeft zo lang als YorVM; de handle wordt nooit gesloten,
+    /// Windows sluit hem bij het einde van het proces en stopt dan alles erin.
+    fn job() -> Option<usize> {
+        static JOB: OnceLock<Option<usize>> = OnceLock::new();
+        *JOB.get_or_init(|| unsafe {
+            let h = CreateJobObjectW(std::ptr::null_mut(), std::ptr::null());
+            if h.is_null() {
+                return None;
+            }
+            let mut info: ExtendedLimit = std::mem::zeroed();
+            info.basic.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(
+                h,
+                JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                &info as *const ExtendedLimit as *const c_void,
+                std::mem::size_of::<ExtendedLimit>() as u32,
+            );
+            (ok != 0).then_some(h as usize)
+        })
+    }
+
+    pub fn assign(child: &std::process::Child) {
+        if let Some(h) = job() {
+            unsafe {
+                AssignProcessToJobObject(h as *mut c_void, child.as_raw_handle() as *mut c_void);
+            }
+        }
+    }
+}
+
 /// `Command` zonder consolevenster (Windows).
 pub fn background_cmd(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut c = Command::new(program);
@@ -739,6 +825,7 @@ pub fn spawn(locator: &QemuLocator, arch: Arch, args: &[String], log: &Path) -> 
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()?;
+    contain(&child);
     if let Some(mut err) = child.stderr.take() {
         std::thread::spawn(move || {
             let _ = std::io::copy(&mut err, &mut file);
@@ -788,6 +875,7 @@ pub fn spawn_yorvm_tpm(bin: &Path, state_dir: &Path) -> Result<(Child, TpmEndpoi
         cmd.arg("--ctrl").arg(format!("unix:{}", state_dir.join("yorvm-tpm.sock").display()));
     }
     let mut child = background(&mut cmd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    contain(&child);
     let out = child.stdout.take().ok_or_else(|| Error::Qemu("yorvm-tpm zonder uitvoer".into()))?;
     if let Some(mut e) = child.stderr.take() {
         std::thread::spawn(move || {
@@ -853,6 +941,7 @@ pub fn spawn_swtpm(swtpm: &Path, state_dir: &Path) -> Result<(Child, PathBuf)> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()?;
+    contain(&child);
     let start = Instant::now();
     while !sock.exists() {
         if let Ok(Some(st)) = child.try_wait() {
@@ -1046,6 +1135,10 @@ mod tests {
         o.clipboard = true;
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("-netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=udp::5353-:53"));
+        let mut o2 = o.clone();
+        o2.ssh_port = Some(40022);
+        let a2 = build_args(&vm, Path::new("d.qcow2"), &host, &o2).join(" ");
+        assert!(a2.contains("hostfwd=udp::5353-:53,hostfwd=tcp:127.0.0.1:40022-:22"));
         assert!(a.contains(&format!("-device virtio-net-pci,netdev=net0,mac={},id=yorvm-nic0", vm.mac(0))));
         assert!(a.contains("qemu-vdagent,id=vdagent,clipboard=on"));
         vm.network = crate::vm::NetMode::None;

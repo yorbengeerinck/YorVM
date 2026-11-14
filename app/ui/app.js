@@ -39,6 +39,45 @@ async function busy(text, promise) {
   try { return await promise; } finally { $('busy').classList.add('hidden'); }
 }
 
+// Sluiten terwijl een VM draait: YorVM sluit pas als alle VM's gestopt zijn.
+// Eerst netjes (aan-uitknop, het OS in de VM sluit zelf af), met de keuze om
+// hard te stoppen als een VM niet reageert.
+let quitBusy = false;
+T.event?.listen?.('close-requested', async () => {
+  if (quitBusy) { $('quit-dialog').showModal(); return; }
+  const n = await invoke('running_count').catch(() => 1);
+  if (!n) { invoke('quit_app'); return; }
+  const ok = await confirmBox(`Er ${n === 1 ? 'draait nog 1 VM' : `draaien nog ${n} VM's`}. YorVM sluit ${n === 1 ? 'die' : 'ze'} nu netjes af (zoals de aan-uitknop) en sluit daarna zelf.\n\nDoorgaan?`);
+  if (!ok) return;
+  quitBusy = true;
+  const dlg = $('quit-dialog');
+  const started = Date.now();
+  $('quit-status').textContent = 'VM\'s worden afgesloten…';
+  $('quit-hint').hidden = true;
+  dlg.showModal();
+  let left = await invoke('stop_all', { force: false }).catch(() => n);
+  let lastPoke = Date.now();
+  while (quitBusy && left > 0) {
+    await new Promise((r) => setTimeout(r, 1000));
+    left = await invoke('running_count').catch(() => left);
+    const secs = Math.round((Date.now() - started) / 1000);
+    $('quit-status').textContent = `Nog ${left === 1 ? '1 VM draait' : `${left} VM's draaien`} (${secs} s). YorVM sluit zodra alles gestopt is.`;
+    // Sommige systemen negeren de eerste druk (b.v. een vergrendeld scherm).
+    if (Date.now() - lastPoke > 20000) { lastPoke = Date.now(); invoke('stop_all', { force: false }).catch(() => {}); }
+    if (secs >= 30) $('quit-hint').hidden = false;
+  }
+  if (quitBusy) { dlg.close(); invoke('quit_app'); }
+});
+$('quit-force')?.addEventListener('click', async () => {
+  const ok = await confirmBox('Hard stoppen is zoals de stekker eruit trekken: niet opgeslagen werk in de VM gaat verloren. Doorgaan?');
+  if (ok) await invoke('stop_all', { force: true }).catch(() => {});
+});
+$('quit-cancel')?.addEventListener('click', () => {
+  quitBusy = false;
+  $('quit-dialog').close();
+  toast('Sluiten geannuleerd. VM\'s die al aan het afsluiten waren, gaan wel verder.');
+});
+
 async function confirmBox(msg) {
   if (T.dialog?.ask) return T.dialog.ask(msg, { title: 'YorVM', kind: 'warning' });
   return window.confirm(msg);
@@ -176,6 +215,8 @@ function renderDetail(forceSnaps = false) {
   const r = vm.running;
   $('d-start').classList.toggle('hidden', r);
   for (const id of ['d-stop', 'd-kill', 'd-reset']) $(id).classList.toggle('hidden', !r);
+  // Tijdens een automatische installatie draait er nog geen SSH-server.
+  $('d-ssh').classList.toggle('hidden', !r || !!vm.windows_guest || !!vm.runtime?.unattended);
   $('d-pause').classList.toggle('hidden', !r || vm.paused);
   $('d-resume').classList.toggle('hidden', !r || !vm.paused);
   $('d-delete').disabled = r;
@@ -287,6 +328,30 @@ async function startVm(bootIso) {
 $('d-start').onclick = (e) => act(() => startVm(e.shiftKey && !!current()?.iso))();
 $('d-pause').onclick = act(() => call('pause_vm', { id: selected, pause: true }, 'Gepauzeerd'));
 $('d-resume').onclick = act(() => call('pause_vm', { id: selected, pause: false }, 'Hervat'));
+// Terminal (SSH): gebruikersnaam per VM onthouden (alleen op deze computer).
+const sshKey = (id) => `yorvm-ssh-user:${id}`;
+async function openSsh(user) {
+  $('ssh-error').textContent = '';
+  try {
+    const port = await busy('Terminal openen…', invoke('open_ssh', { id: selected, user }));
+    try { localStorage.setItem(sshKey(selected), user); } catch { /* alleen niet onthouden */ }
+    toast(`Terminal geopend: ssh naar poort ${port}. De eerste keer vraagt ssh of je de VM vertrouwt (yes) en je wachtwoord.`);
+    return true;
+  } catch (e) { $('ssh-error').textContent = String(e); return false; }
+}
+$('d-ssh').onclick = async () => {
+  let saved = null;
+  try { saved = localStorage.getItem(sshKey(selected)); } catch { /* geen opslag */ }
+  if (saved) { if (!(await openSsh(saved))) { $('ssh-user').value = saved; $('ssh-dialog').showModal(); } return; }
+  $('ssh-user').value = '';
+  $('ssh-error').textContent = '';
+  $('ssh-dialog').showModal();
+};
+$('ssh-form').onsubmit = async (e) => {
+  e.preventDefault();
+  if (await openSsh($('ssh-user').value.trim())) $('ssh-dialog').close();
+};
+
 $('d-reset').onclick = act(async () => {
   if (await confirmBox('VM herstarten? Niet-opgeslagen werk in de VM gaat verloren.')) {
     await call('reset_vm', { id: selected }, 'VM wordt herstart');

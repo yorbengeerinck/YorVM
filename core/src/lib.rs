@@ -21,6 +21,7 @@ pub mod restapi;
 pub mod seamless;
 pub mod selftest;
 pub mod share;
+pub mod sshterm;
 pub mod store;
 pub mod teststart;
 pub mod templates;
