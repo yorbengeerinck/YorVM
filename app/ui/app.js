@@ -72,14 +72,16 @@ $('quit-force')?.addEventListener('click', async () => {
   const ok = await confirmBox('Hard stoppen is zoals de stekker eruit trekken: niet opgeslagen werk in de VM gaat verloren. Doorgaan?');
   if (ok) await invoke('stop_all', { force: true }).catch(() => {});
 });
+$('quit-dialog')?.addEventListener('cancel', (e) => { e.preventDefault(); $('quit-cancel').click(); });
 $('quit-cancel')?.addEventListener('click', () => {
   quitBusy = false;
+  invoke('cancel_quit').catch(() => {});
   $('quit-dialog').close();
   toast('Sluiten geannuleerd. VM\'s die al aan het afsluiten waren, gaan wel verder.');
 });
 
 async function confirmBox(msg) {
-  if (T.dialog?.ask) return T.dialog.ask(msg, { title: 'YorVM', kind: 'warning' });
+  if (T.dialog?.ask) return T.dialog.ask(msg, { title: 'YorVM', kind: 'warning', okLabel: 'Ja', cancelLabel: 'Nee' });
   return window.confirm(msg);
 }
 

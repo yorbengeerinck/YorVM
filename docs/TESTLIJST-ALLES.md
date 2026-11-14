@@ -130,6 +130,8 @@ Windows toont het tabblad alleen de uitleg.
 4. Klik "Annuleren" in het venster. Verwacht: YorVM blijft open.
 5. Beeindig YorVM in Taakbeheer ("Taak beeindigen") terwijl een VM draait. Verwacht: qemu verdwijnt mee, en YorVM start daarna gewoon weer.
 6. Tijdens een automatische installatie is de knop "Terminal (SSH)" verborgen.
+7. Klik Starten en meteen daarna op het kruisje (de VM is nog aan het opstarten). Verwacht: ook dan de vraag om af te sluiten, niet meteen dicht.
+8. De knoppen in de vraag heten "Ja" en "Nee".
 
 ### 4e. Automatische updates
 Pas te testen na een publieke release met `latest.json` (zie docs/UPDATES.md).

@@ -601,3 +601,7 @@ Symptoom: regio "Nederlands (België)" gekozen, maar na de installatie typt het 
 ## F40. App sluiten met een draaiende VM: QEMU blijft draaien en YorVM gaat niet meer open (2026-11-14)
 
 Symptoom: na het sluiten van het venster draaide de VM gewoon door, en een nieuwe start van YorVM deed niets. Ook "Terminal openen..." bleef hangen tijdens een Debian-installatie. Oorzaak: bij afsluiten wachtte YorVM zonder tijdslimiet op QEMU (via een tweede QMP-verbinding die QEMU niet aannam), waardoor het onzichtbare proces bleef bestaan en de enkele-instantie-regel elke nieuwe start doorstuurde naar dat proces. De SSH-knop vroeg om dezelfde reden via QMP een poort aan. Oplossing: de SSH-poort wordt al bij het starten vastgelegd (geen QMP meer), de knop is verborgen tijdens een automatische installatie, sluiten met draaiende VM's schakelt ze eerst netjes uit (aan-uitknop, met de keuze om hard te stoppen) en YorVM sluit pas als alles gestopt is. Alle QEMU-hulpprocessen zitten in een Windows-taakobject van YorVM: stopt YorVM om welke reden ook, dan stopt Windows ze mee. Het afsluiten zelf wacht nooit langer dan 5 s per VM.
+
+### F40 aanvulling: sluiten tijdens het opstarten van een VM
+
+Gevonden bij het zelf testen: kruisje vlak na Starten sloot YorVM meteen, want de VM stond nog niet in de lijst van draaiende VM's (QEMU en TPM starten nog). Oplossing: opstartende VM's tellen mee; tijdens het sluiten starten geen nieuwe VM's meer en een VM die toch nog klaar komt, krijgt meteen de aan-uitknop. Ook de knoppen van de vraag waren Engels (Yes/No): nu Ja/Nee.

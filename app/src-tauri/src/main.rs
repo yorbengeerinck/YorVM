@@ -41,6 +41,10 @@ struct AppState {
     seamless: Mutex<HashMap<String, (u16, yorvm_core::seamless::Watcher)>>,
     /// Gezet als de gebruiker bevestigde dat YorVM mag sluiten met draaiende VM's.
     quitting: std::sync::atomic::AtomicBool,
+    /// VM's die nu opstarten (nog niet in `running`): tellen mee bij het sluiten.
+    starting: std::sync::atomic::AtomicUsize,
+    /// De gebruiker sluit YorVM: geen nieuwe VM's meer starten.
+    closing: std::sync::atomic::AtomicBool,
 }
 
 struct QmpSlot {
@@ -161,6 +165,11 @@ impl AppState {
     fn start(&self, vm: &VmConfig, boot_iso: bool, mode: DisplayMode, password: Option<&str>) -> yorvm_core::Result<RunningVm> {
         let ctx = StartContext { password, nets: Some(&self.nets) };
         launch::start_with(&self.store, &self.loc, &self.host, vm, boot_iso, mode, ctx)
+    }
+
+    /// Draaiende plus opstartende VM's.
+    fn vm_count(&self) -> usize {
+        self.running.lock().unwrap().len() + self.starting.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn qmp(&self, id: &str) -> Result<Option<QmpLease<'_>>, String> {
@@ -383,7 +392,21 @@ async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Opt
     .map_err(err)?
 }
 
+/// Telt een opstartende VM zolang hij bestaat.
+struct Starting<'a>(&'a std::sync::atomic::AtomicUsize);
+impl Drop for Starting<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 fn start_now(s: &AppState, id: &str, boot_iso: bool, mode: DisplayMode, password: Option<String>) -> Result<RuntimeInfo, String> {
+    use std::sync::atomic::Ordering;
+    if s.closing.load(Ordering::SeqCst) {
+        return Err("YorVM wordt gesloten; er starten geen VM's meer".into());
+    }
+    s.starting.fetch_add(1, Ordering::SeqCst);
+    let _starting = Starting(&s.starting);
     s.reap();
     if s.running.lock().unwrap().contains_key(id) {
         return Err("VM draait al".into());
@@ -395,6 +418,12 @@ fn start_now(s: &AppState, id: &str, boot_iso: bool, mode: DisplayMode, password
     }
     let info = run.info.clone();
     s.running.lock().unwrap().insert(id.to_string(), run);
+    // Gestart terwijl YorVM aan het sluiten is: meteen mee afsluiten.
+    if s.closing.load(Ordering::SeqCst) {
+        if let Ok(Some(mut q)) = s.qmp(id) {
+            let _ = q.powerdown();
+        }
+    }
     Ok(info)
 }
 
@@ -1107,6 +1136,7 @@ async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<A
 #[tauri::command]
 async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
     blocking(app, move |s| {
+        s.closing.store(true, std::sync::atomic::Ordering::SeqCst);
         s.reap();
         if force {
             for v in s.running.lock().unwrap().values_mut() {
@@ -1122,9 +1152,15 @@ async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
             }
         }
         s.reap();
-        Ok(s.running.lock().unwrap().len())
+        Ok(s.vm_count())
     })
     .await
+}
+
+/// Sluiten geannuleerd: VM's mogen weer starten.
+#[tauri::command]
+fn cancel_quit(app: tauri::AppHandle) {
+    app.state::<AppState>().closing.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// Hoeveel VM's draaien er nog (voor het wachten bij het sluiten).
@@ -1132,7 +1168,7 @@ async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
 async fn running_count(app: tauri::AppHandle) -> Result<usize, String> {
     blocking(app, move |s| {
         s.reap();
-        Ok(s.running.lock().unwrap().len())
+        Ok(s.vm_count())
     })
     .await
 }
@@ -1429,6 +1465,8 @@ fn main() {
         tunnels: Mutex::new(HashMap::new()),
         seamless: Mutex::new(HashMap::new()),
         quitting: std::sync::atomic::AtomicBool::new(false),
+        starting: std::sync::atomic::AtomicUsize::new(0),
+        closing: std::sync::atomic::AtomicBool::new(false),
     };
     // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
     if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
@@ -1454,7 +1492,7 @@ fn main() {
                 }
                 let s = window.state::<AppState>();
                 s.reap();
-                let any = !s.running.lock().unwrap().is_empty();
+                let any = s.vm_count() > 0;
                 if any && !s.quitting.load(std::sync::atomic::Ordering::SeqCst) {
                     api.prevent_close();
                     let _ = window.emit("close-requested", ());
@@ -1470,7 +1508,7 @@ fn main() {
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, host_pci, pci_bind_commands, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, open_ssh, stop_all, running_count, quit_app
+            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, open_ssh, stop_all, cancel_quit, running_count, quit_app
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
