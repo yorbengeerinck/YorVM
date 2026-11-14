@@ -605,3 +605,12 @@ Symptoom: na het sluiten van het venster draaide de VM gewoon door, en een nieuw
 ### F40 aanvulling: sluiten tijdens het opstarten van een VM
 
 Gevonden bij het zelf testen: kruisje vlak na Starten sloot YorVM meteen, want de VM stond nog niet in de lijst van draaiende VM's (QEMU en TPM starten nog). Oplossing: opstartende VM's tellen mee; tijdens het sluiten starten geen nieuwe VM's meer en een VM die toch nog klaar komt, krijgt meteen de aan-uitknop. Ook de knoppen van de vraag waren Engels (Yes/No): nu Ja/Nee.
+
+## F41. Gevonden bij een volledige testronde in de app (2026-11-14)
+
+- Scherm 2 stond onder scherm 1 en viel buiten het venster (niet volledig zichtbaar). Nu staan alle schermen in de app naast elkaar en worden ze kleiner zodat alles past.
+- De knop Seamless bleef oranje (aan) als er geen agent in de VM draait. Nu gaat hij na 4 s weer uit, met de uitleg.
+- De titelbalk van het venster bleef licht bij het donkere thema. Volgt nu het gekozen thema.
+- YorVM vergat of het venster gemaximaliseerd was. Grootte en maximaliseren worden nu onthouden.
+- Het overzicht van een VM toonde het aantal schermen en eigen QEMU-argumenten niet. Staan er nu bij.
+- De zelftest controleerde golf 3 en 4 niet. Nu ook: twee schermen, seamless-kanaal, SSH-doorgang en of ssh op de pc staat.

@@ -154,3 +154,15 @@ fn hard_stop_works_while_qmp_is_held_and_powerdown_without_os_is_ignored() {
     assert!(!r.alive());
     assert!(!listening(r.info.qmp_port), "QMP-poort moet dicht zijn na hard stoppen");
 }
+
+/// De zelftest in de app controleert golf 3 en 4 ook (schermen, seamless, SSH).
+#[test]
+fn selftest_covers_screens_seamless_and_ssh() {
+    let Some((loc, _dir, _store)) = setup() else { return };
+    let rep = yorvm_core::selftest::run(&loc, &HostInfo::detect(), "test", &|_| {});
+    for key in ["screens", "seamless", "ssh-port"] {
+        let it = rep.items.iter().find(|i| i.key == key).unwrap_or_else(|| panic!("{key} ontbreekt in de zelftest"));
+        assert_eq!(it.status, yorvm_core::selftest::Status::Ok, "{key}: {}", it.detail);
+    }
+    assert!(rep.items.iter().any(|i| i.key == "ssh-client"));
+}

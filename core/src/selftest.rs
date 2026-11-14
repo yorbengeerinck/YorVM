@@ -145,6 +145,22 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     let t0 = Instant::now();
     items.push(item("yornet", "YorNet (eigen netwerken)", t0, if qemu_ok { yornet_test(loc, host, &tmp) } else { (Status::Skip, "geen QEMU".into()) }));
 
+    // 4b. Golf 3 en 4: meerdere schermen, seamless-kanaal, SSH-doorgang
+    progress("Schermen, seamless en SSH");
+    let t0 = Instant::now();
+    if qemu_ok {
+        let (screens, seamless, ssh) = golf34_test(loc, host, arch, &tmp);
+        items.push(item("screens", "Meerdere schermen (Linux-VM)", t0, screens));
+        items.push(item("seamless", "Seamless-kanaal naar de VM", t0, seamless));
+        items.push(item("ssh-port", "Terminal (SSH): doorgang naar de VM", t0, ssh));
+    } else {
+        for (k, t) in [("screens", "Meerdere schermen (Linux-VM)"), ("seamless", "Seamless-kanaal naar de VM"), ("ssh-port", "Terminal (SSH): doorgang naar de VM")] {
+            items.push(item(k, t, t0, (Status::Skip, "geen QEMU".into())));
+        }
+    }
+    let t0 = Instant::now();
+    items.push(item("ssh-client", "Terminal (SSH): ssh op deze computer", t0, ssh_client_status()));
+
     // 5. Gedeelde mappen
     progress("Gedeelde mappen");
     let t0 = Instant::now();
@@ -299,6 +315,70 @@ fn boot_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Pa
     let _ = r.qemu.wait();
     r.alive();
     (boot, tpm)
+}
+
+fn listening(port: u16) -> bool {
+    std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2)).is_ok()
+}
+
+/// Start een kleine Linux-VM met beeld in de app en twee schermen, zoals de
+/// app dat doet: heeft scherm 2 een eigen websocket, zit het seamless-kanaal
+/// in de VM en luistert de SSH-doorgang?
+fn golf34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Path) -> ((Status, String), (Status, String), (Status, String)) {
+    use crate::launch::{self, DisplayMode};
+    let fail = |m: String| ((Status::Fail, m.clone()), (Status::Skip, String::new()), (Status::Skip, String::new()));
+    let Ok(store) = crate::store::Store::at(tmp.join("vms34")) else { return fail("tijdelijke map niet aan te maken".into()) };
+    let key = if arch == Arch::Aarch64 { "linux-arm" } else { "linux-x86" };
+    let Some(t) = crate::templates::find(key) else { return fail(format!("sjabloon {key} ontbreekt")) };
+    let mut vm = t.instantiate("Zelftest-schermen");
+    vm.memory_mb = 256;
+    vm.cpus = 1;
+    vm.disk_gb = 1;
+    vm.sound = false;
+    vm.screens = 2;
+    let vm = match store.create(vm, loc) {
+        Ok(v) => v,
+        Err(e) => return fail(format!("VM aanmaken mislukte: {e}")),
+    };
+    let mut r = match launch::start(&store, loc, host, &vm, false, DisplayMode::InApp) {
+        Ok(r) => r,
+        Err(e) => return fail(format!("starten mislukte: {e}")),
+    };
+    std::thread::sleep(Duration::from_secs(2));
+    let mut q = crate::qmp::Qmp::connect(r.info.qmp_port).ok();
+    let screens = match r.info.vnc.as_ref() {
+        Some(v) if v.extra_ws_ports.len() == 1 && listening(v.ws_port) && listening(v.extra_ws_ports[0]) => {
+            (Status::Ok, format!("scherm 1 en 2 hebben elk een eigen verbinding (poorten {} en {})", v.ws_port, v.extra_ws_ports[0]))
+        }
+        Some(v) => (Status::Fail, format!("verwacht 1 extra scherm, kreeg {:?}\n{}", v.extra_ws_ports, crate::qemu::log_tail(&r.log, 6))),
+        None => (Status::Fail, "geen beeld in de app".into()),
+    };
+    let tree = q.as_mut().and_then(|q| q.hmp("info qtree").ok()).unwrap_or_default();
+    let seamless = match r.info.seamless_port {
+        Some(p) if tree.contains("org.yorvm.seamless.0") && listening(p) => (Status::Ok, "virtio-poort zit in de VM; YorVM kan de vensters lezen zodra de agent in de VM draait".into()),
+        Some(_) => (Status::Fail, "seamless-poort ontbreekt in de VM".into()),
+        None => (Status::Fail, "geen seamless-kanaal bij beeld in de app".into()),
+    };
+    let ssh = match r.info.ssh_port {
+        Some(p) if listening(p) => (Status::Ok, format!("klaar bij het starten op 127.0.0.1:{p}")),
+        Some(p) => (Status::Fail, format!("poort {p} luistert niet")),
+        None => (Status::Fail, "geen SSH-doorgang voor een Linux-VM op NAT".into()),
+    };
+    if let Some(mut q) = q {
+        let _ = q.quit();
+    }
+    let _ = r.qemu.wait();
+    r.alive();
+    (screens, seamless, ssh)
+}
+
+/// De knop Terminal (SSH) heeft een ssh-programma op deze computer nodig.
+fn ssh_client_status() -> (Status, String) {
+    match crate::qemu::background_cmd("ssh").arg("-V").output() {
+        Ok(o) => (Status::Ok, first_line(&o)),
+        Err(_) if cfg!(windows) => (Status::Warn, "ssh niet gevonden. Zet \"OpenSSH-client\" aan bij Windows-instellingen, Systeem, Optionele onderdelen.".into()),
+        Err(_) => (Status::Warn, "ssh niet gevonden: installeer de OpenSSH-client".into()),
+    }
 }
 
 fn yornet_test(loc: &QemuLocator, host: &HostInfo, tmp: &std::path::Path) -> (Status, String) {

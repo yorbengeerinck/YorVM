@@ -39,6 +39,29 @@ async function busy(text, promise) {
   try { return await promise; } finally { $('busy').classList.add('hidden'); }
 }
 
+// Venstergrootte en gemaximaliseerd onthouden tussen twee starts.
+(async () => {
+  const w = T?.window?.getCurrentWindow?.();
+  if (!w || w.label !== 'main') return;
+  try {
+    const s = JSON.parse(localStorage.getItem('yorvm-window') || 'null');
+    if (s?.max) await w.maximize();
+    else if (s?.w > 400 && s?.h > 300) await w.setSize(new T.dpi.PhysicalSize(s.w, s.h));
+  } catch { /* geen opslag of oude versie */ }
+  let t = null;
+  w.onResized(() => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      try {
+        const max = await w.isMaximized();
+        const sz = await w.outerSize();
+        const old = JSON.parse(localStorage.getItem('yorvm-window') || '{}');
+        localStorage.setItem('yorvm-window', JSON.stringify(max ? { ...old, max: true } : { max: false, w: sz.width, h: sz.height }));
+      } catch { /* opslag niet beschikbaar */ }
+    }, 400);
+  }).catch(() => {});
+})();
+
 // Sluiten terwijl een VM draait: YorVM sluit pas als alle VM's gestopt zijn.
 // Eerst netjes (aan-uitknop, het OS in de VM sluit zelf af), met de keuze om
 // hard te stoppen als een VM niet reageert.
@@ -243,6 +266,8 @@ function renderDetail(forceSnaps = false) {
     ['Gedeelde mappen', vm.shares.map((x) => x.name + (x.read_only ? ' (alleen-lezen)' : '')).join(', ') || '-'],
     ['Geluid', vm.sound ? (rt ? (rt.audio ? `aan (${rt.audio})` : 'aan, maar geen geluidssysteem gevonden') : 'aan') : 'uit'],
     ['Klembord', vm.clipboard ? 'gedeeld' : 'uit'],
+    ['Schermen', vm.windows_guest || !(vm.screens > 1) ? '1' : String(vm.screens)],
+    ...(vm.extra_args?.length ? [['QEMU-argumenten', vm.extra_args.join(' ')]] : []),
     ['Versleuteling', vm.encrypted ? 'AES-256 (LUKS)' : 'uit'],
     ...(vm.windows_guest ? [['Drivers in de VM', guestTools]] : []),
     ['ISO', vm.iso ?? '-'],
@@ -724,6 +749,8 @@ function loadPrefs() {
 function applyPrefs(p) {
   const r = document.documentElement;
   if (p.theme === 'auto') r.removeAttribute('data-theme'); else r.dataset.theme = p.theme;
+  // Ook de titelbalk van het venster (Windows) volgt het gekozen thema.
+  try { window.__TAURI__?.window?.getCurrentWindow?.().setTheme(p.theme === 'auto' ? null : p.theme).catch(() => {}); } catch { /* oude versie */ }
   r.dataset.accent = p.accent;
   r.dataset.side = p.side;
   document.body.classList.toggle('compact', !!p.compact);
@@ -996,12 +1023,15 @@ async function seamlessRound() {
   const W = T?.webviewWindow?.WebviewWindow;
   const { LogicalPosition, LogicalSize } = T?.dpi ?? {};
   if (!st.active) {
-    if (!seamless.warned) {
-      seamless.warned = true;
+    // Nooit een agent gezien na een paar seconden: knop weer uit, met uitleg.
+    // Was hij er wel (b.v. even afgemeld in de VM), dan stil blijven wachten.
+    if (!seamless.seen && Date.now() - seamless.started > 4000) {
+      seamlessStop();
       toast('YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit (Linux: yorvm-check.sh) om te zien wat ontbreekt.', true);
     }
     return;
   }
+  seamless.seen = true;
   const seen = new Set();
   for (const g of st.windows) {
     seen.add(g.id);
@@ -1037,7 +1067,8 @@ $('s-seamless').onclick = () => {
   if (seamless.vm) { seamlessStop(); return; }
   if (!window.__TAURI__?.webviewWindow) { toast('Seamless werkt niet in deze versie.', true); return; }
   seamless.vm = selected;
-  seamless.warned = false;
+  seamless.seen = false;
+  seamless.started = Date.now();
   $('s-seamless').classList.add('on');
   seamlessTick();
   seamless.timer = setInterval(seamlessTick, 150);
@@ -1073,6 +1104,7 @@ function updateExtraScreens(vm, vnc) {
     for (const t of extraTiles.values()) { try { t.rfb?.disconnect(); } catch { /* al dicht */ } }
     extraTiles.clear();
     $('extra-screens').replaceChildren();
+    fitScreens();
     extraVm = vm?.id ?? null;
   }
   if (!vm) return;
@@ -1089,14 +1121,24 @@ function updateExtraScreens(vm, vnc) {
     const show = (inApp) => {
       el.querySelector('.extra-view').classList.toggle('hidden', !inApp);
       el.querySelector('.extra-away').classList.toggle('hidden', inApp);
+      el.classList.toggle('away', !inApp);
       el.querySelector('[data-act=detach]').classList.toggle('hidden', !inApp);
       if (inApp && !tile.rfb) tile.rfb = connectExtra(el, port, vnc.password, vm);
       if (!inApp && tile.rfb) { try { tile.rfb.disconnect(); } catch { /* al dicht */ } tile.rfb = null; el.querySelector('.extra-view').replaceChildren(); }
+      fitScreens();
     };
     el.querySelector('[data-act=detach]').onclick = () => openScreenWindow(vm, n, () => show(true)).then((ok) => { if (ok) show(false); });
     el.querySelector('[data-act=attach]').onclick = () => { try { detached.get(key)?.close(); } catch { /* al dicht */ } };
     show(!detached.has(key));
   });
+}
+// Alle schermen in de app moeten zichtbaar zijn zonder te scrollen: met extra
+// schermen in de app staan ze naast elkaar en worden ze kleiner.
+function fitScreens() {
+  const inApp = [...extraTiles.values()].filter((t) => t.rfb).length;
+  const row = $('screens-row');
+  row.classList.toggle('multi', inApp > 0);
+  row.style.gridTemplateColumns = inApp > 0 ? `repeat(${inApp + 1}, minmax(0, 1fr))` : '';
 }
 async function openScreenWindow(vm, n, onClose) {
   const W = window.__TAURI__?.webviewWindow?.WebviewWindow;

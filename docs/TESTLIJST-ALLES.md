@@ -72,9 +72,10 @@ REST-API 2c tot 2f en importeren 4a tot 4e.
 3. Bij scherm 2 "Eigen venster". Verwacht: apart venster, sleepbaar naar een
    andere monitor. Sluiten of "Terughalen": scherm komt terug in de app.
 4. Windows-VM: de keuze staat vast op 1.
+5. Met 2 schermen in de app staan ze naast elkaar en passen ze allebei in het venster, zonder scrollen.
 
 ### 3d. Vormgeving
-Licht, donker en automatisch (Voorkeuren). Verwacht: geen blauwe vlakken
+Licht, donker en automatisch (Voorkeuren); ook de titelbalk volgt. YorVM gemaximaliseerd sluiten en opnieuw openen: blijft gemaximaliseerd. Verwacht: geen blauwe vlakken
 behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
 
 ## 4. Golf 4
@@ -92,6 +93,7 @@ behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
    titelbalk: het venster op je bureaublad volgt. Sluit Kladblok in de VM: het
    venster verdwijnt.
 5. Nogmaals Seamless: alle vensters sluiten.
+6. Seamless in een VM zonder agent: na een paar seconden de uitleg en de knop gaat weer uit.
 
 ### 4b. Seamless (Linux-VM, X11)
 1. In de VM: `sudo apt install x11-utils`, dan
