@@ -39,29 +39,6 @@ async function busy(text, promise) {
   try { return await promise; } finally { $('busy').classList.add('hidden'); }
 }
 
-// Venstergrootte en gemaximaliseerd onthouden tussen twee starts.
-(async () => {
-  const w = T?.window?.getCurrentWindow?.();
-  if (!w || w.label !== 'main') return;
-  try {
-    const s = JSON.parse(localStorage.getItem('yorvm-window') || 'null');
-    if (s?.max) await w.maximize();
-    else if (s?.w > 400 && s?.h > 300) await w.setSize(new T.dpi.PhysicalSize(s.w, s.h));
-  } catch { /* geen opslag of oude versie */ }
-  let t = null;
-  w.onResized(() => {
-    clearTimeout(t);
-    t = setTimeout(async () => {
-      try {
-        const max = await w.isMaximized();
-        const sz = await w.outerSize();
-        const old = JSON.parse(localStorage.getItem('yorvm-window') || '{}');
-        localStorage.setItem('yorvm-window', JSON.stringify(max ? { ...old, max: true } : { max: false, w: sz.width, h: sz.height }));
-      } catch { /* opslag niet beschikbaar */ }
-    }, 400);
-  }).catch(() => {});
-})();
-
 // Sluiten terwijl een VM draait: YorVM sluit pas als alle VM's gestopt zijn.
 // Eerst netjes (aan-uitknop, het OS in de VM sluit zelf af), met de keuze om
 // hard te stoppen als een VM niet reageert.

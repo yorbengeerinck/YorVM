@@ -75,7 +75,7 @@ REST-API 2c tot 2f en importeren 4a tot 4e.
 5. Met 2 schermen in de app staan ze naast elkaar en passen ze allebei in het venster, zonder scrollen.
 
 ### 3d. Vormgeving
-Licht, donker en automatisch (Voorkeuren); ook de titelbalk volgt. YorVM gemaximaliseerd sluiten en opnieuw openen: blijft gemaximaliseerd. Verwacht: geen blauwe vlakken
+Licht, donker en automatisch (Voorkeuren); ook de titelbalk volgt. YorVM gemaximaliseerd sluiten en opnieuw openen: blijft gemaximaliseerd. Geen lege strook bovenaan, de zijbalk staat volledig in beeld, en scrollen met het muiswiel boven de zijbalk of de titel verschuift het venster nooit. Verwacht: geen blauwe vlakken
 behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
 
 ## 4. Golf 4

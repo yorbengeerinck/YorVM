@@ -614,3 +614,7 @@ Gevonden bij het zelf testen: kruisje vlak na Starten sloot YorVM meteen, want d
 - YorVM vergat of het venster gemaximaliseerd was. Grootte en maximaliseren worden nu onthouden.
 - Het overzicht van een VM toonde het aantal schermen en eigen QEMU-argumenten niet. Staan er nu bij.
 - De zelftest controleerde golf 3 en 4 niet. Nu ook: twee schermen, seamless-kanaal, SSH-doorgang en of ssh op de pc staat.
+
+## F42. Het hele venster kon scrollen, met een lege strook bovenaan (2026-11-14)
+
+Symptoom: na het openen (gemaximaliseerd) stond er bovenaan een lege strook en was onderaan de zijbalk (Zelftest, Voorkeuren) afgesneden; de pagina zelf liet zich verschuiven. Oorzaak: twee dingen samen. De pagina mocht als geheel scrollen (alleen horizontaal was dicht), en het maximaliseren gebeurde vanuit JavaScript nadat de pagina al getekend was, waardoor de webview even een andere maat had dan het venster. Oplossing: html en body scrollen nooit meer (alleen het inhoudsdeel rechts mag schuiven, zoals in elke app), en het venster start onzichtbaar: YorVM zet eerst de vorige grootte of maximaliseert in Rust, en toont het venster pas daarna. De grootte wordt bewaard in window.json.

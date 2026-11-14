@@ -1447,6 +1447,55 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+/// Grootte en gemaximaliseerd van het hoofdvenster, bewaard in `window.json`.
+#[derive(Serialize, serde::Deserialize, Default)]
+struct WindowState {
+    max: bool,
+    w: u32,
+    h: u32,
+}
+
+fn window_state_path(app: &tauri::AppHandle) -> std::path::PathBuf {
+    app.state::<AppState>().store.root().join("window.json")
+}
+
+/// Vorige grootte herstellen en pas dan tonen: zo ziet de webview meteen de
+/// juiste maat (achteraf maximaliseren liet soms een lege strook bovenaan).
+fn restore_window(app: &tauri::AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let st: WindowState = std::fs::read(window_state_path(app))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    if st.max {
+        let _ = w.maximize();
+    } else if st.w >= 820 && st.h >= 540 {
+        let _ = w.set_size(tauri::PhysicalSize::new(st.w, st.h));
+        let _ = w.center();
+    }
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
+fn save_window(window: &tauri::Window) {
+    let Ok(max) = window.is_maximized() else { return };
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let path = window_state_path(window.app_handle());
+    let mut st: WindowState = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    st.max = max;
+    if !max {
+        if let Ok(sz) = window.outer_size() {
+            st.w = sz.width;
+            st.h = sz.height;
+        }
+    }
+    if let Ok(b) = serde_json::to_vec(&st) {
+        let _ = std::fs::write(path, b);
+    }
+}
+
 fn main() {
     let store = Store::default_location().expect("kan data-map niet aanmaken");
     let state = AppState {
@@ -1485,7 +1534,14 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         // Sluiten terwijl een VM draait: niet sluiten, maar de app eerst alle
         // VM's laten afsluiten; pas als alles gestopt is gaat YorVM dicht.
+        .setup(|app| {
+            restore_window(app.handle());
+            Ok(())
+        })
         .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Resized(_)) {
+                save_window(window);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() != "main" {
                     return;
