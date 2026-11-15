@@ -1,5 +1,14 @@
 // YorVM UI: plain JavaScript (ES-module), geen bundler nodig.
 import RFB from './vendor/novnc/core/rfb.js';
+import { releaseCapture } from './vendor/novnc/core/util/events.js';
+
+// noVNC vangt de muis tussen indrukken en loslaten met een onzichtbare laag over
+// het hele venster. Laat je de knop los in een ander venster (b.v. een
+// seamless-venster), dan blijft die laag staan en komt geen klik meer aan in de
+// VM. Bij elk verlaten van het venster de vangst daarom loslaten.
+window.addEventListener('blur', () => releaseCapture());
+document.addEventListener('visibilitychange', () => releaseCapture());
+document.addEventListener('mousedown', (e) => { if (e.target?.id === 'noVNC_mouse_capture_elem') releaseCapture(); }, true);
 const T = window.__TAURI__;
 const invoke = T.core.invoke;
 const $ = (id) => document.getElementById(id);
@@ -1011,6 +1020,11 @@ async function seamlessRound() {
     }
     return;
   }
+  if (!seamless.seen) {
+    // Eerste vensters van de VM: het hoofdvenster opzij, zodat ze vrij op je bureaublad staan.
+    toast('Seamless staat aan. Seamless uit: open YorVM via de taakbalk en klik nogmaals op Seamless.');
+    setTimeout(() => window.__TAURI__?.window?.getCurrentWindow?.().minimize().catch(() => {}), 600);
+  }
   seamless.seen = true;
   const seen = new Set();
   for (const g of st.windows) {
@@ -1042,7 +1056,20 @@ function seamlessStop() {
   seamless.wins.clear();
   seamless.vm = null;
   $('s-seamless').classList.remove('on');
+  $('screen-card').classList.remove('seamless-on');
+  releaseCapture();
+  // Resolutie weer laten volgen met het vak in de app.
+  if (rfb) { rfb.resizeSession = !!current()?.auto_resize; refitScreen?.(); }
 }
+// Tijdens seamless: de VM krijgt de resolutie van je scherm, zodat elk venster
+// en de taakbalk van de VM op dezelfde plek op je bureaublad staan.
+function seamlessMatchScreen() {
+  if (!rfb?._sock || !rfb._supportsSetDesktopSize) return;
+  rfb.resizeSession = false;
+  const w = Math.floor(window.screen.width), h = Math.floor(window.screen.height);
+  try { RFB.messages.setDesktopSize(rfb._sock, w, h, rfb._screenID, rfb._screenFlags); } catch { /* VM kent het niet */ }
+}
+$('seamless-off')?.addEventListener('click', () => seamlessStop());
 $('s-seamless').onclick = () => {
   if (seamless.vm) { seamlessStop(); return; }
   if (!window.__TAURI__?.webviewWindow) { toast('Seamless werkt niet in deze versie.', true); return; }
@@ -1050,6 +1077,8 @@ $('s-seamless').onclick = () => {
   seamless.seen = false;
   seamless.started = Date.now();
   $('s-seamless').classList.add('on');
+  $('screen-card').classList.add('seamless-on');
+  seamlessMatchScreen();
   seamlessTick();
   seamless.timer = setInterval(seamlessTick, 150);
 };

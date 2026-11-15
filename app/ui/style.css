@@ -263,3 +263,8 @@ button.on { background: var(--accent); color: var(--accent-text); border-color: 
 .net-types { grid-template-columns: 90px 1fr; margin-top: 16px; font-size: 12px; }
 .net-types dt { color: var(--accent); font-weight: 600; }
 .net-types dd { color: var(--muted); }
+
+/* Seamless: het scherm in de app maakt plaats voor de losse vensters. */
+.seamless-note { display: none; }
+.screen-card.seamless-on .seamless-note { display: flex; gap: 10px; align-items: center; padding: 24px 0; }
+.screen-card.seamless-on .screens-row { display: none; }

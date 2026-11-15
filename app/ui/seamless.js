@@ -2,6 +2,15 @@
 // toont. Het hoofdvenster opent, verplaatst en sluit deze vensters; hier
 // schuiven we alleen het zichtbare stuk van het VM-scherm mee.
 import RFB from './vendor/novnc/core/rfb.js';
+import { releaseCapture } from './vendor/novnc/core/util/events.js';
+
+// noVNC vangt de muis tussen indrukken en loslaten met een onzichtbare laag over
+// het hele venster. Laat je de knop los in een ander venster (b.v. een
+// seamless-venster), dan blijft die laag staan en komt geen klik meer aan in de
+// VM. Bij elk verlaten van het venster de vangst daarom loslaten.
+window.addEventListener('blur', () => releaseCapture());
+document.addEventListener('visibilitychange', () => releaseCapture());
+document.addEventListener('mousedown', (e) => { if (e.target?.id === 'noVNC_mouse_capture_elem') releaseCapture(); }, true);
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;

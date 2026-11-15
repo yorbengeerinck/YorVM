@@ -648,3 +648,13 @@ Gevonden door test-alles.ps1 (qemu_smoke, features). Oorzaak: QEMU met WHPX (Win
 ## F48. OVA-import: "disk1.vmdk lijkt een raw-schijf" (2026-11-15)
 
 Gevonden door test-alles.ps1 op Windows. Oorzaak: de eigen tar-lezer van YorVM kende alleen het eenvoudigste tar-formaat. tar op Windows (en GNU tar met --sparse) slaat een schijfbestand met gaten op als "sparse" met een pax-kop: alleen de gevulde stukken plus een kaart. YorVM schreef die kaart en stukken achter elkaar weg, zodat de VMDK onleesbaar werd. Ook OVA's met schijven boven 8 GB (pax-grootte of base-256) en lange bestandsnamen zouden mislukken. Oplossing: de lezer kent nu pax-koppen (pad en grootte), GNU-lange namen, base-256-groottes en GNU sparse 0.1 en 1.0, en bouwt het bestand met de gaten correct terug. Getest met een zelfgemaakte tar en met echte GNU tar --sparse --format=pax.
+
+## F49. Verkenner, Netwerk: "Geen toegang tot \\10.0.2.2@46680" (2026-11-15)
+
+Symptoom: in de Windows-VM toont de Verkenner onder Netwerk een computer 10.0.2.2@poort; openen geeft een netwerkfout. Oorzaak: dat is de WebDAV-server van YorVM voor de gedeelde mappen. Elke map zit achter een geheim token per VM; de wortel van de server weigerde alles (bewust: zonder token niets prijsgeven), en Windows toont dat als fout. De mappen zelf werkten (gekoppeld als station onder Deze pc). Oplossing: de wortel antwoordt nu met een map met één uitlegbestand ("Gedeelde mappen staan onder Deze pc.txt"); het token en de mappen blijven geheim, schrijven in de wortel kan niet.
+
+## F50. Seamless: beeld klopt niet en de muis komt de VM niet meer in (2026-11-15)
+
+Zelf nagespeeld in de app (golf2-test, Windows 11, scherm met 150% schaal):
+- Na een klik buiten de seamless-vensters werkte geen enkele klik meer in de VM, ook niet in de app en ook niet na Seamless uit; pas na opnieuw verbinden wel. Oorzaak: noVNC legt bij het indrukken van de muisknop een onzichtbare laag over het hele venster tot de knop loslaat. Laat je los in een ander venster (een seamless-venster of het hoofdvenster), dan blijft die laag liggen en eet hij elke klik op. Oplossing: bij het verlaten van een venster (blur, verborgen) en bij een klik op die laag wordt de vangst losgelaten; in het hoofdvenster, de seamless-vensters en de schermvensters.
+- De vensters stonden op de juiste plek, maar de VM had een kleinere resolutie dan je scherm: de taakbalk van de VM hing midden op je bureaublad en het scherm in de app toonde alles nog eens dubbel. Oplossing: bij Seamless krijgt de VM de resolutie van je scherm (en na Seamless uit weer die van het vak in de app), het scherm in de app maakt plaats voor een melding met de knop "Seamless uit", en het hoofdvenster wordt geminimaliseerd zodra de vensters van de VM er zijn.

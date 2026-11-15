@@ -14,6 +14,7 @@
     "core:window:allow-set-size",
     "core:window:allow-set-title",
     "core:window:allow-set-theme",
+    "core:window:allow-minimize",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-ask",

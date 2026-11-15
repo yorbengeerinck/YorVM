@@ -160,12 +160,54 @@ async fn route(req: Request<hyper::body::Incoming>, handlers: &HashMap<String, D
             .body(Body::empty())
             .unwrap();
     }
+    // Windows toont de server ook onder "Netwerk" (\\10.0.2.2@poort). Wie die
+    // opent, krijgt geen fout maar een uitleg; het token en de mappen blijven geheim.
+    if t.is_empty() || t == HINT_FILE_URL {
+        return root_hint(req.method(), t.is_empty());
+    }
     if !same(t, token) {
         return status(StatusCode::NOT_FOUND);
     }
     match handlers.get(&share.to_lowercase()) {
         Some(h) => h.handle(req).await,
         None => status(StatusCode::NOT_FOUND),
+    }
+}
+
+const HINT_FILE_URL: &str = "Gedeelde%20mappen%20staan%20onder%20Deze%20pc.txt";
+const HINT_TEXT: &str = "De gedeelde mappen van YorVM staan in de Verkenner onder \"Deze pc\", als netwerkstation met de naam van de map.\r\n\r\nStaan ze er niet? Voer op het station YORVMTOOLS \"Controleer YorVM.cmd\" uit; dat zegt wat er ontbreekt.\r\n";
+
+/// Antwoord op de wortel van de server: een map met alleen een uitlegbestand.
+fn root_hint(method: &hyper::Method, is_root: bool) -> Response<Body> {
+    match method.as_str() {
+        "PROPFIND" => {
+            let file = format!(
+                "<D:response><D:href>/{HINT_FILE_URL}</D:href><D:propstat><D:prop><D:displayname>Gedeelde mappen staan onder Deze pc.txt</D:displayname><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength><D:getcontenttype>text/plain</D:getcontenttype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+                HINT_TEXT.len()
+            );
+            let root = "<D:response><D:href>/</D:href><D:propstat><D:prop><D:displayname>YorVM</D:displayname><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>";
+            let body = format!(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">{}</D:multistatus>",
+                if is_root { format!("{root}{file}") } else { file }
+            );
+            Response::builder()
+                .status(StatusCode::MULTI_STATUS)
+                .header("Content-Type", "application/xml; charset=utf-8")
+                .body(Body::from(body))
+                .unwrap()
+        }
+        "GET" | "HEAD" if !is_root => Response::builder()
+            .status(StatusCode::OK)
+            .header("Content-Type", "text/plain; charset=utf-8")
+            .header("Content-Length", HINT_TEXT.len())
+            .body(if method == hyper::Method::HEAD { Body::empty() } else { Body::from(HINT_TEXT) })
+            .unwrap(),
+        "GET" | "HEAD" => Response::builder()
+            .status(StatusCode::OK)
+            .header("Content-Type", "text/plain; charset=utf-8")
+            .body(Body::from(HINT_TEXT))
+            .unwrap(),
+        _ => status(StatusCode::FORBIDDEN),
     }
 }
 
@@ -219,6 +261,13 @@ mod tests {
         // Uit de map breken lukt niet
         let r = http(p, &format!("GET /{token}/werk/../../../../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
         assert!(!r.contains("root:"), "{r}");
+        // De wortel (Windows: Netwerk, \\10.0.2.2@poort) geeft een uitleg, geen mappen of token.
+        let r = http(p, "PROPFIND / HTTP/1.1\r\nHost: x\r\nDepth: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        assert!(r.starts_with("HTTP/1.1 207") && r.contains("Deze pc") && !r.contains(&token) && !r.contains("werk"), "{r}");
+        let r = http(p, &format!("GET /{HINT_FILE_URL} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
+        assert!(r.starts_with("HTTP/1.1 200") && r.contains("Deze pc"), "{r}");
+        let r = http(p, "PUT /nieuw.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc");
+        assert!(r.starts_with("HTTP/1.1 404"), "schrijven in de wortel kan niet: {r}");
         // PROPFIND (mappenlijst) werkt
         let r = http(p, &format!("PROPFIND /{token}/werk/ HTTP/1.1\r\nHost: x\r\nDepth: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
         assert!(r.starts_with("HTTP/1.1 207") && r.contains("hallo.txt"), "{r}");
