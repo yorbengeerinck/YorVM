@@ -17,6 +17,8 @@ const { listen } = window.__TAURI__.event;
 const params = new URLSearchParams(location.search);
 const vmId = params.get('vm');
 let want = { x: Number(params.get('x')) || 0, y: Number(params.get('y')) || 0 };
+// Titel van het venster in de VM (taakbalk en Alt+Tab), niet die van de pagina.
+document.title = params.get('t') || 'VM';
 let rfb = null;
 
 function place() {

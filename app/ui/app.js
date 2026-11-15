@@ -1027,13 +1027,15 @@ async function seamlessRound() {
   }
   seamless.seen = true;
   const seen = new Set();
+  // De titel komt als "t" binnen (kort, zoals de agent hem stuurt).
+  for (const g of st.windows) g.title = g.t ?? g.title ?? '';
   for (const g of st.windows) {
     seen.add(g.id);
     const old = seamless.wins.get(g.id);
     const label = seamlessLabel(vmId, g.id);
     if (!old) {
       const w = new W(label, {
-        url: `seamless.html?vm=${encodeURIComponent(vmId)}&x=${g.x}&y=${g.y}`,
+        url: `seamless.html?vm=${encodeURIComponent(vmId)}&x=${g.x}&y=${g.y}&t=${encodeURIComponent(g.title || 'VM')}`,
         title: g.title || 'VM', x: g.x, y: g.y, width: g.w, height: g.h,
         decorations: false, resizable: false, shadow: false,
       });
@@ -1063,11 +1065,28 @@ function seamlessStop() {
 }
 // Tijdens seamless: de VM krijgt de resolutie van je scherm, zodat elk venster
 // en de taakbalk van de VM op dezelfde plek op je bureaublad staan.
-function seamlessMatchScreen() {
-  if (!rfb?._sock || !rfb._supportsSetDesktopSize) return;
+function seamlessMatchScreen(report = false) {
+  if (!rfb) return;
   rfb.resizeSession = false;
   const w = Math.floor(window.screen.width), h = Math.floor(window.screen.height);
-  try { RFB.messages.setDesktopSize(rfb._sock, w, h, rfb._screenID, rfb._screenFlags); } catch { /* VM kent het niet */ }
+  if (!rfb._supportsSetDesktopSize) {
+    if (report) toast('Deze VM kan haar resolutie niet aanpassen aan je scherm; de vensters kunnen daardoor verschoven staan.', true);
+    return;
+  }
+  // Via de gewone weg van noVNC (zoals automatische resolutie), met je scherm als maat.
+  rfb._pendingRemoteResize = false;
+  rfb._lastResize = 0;
+  const orig = rfb._screenSize;
+  rfb._screenSize = () => ({ w, h });
+  rfb._resizeSession = true;
+  try { rfb._requestRemoteResize(); } finally { rfb._screenSize = orig; rfb._resizeSession = false; }
+  if (report) {
+    setTimeout(() => {
+      if (seamless.vm && rfb && (rfb._fbWidth !== w || rfb._fbHeight !== h)) {
+        toast(`De VM bleef op ${rfb._fbWidth}x${rfb._fbHeight} in plaats van ${w}x${h} (je scherm); de vensters staan daardoor niet op de juiste plek.`, true);
+      }
+    }, 4000);
+  }
 }
 $('seamless-off')?.addEventListener('click', () => seamlessStop());
 $('s-seamless').onclick = () => {
@@ -1079,6 +1098,8 @@ $('s-seamless').onclick = () => {
   $('s-seamless').classList.add('on');
   $('screen-card').classList.add('seamless-on');
   seamlessMatchScreen();
+  // Nog eens na het verbergen en minimaliseren (die kunnen een resize uitlokken).
+  setTimeout(() => seamlessMatchScreen(true), 1500);
   seamlessTick();
   seamless.timer = setInterval(seamlessTick, 150);
 };
@@ -1336,6 +1357,8 @@ function refitScreen() {
   clearTimeout(refitTimer);
   refitTimer = setTimeout(() => {
     if (!rfb) return;
+    // Tijdens seamless volgt de VM je scherm, niet het (verborgen) vak in de app.
+    if (seamless.vm) return;
     const vm = current();
     rfb.scaleViewport = true;
     if (vm?.auto_resize) { rfb.resizeSession = false; rfb.resizeSession = true; }
