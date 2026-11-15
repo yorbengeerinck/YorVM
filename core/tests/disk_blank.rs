@@ -3,7 +3,8 @@ use std::process::Command;
 use yorvm_core::disk::is_blank;
 
 fn qemu_img(args: &[&str]) -> bool {
-    Command::new("qemu-img").args(args).status().is_ok_and(|s| s.success())
+    let img = yorvm_core::qemu::QemuLocator::default().find("qemu-img").unwrap_or_else(|| "qemu-img".into());
+    Command::new(img).args(args).status().is_ok_and(|s| s.success())
 }
 
 #[test]

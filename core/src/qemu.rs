@@ -44,6 +44,21 @@ impl Default for QemuLocator {
                     }
                 }
             }
+        // Tests en ontwikkeling (cargo test, cargo run): de QEMU die met de app
+        // wordt meegeleverd (app/src-tauri/qemu, met onze patches) gaat voor een
+        // andere QEMU op de pc. Zonder patch 0002 crasht emulatie op Windows 11.
+        if bundled.is_none()
+            && let Ok(exe) = std::env::current_exe()
+        {
+            for a in exe.ancestors().skip(1).take(6) {
+                let cand = a.join("app").join("src-tauri").join("qemu");
+                if cand.join("share").is_dir() {
+                    bundled = Some(cand.clone());
+                    dirs.push(cand);
+                    break;
+                }
+            }
+        }
         if cfg!(windows) {
             dirs.push(PathBuf::from(r"C:\Program Files\qemu"));
         } else if cfg!(target_os = "macos") {

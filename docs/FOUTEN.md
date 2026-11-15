@@ -628,3 +628,19 @@ Symptoom: na het openen (gemaximaliseerd) stond er bovenaan een lege strook en w
 ## F44. Extra schermen toonden altijd hetzelfde als scherm 1 (2026-11-14)
 
 Symptoom: alle schermen lieten hetzelfde zien, en de VM rekende met een enorm beeld (5120x2160) zodat de tekst piepklein werd. Oorzaak: YorVM gaf de VM wel meerdere uitgangen, maar zei de VM nooit hoe ze te gebruiken; de tekstconsole van Linux toont op elke uitgang hetzelfde, en een bureaublad zonder instructie kiest zelf. Oplossing: per scherm een keuze (uitbreiden, dupliceren, uit), bewaard in de VM en via het YorVM-kanaal (dezelfde virtio-poort als seamless, nu in beide richtingen) naar de agent in de VM gestuurd; die zet het om in xrandr (X11) of gdctl (GNOME op Wayland). In een tekstconsole kan uitbreiden niet: dat staat bij de keuze uitgelegd. Met 3 of 4 schermen staan ze nu in een vierkant van 2 x 2.
+
+## F45. test-alles.ps1: ARM-tests crashen met 0xC0000409 (2026-11-15)
+
+Symptoom: 88 geslaagd, 2 mislukt (tests/arm.rs: "QEMU stopte meteen (exit code: 0xc0000409)"). Oorzaak: de tests zochten QEMU naast het testprogramma (target\debug\deps), vonden daar niets en namen een andere QEMU op de pc (C:\Program Files\qemu), zonder onze patch 0002. Emulatie (TCG), nodig voor ARM op een x86-pc, crasht daarin op Windows 11 (F-patch 0002). De app zelf gebruikt altijd de meegeleverde, gepatchte QEMU. Oplossing: het script zet YORVM_QEMU_DIR op app\src-tauri\qemu, zodat de tests dezelfde QEMU gebruiken als de app; met --no-fail-fast draaien ook alle tests na een mislukte, en de namen van mislukte tests staan in het rapport.
+Ook in de code: QemuLocator zoekt bij cargo test en cargo run eerst app\src-tauri\qemu (de meegeleverde, gepatchte QEMU), ook zonder het script.
+
+## F46. Live snapshot op Windows: "State blocked due to missing dirty memory tracking support" (2026-11-15)
+
+Gevonden door test-alles.ps1 (qemu_smoke, features). Oorzaak: QEMU met WHPX (Windows Hypervisor Platform) kan de toestand van een draaiende VM niet bewaren; savevm (snapshot met werkgeheugen) wordt dus geweigerd. Een snapshot maken van een draaiende VM lukte daardoor op Windows nooit. Oplossing: valt savevm op die blokkade, dan maakt YorVM een snapshot van alleen de schijf (blockdev-snapshot-internal-sync), zoals een stroomonderbreking op dat moment, en zegt dat in een melding. Zo'n snapshot terugzetten kan alleen met de VM uit; YorVM legt dat uit in plaats van een QEMU-fout te tonen. Op Linux (KVM) en macOS blijft het werkgeheugen gewoon mee bewaard.
+
+## F47. Hervatten werkt niet; "Display output is not active"; REST-API telt 1 VM bij 2 (2026-11-15)
+
+- De VM stond stil en Hervatten deed niets zichtbaars. Hervatten stuurde altijd `cont`; viel de guest zelf in slaap (Windows-energiebeheer), dan helpt alleen `system_wakeup`. Nu kiest YorVM zelf, wacht tot de VM echt draait, maakt het scherm van de guest wakker met een kleine muisbeweging, en zegt anders waarom (b.v. schijffout bij een volle schijf). De badge toont "slaapstand" of "schijffout" in plaats van altijd "gepauzeerd".
+- Windows-VM's zetten hun scherm niet meer uit en gaan niet meer in slaap (powercfg in "YorVM drivers installeren.cmd").
+- test-alles.ps1 telde de VM's verkeerd: PowerShell 5.1 geeft een JSON-lijst als één object terug. Nu uitgepakt, met de namen erbij.
+- Tests op Windows vonden qemu-img, qemu-io en de BIOS-bestanden niet (die staan niet in PATH): de tests gebruiken nu de locator en -L, zoals de app.

@@ -112,6 +112,22 @@ impl Qmp {
         self.hmp_around_vdagent(&format!("savevm {name}"))
     }
 
+    /// Snapshot terwijl de VM draait. Met werkgeheugen (savevm) waar de
+    /// hypervisor dat toelaat; kan dat niet (WHPX op Windows kent geen
+    /// geheugenbewaking voor migratie, dus ook geen savevm), dan een snapshot
+    /// van alleen de schijf, zoals een stroomonderbreking op dat moment.
+    /// Geeft `true` als het werkgeheugen meekwam.
+    pub fn save_snapshot_live(&mut self, name: &str) -> Result<bool> {
+        match self.save_snapshot(name) {
+            Ok(()) => Ok(true),
+            Err(e) if is_state_blocked(&e) => {
+                self.execute("blockdev-snapshot-internal-sync", Some(json!({ "device": "disk0", "name": name })))?;
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn load_snapshot(&mut self, name: &str) -> Result<()> {
         check_name(name)?;
         self.hmp_around_vdagent(&format!("loadvm {name}"))?;
@@ -220,8 +236,37 @@ impl Qmp {
         self.execute("stop", None).map(|_| ())
     }
 
+    /// Hervatten, ook uit de slaapstand van de guest (Windows of Linux die zelf
+    /// in slaap viel: dan helpt `cont` niet, alleen `system_wakeup`). Wacht tot
+    /// de VM echt draait en geeft anders de toestand terug als fout.
     pub fn resume(&mut self) -> Result<()> {
-        self.execute("cont", None).map(|_| ())
+        let st = self.status()?;
+        match st.as_str() {
+            "running" => return Ok(()),
+            "suspended" => {
+                self.execute("system_wakeup", None)?;
+            }
+            _ => {
+                self.execute("cont", None)?;
+            }
+        }
+        for _ in 0..75 {
+            if self.status()? == "running" {
+                // Scherm van de guest wakker maken (anders blijft "Display output is not active").
+                let _ = self.execute("input-send-event", Some(json!({ "events": [
+                    { "type": "rel", "data": { "axis": "x", "value": 1 } },
+                    { "type": "rel", "data": { "axis": "x", "value": -1 } }
+                ]})));
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        let now = self.status()?;
+        Err(Error::Qmp(match now.as_str() {
+            "io-error" => "de VM staat stil door een schijffout (schijf vol?). Maak ruimte vrij en probeer opnieuw".into(),
+            "guest-panicked" => "het systeem in de VM is vastgelopen; herstart de VM".into(),
+            other => format!("de VM hervat niet (toestand: {other})"),
+        }))
     }
 }
 
@@ -231,6 +276,13 @@ pub fn check_name(name: &str) -> Result<()> {
         && name.len() <= 64
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.');
     if ok { Ok(()) } else { Err(Error::Invalid("snapshotnaam: alleen letters, cijfers, - _ .".into())) }
+}
+
+/// QEMU weigert de toestand van de VM te bewaren (migratie geblokkeerd),
+/// b.v. met WHPX: "State blocked due to missing dirty memory tracking support".
+pub fn is_state_blocked(e: &Error) -> bool {
+    let m = e.to_string().to_lowercase();
+    m.contains("state blocked") || m.contains("dirty memory tracking") || m.contains("migration is disabled") || m.contains("blocked by")
 }
 
 #[cfg(test)]
@@ -253,7 +305,8 @@ mod tests {
             let mut saw_savevm = false;
             loop {
                 line.clear();
-                if r.read_line(&mut line).unwrap() == 0 {
+                // Windows meldt een gesloten verbinding soms als reset in plaats van EOF.
+                if r.read_line(&mut line).unwrap_or(0) == 0 {
                     break;
                 }
                 let v: Value = serde_json::from_str(&line).unwrap();
@@ -279,6 +332,89 @@ mod tests {
         q.save_snapshot("voor-update").unwrap();
         drop(q);
         srv.join().unwrap();
+    }
+
+    /// Waar savevm geblokkeerd is (WHPX), wordt het een snapshot van alleen de schijf.
+    #[test]
+    fn live_snapshot_falls_back_to_disk_only_when_state_is_blocked() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let srv = thread::spawn(move || {
+            let (s, _) = l.accept().unwrap();
+            let mut w = s.try_clone().unwrap();
+            let mut r = BufReader::new(s);
+            writeln!(w, r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#).unwrap();
+            let mut line = String::new();
+            let mut disk_only = false;
+            loop {
+                line.clear();
+                if r.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                let v: Value = serde_json::from_str(&line).unwrap();
+                match v["execute"].as_str().unwrap() {
+                    "qmp_capabilities" => writeln!(w, r#"{{"return": {{}}}}"#).unwrap(),
+                    "query-status" => writeln!(w, r#"{{"return": {{"status": "running", "running": true}}}}"#).unwrap(),
+                    "query-chardev" => writeln!(w, r#"{{"return": []}}"#).unwrap(),
+                    "human-monitor-command" => writeln!(w, r#"{{"return": "Error: State blocked due to missing dirty memory tracking support"}}"#).unwrap(),
+                    "blockdev-snapshot-internal-sync" => {
+                        assert_eq!(v["arguments"]["device"], "disk0");
+                        assert_eq!(v["arguments"]["name"], "s1");
+                        disk_only = true;
+                        writeln!(w, r#"{{"return": {{}}}}"#).unwrap();
+                    }
+                    other => panic!("onverwacht {other}"),
+                }
+            }
+            assert!(disk_only);
+        });
+        let mut q = Qmp::connect(port).unwrap();
+        assert!(!q.save_snapshot_live("s1").unwrap(), "zonder werkgeheugen");
+        drop(q);
+        srv.join().unwrap();
+        assert!(is_state_blocked(&Error::Qmp("Error: State blocked due to missing dirty memory tracking support".into())));
+        assert!(!is_state_blocked(&Error::Qmp("Error: Device 'disk0' not found".into())));
+    }
+
+    /// Hervatten kiest cont of system_wakeup en wacht tot de VM echt draait.
+    #[test]
+    fn resume_wakes_a_sleeping_guest_and_waits_for_running() {
+        for (start, expect_cmd) in [("paused", "cont"), ("suspended", "system_wakeup")] {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = l.local_addr().unwrap().port();
+            let srv = thread::spawn(move || {
+                let (s, _) = l.accept().unwrap();
+                let mut w = s.try_clone().unwrap();
+                let mut r = BufReader::new(s);
+                writeln!(w, r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#).unwrap();
+                let mut state = start.to_string();
+                let mut seen = false;
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    let v: Value = serde_json::from_str(&line).unwrap();
+                    let cmd = v["execute"].as_str().unwrap().to_string();
+                    match cmd.as_str() {
+                        "qmp_capabilities" | "input-send-event" => writeln!(w, r#"{{"return": {{}}}}"#).unwrap(),
+                        "query-status" => writeln!(w, r#"{{"return": {{"status": "{state}", "running": false}}}}"#).unwrap(),
+                        c if c == expect_cmd => {
+                            seen = true;
+                            state = "running".into();
+                            writeln!(w, r#"{{"return": {{}}}}"#).unwrap();
+                        }
+                        other => panic!("onverwacht {other} bij {start}"),
+                    }
+                }
+                assert!(seen, "{expect_cmd} niet gestuurd");
+            });
+            let mut q = Qmp::connect(port).unwrap();
+            q.resume().unwrap();
+            drop(q);
+            srv.join().unwrap();
+        }
     }
 
     #[test]

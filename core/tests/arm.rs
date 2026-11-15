@@ -41,7 +41,8 @@ fn windows11_arm_boots_with_tpm_nvme_ramfb_and_bypass() {
 
     let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, true, DisplayMode::InApp).unwrap();
     eprintln!("runtime: {:?}", r.info);
-    let expected_tpm = if loc.swtpm().is_some() { TpmMode::Emulated } else { TpmMode::Bypass };
+    // Zelfde keuze als de app: swtpm (Linux/macOS) of yorvm-tpm (Windows, met onze QEMU).
+    let expected_tpm = if loc.tpm(Arch::Aarch64).is_some() { TpmMode::Emulated } else { TpmMode::Bypass };
     assert_eq!(r.info.tpm, expected_tpm);
     assert!(r.info.vnc.is_some());
 

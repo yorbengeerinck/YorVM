@@ -302,7 +302,10 @@ struct VmView {
     #[serde(flatten)]
     config: VmConfig,
     running: bool,
+    /// Staat stil (gepauzeerd, slaapstand, schijffout ...): knop Hervatten.
     paused: bool,
+    /// Toestand volgens QEMU (running, paused, suspended, io-error ...).
+    state: Option<String>,
     native: bool,
     runtime: Option<RuntimeInfo>,
     /// MAC-adres per netwerkkaart (om IP's in YorNet aan VM's te koppelen)
@@ -321,13 +324,11 @@ async fn list_vms(app: tauri::AppHandle) -> Result<Vec<VmView>, String> {
         .into_iter()
         .map(|c| {
             let rt = runtimes.get(&c.id).cloned();
-            let paused = rt
-                .as_ref()
-                .and_then(|_| s.try_qmp(&c.id))
-                .and_then(|mut q| q.status().ok())
-                .is_some_and(|st| st == "paused");
+            let state = rt.as_ref().and_then(|_| s.try_qmp(&c.id)).and_then(|mut q| q.status().ok());
+            // Alles wat niet draait en wel hervat kan worden.
+            let paused = state.as_deref().is_some_and(|st| matches!(st, "paused" | "suspended" | "io-error" | "watchdog" | "debug"));
             let mac_addresses = (0..c.nics().len()).map(|i| c.mac(i)).collect();
-            VmView { running: rt.is_some(), paused, native: s.host.is_native(c.arch), runtime: rt, mac_addresses, config: c }
+            VmView { running: rt.is_some(), paused, state, native: s.host.is_native(c.arch), runtime: rt, mac_addresses, config: c }
         })
         .collect())
     })
@@ -545,21 +546,41 @@ async fn snapshot_tree(app: tauri::AppHandle, id: String) -> Result<Vec<yorvm_co
 /// Snapshot maken/terugzetten/verwijderen. Live via QMP als de VM draait,
 /// anders offline via qemu-img.
 #[tauri::command]
-async fn snapshot(app: tauri::AppHandle, id: String, action: String, name: String, password: Option<String>) -> Result<(), String> {
+async fn snapshot(app: tauri::AppHandle, id: String, action: String, name: String, password: Option<String>) -> Result<Option<String>, String> {
     blocking(app, move |s| snapshot_now(s, &id, &action, &name, password.as_deref())).await
 }
 
-fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Option<&str>) -> Result<(), String> {
+/// Geeft een extra melding terug als iets anders liep dan normaal (b.v. een
+/// snapshot zonder werkgeheugen omdat de hypervisor dat niet kan bewaren).
+fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Option<&str>) -> Result<Option<String>, String> {
+    let mut note = None;
     match s.qmp(id)? {
         Some(mut q) => {
             match action {
-                "create" => q.save_snapshot(name).map_err(err)?,
+                "create" => {
+                    if !q.save_snapshot_live(name).map_err(err)? {
+                        note = Some("Snapshot gemaakt van de schijf, zonder werkgeheugen: deze computer (Windows Hypervisor Platform) kan het geheugen van een draaiende VM niet bewaren. Terugzetten start de VM dan opnieuw op vanaf die schijf.".to_string());
+                    }
+                }
                 "apply" => {
+                    // Een snapshot zonder werkgeheugen kan alleen terug als de VM uit staat.
+                    let target_has_memory = s.store.snapshot_tree(id, &s.loc).ok()
+                        .and_then(|t| t.into_iter().find(|n| n.name == name))
+                        .is_none_or(|n| n.with_memory);
+                    if !target_has_memory {
+                        return Err(format!("\"{name}\" bevat geen werkgeheugen en kan alleen teruggezet worden als de VM uit staat. Schakel de VM uit en zet daarna terug."));
+                    }
                     // Vangnet: eerst de huidige toestand bewaren
                     let safety = yorvm_core::store::safety_snapshot_name();
-                    q.save_snapshot(&safety).map_err(err)?;
+                    q.save_snapshot_live(&safety).map_err(err)?;
                     s.store.snapshot_event(id, "create", &safety);
-                    q.load_snapshot(name).map_err(err)?
+                    q.load_snapshot(name).map_err(|e| {
+                        if yorvm_core::qmp::is_state_blocked(&e) {
+                            "Deze computer kan een draaiende VM niet terugzetten (Windows Hypervisor Platform bewaart geen werkgeheugen). Schakel de VM uit en zet daarna terug; het vangnet is al gemaakt.".to_string()
+                        } else {
+                            err(e)
+                        }
+                    })?
                 }
                 "delete" => {
                     yorvm_core::qmp::check_name(name).map_err(err)?;
@@ -568,10 +589,10 @@ fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Opti
                 _ => return Err("onbekende actie".into()),
             }
             s.store.snapshot_event(id, action, name);
-            Ok(())
+            Ok(note)
         }
-        None if action == "apply" => s.store.apply_snapshot_safely_with_password(id, name, &s.loc, password).map(|_| ()).map_err(err),
-        None => s.store.offline_snapshot_with_password(id, action, name, &s.loc, password).map_err(err),
+        None if action == "apply" => s.store.apply_snapshot_safely_with_password(id, name, &s.loc, password).map(|_| None).map_err(err),
+        None => s.store.offline_snapshot_with_password(id, action, name, &s.loc, password).map(|_| None).map_err(err),
     }
 }
 

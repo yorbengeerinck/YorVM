@@ -210,7 +210,7 @@ function renderDetail(forceSnaps = false) {
     vm.cloned_from ? `<span class="badge">kloon van ${esc(vm.cloned_from)}</span>` : '',
     vm.encrypted ? '<span class="badge ok">versleuteld</span>' : '',
     rt?.unattended ? '<span class="badge ok">automatische installatie</span>' : '',
-    vm.paused ? '<span class="badge slow">gepauzeerd</span>'
+    vm.paused ? `<span class="badge slow">${{ suspended: 'slaapstand', 'io-error': 'schijffout' }[vm.state] || 'gepauzeerd'}</span>`
       : vm.running ? '<span class="badge ok">draait</span>' : '<span class="badge">uit</span>',
   ].join('');
 
@@ -307,7 +307,10 @@ async function snapAction(id, action, name) {
   if (password === undefined) return;
   const msg = { create: 'Snapshot gemaakt', apply: 'Teruggezet (vangnet-snapshot gemaakt)', delete: 'Snapshot verwijderd' }[action];
   const busyText = { create: 'Snapshot maken…', apply: 'Snapshot terugzetten…', delete: 'Snapshot verwijderen…' }[action];
-  try { await busy(busyText, call('snapshot', { id, action, name, password }, msg)); } catch { /* al getoond */ }
+  try {
+    const note = await busy(busyText, call('snapshot', { id, action, name, password }, msg));
+    if (note) toast(note);
+  } catch { /* al getoond */ }
   loadSnapshots();
 }
 

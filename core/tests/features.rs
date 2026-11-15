@@ -15,6 +15,12 @@ use yorvm_core::store::Store;
 use yorvm_core::templates;
 use yorvm_core::vm::{Arch, PortForward, Protocol};
 
+/// qemu-img/qemu-io via de locator (de meegeleverde QEMU of een andere op de
+/// pc), niet via PATH: op Windows staan ze meestal niet in PATH.
+fn tool(name: &str) -> std::path::PathBuf {
+    QemuLocator::default().find(name).unwrap_or_else(|| name.into())
+}
+
 fn setup() -> Option<(QemuLocator, tempfile::TempDir, Store)> {
     let loc = QemuLocator::default();
     if loc.system(Arch::X86_64).is_err() || loc.img().is_err() || loc.find("qemu-io").is_none() {
@@ -27,13 +33,13 @@ fn setup() -> Option<(QemuLocator, tempfile::TempDir, Store)> {
 }
 
 fn img(args: &[&str]) {
-    let st = Command::new("qemu-img").args(args).output().unwrap();
+    let st = Command::new(tool("qemu-img")).args(args).output().unwrap();
     assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
 }
 
 /// Schrijf een herkenbaar patroon op een offset (via qemu-io).
 fn write_pattern(disk: &Path, fmt: &str, byte: u8, offset: &str) {
-    let o = Command::new("qemu-io")
+    let o = Command::new(tool("qemu-io"))
         .args(["-f", fmt, "-c", &format!("write -P 0x{byte:02x} {offset} 64k")])
         .arg(disk)
         .output()
@@ -42,7 +48,7 @@ fn write_pattern(disk: &Path, fmt: &str, byte: u8, offset: &str) {
 }
 
 fn has_pattern(disk: &Path, byte: u8, offset: &str) -> bool {
-    let o = Command::new("qemu-io")
+    let o = Command::new(tool("qemu-io"))
         .args(["-r", "-f", "qcow2", "-c", &format!("read -P 0x{byte:02x} {offset} 64k")])
         .arg(disk)
         .output()
@@ -199,8 +205,10 @@ fn port_forward_is_reachable_and_clipboard_channel_present() {
     let chardevs = q.execute("query-chardev", None).unwrap().to_string();
     assert!(chardevs.contains("vdagent"), "klembordkanaal ontbreekt: {chardevs}");
     // Live snapshot + terugzetten werkt ondanks het klembordkanaal, dat daarna terug is
-    q.save_snapshot("met-klembord").unwrap();
-    q.load_snapshot("met-klembord").unwrap();
+    // Met WHPX (Windows) kan QEMU geen werkgeheugen bewaren: dan alleen de schijf.
+    if q.save_snapshot_live("met-klembord").unwrap() {
+        q.load_snapshot("met-klembord").unwrap();
+    }
     let chardevs = q.execute("query-chardev", None).unwrap().to_string();
     assert!(chardevs.contains("vdagent"), "klembord moet terug aangesloten zijn");
     assert_eq!(q.status().unwrap(), "running");

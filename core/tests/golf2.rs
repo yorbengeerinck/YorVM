@@ -163,6 +163,7 @@ fn qemu_accepts_sound_arguments() {
         let mut o = yorvm_core::qemu::LaunchOptions::simple(yorvm_core::qemu::free_port().unwrap(), yorvm_core::qemu::Display::Headless);
         o.audio = Some("none".into());
         o.accel = Some(yorvm_core::host::Accelerator::Tcg);
+        o.data_dir = loc.data_dir();
         if vm.uses_uefi() {
             let fw = loc.uefi(vm.arch, false).expect("firmware");
             let vars = store.vm_dir(&vm.id).join("vars.fd");
@@ -240,7 +241,7 @@ fn unattended_media_only_on_first_install_boot() {
     // Windows heeft intussen op de schijf geschreven (een lege schijf zou opnieuw
     // als installatiestart tellen).
     let disk = store.disk_path(&vm.id);
-    assert!(std::process::Command::new("qemu-io")
+    assert!(std::process::Command::new(QemuLocator::default().find("qemu-io").unwrap_or_else(|| "qemu-io".into()))
         .args(["-c", "write 0 64k"])
         .arg(&disk)
         .output()

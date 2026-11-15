@@ -354,6 +354,10 @@ if ($Setup) {
   $a5 = Hidden-Action "$ps -SeamlessRelay"
   Register-ScheduledTask -TaskName 'YorVM seamless relay' -Action $a5 -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Settings $set -Force | Out-Null
   Start-ScheduledTask -TaskName 'YorVM seamless relay' -ErrorAction SilentlyContinue
+  # Een VM valt niet zelf in slaap en zet zijn scherm niet uit: anders staat ze
+  # in YorVM stil ("gepauzeerd") of toont ze "Display output is not active".
+  foreach ($t in 'monitor-timeout-ac','standby-timeout-ac','hibernate-timeout-ac','monitor-timeout-dc','standby-timeout-dc') { powercfg /change $t 0 2>$null | Out-Null }
+  Log 'energiebeheer: slaapstand en scherm uit staan af'
   Log 'Setup klaar'
 }
 if ($Drivers) {

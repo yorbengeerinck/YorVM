@@ -42,7 +42,9 @@ fn create_start_snapshot_stop() {
 
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     assert_eq!(q.status().unwrap(), "running");
-    q.save_snapshot("live-1").unwrap();
+    // Met WHPX: snapshot van alleen de schijf (QEMU kan daar geen geheugen bewaren).
+    let with_memory = q.save_snapshot_live("live-1").unwrap();
+    eprintln!("live snapshot met geheugen: {with_memory}");
     q.pause().unwrap();
     assert_eq!(q.status().unwrap(), "paused");
     q.resume().unwrap();
