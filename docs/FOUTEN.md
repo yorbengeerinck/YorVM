@@ -644,3 +644,7 @@ Gevonden door test-alles.ps1 (qemu_smoke, features). Oorzaak: QEMU met WHPX (Win
 - Windows-VM's zetten hun scherm niet meer uit en gaan niet meer in slaap (powercfg in "YorVM drivers installeren.cmd").
 - test-alles.ps1 telde de VM's verkeerd: PowerShell 5.1 geeft een JSON-lijst als één object terug. Nu uitgepakt, met de namen erbij.
 - Tests op Windows vonden qemu-img, qemu-io en de BIOS-bestanden niet (die staan niet in PATH): de tests gebruiken nu de locator en -L, zoals de app.
+
+## F48. OVA-import: "disk1.vmdk lijkt een raw-schijf" (2026-11-15)
+
+Gevonden door test-alles.ps1 op Windows. Oorzaak: de eigen tar-lezer van YorVM kende alleen het eenvoudigste tar-formaat. tar op Windows (en GNU tar met --sparse) slaat een schijfbestand met gaten op als "sparse" met een pax-kop: alleen de gevulde stukken plus een kaart. YorVM schreef die kaart en stukken achter elkaar weg, zodat de VMDK onleesbaar werd. Ook OVA's met schijven boven 8 GB (pax-grootte of base-256) en lange bestandsnamen zouden mislukken. Oplossing: de lezer kent nu pax-koppen (pad en grootte), GNU-lange namen, base-256-groottes en GNU sparse 0.1 en 1.0, en bouwt het bestand met de gaten correct terug. Getest met een zelfgemaakte tar en met echte GNU tar --sparse --format=pax.

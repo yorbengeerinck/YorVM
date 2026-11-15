@@ -579,12 +579,18 @@ fn parse_ovf(path: &Path) -> Result<ImportPlan> {
     Ok(plan)
 }
 
-/// Minimale tar-lezer (OVA = tar-archief). Pakt alle bestanden uit in `dest`.
+/// Tar-lezer voor OVA's (een OVA is een tar-archief). Kent ustar, pax
+/// (lange namen, grootte boven 8 GB), GNU-lange namen, base-256-groottes en
+/// sparse bestanden (GNU sparse 0.1 en 1.0, zoals tar op Windows en Linux
+/// maakt van een schijfbestand met gaten). Schrijft nooit buiten `dest`.
 fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
+    let bad = |m: &str| Error::Invalid(format!("ongeldige tar in .ova: {m}"));
     let mut f = std::io::BufReader::new(fs::File::open(path)?);
     let mut out = Vec::new();
     let mut header = [0u8; 512];
     let mut total = 0u64;
+    let mut pax: std::collections::HashMap<String, String> = Default::default();
+    let mut long_name: Option<String> = None;
     loop {
         if f.read_exact(&mut header).is_err() || header.iter().all(|&b| b == 0) {
             break;
@@ -602,27 +608,150 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
         if !prefix.is_empty() && &header[257..262] == b"ustar" {
             name = format!("{prefix}/{name}");
         }
-        let size = u64::from_str_radix(field(124, 136).trim_matches(|c: char| c == ' ' || c == '\0'), 8)
-            .map_err(|_| Error::Invalid("ongeldige tar-header in .ova".into()))?;
+        let mut size = if header[124] & 0x80 != 0 {
+            // base-256 (grote bestanden): big-endian over de rest van het veld
+            let mut v: u64 = (header[124] & 0x7f) as u64;
+            for &c in &header[125..136] {
+                v = v.checked_mul(256).and_then(|v| v.checked_add(c as u64)).ok_or_else(|| bad("grootte te groot"))?;
+            }
+            v
+        } else {
+            u64::from_str_radix(field(124, 136).trim_matches(|c: char| c == ' ' || c == '\0'), 8).map_err(|_| bad("grootte"))?
+        };
         let kind = header[156];
-        total = total.saturating_add(size);
+        let padded = |n: u64| n.div_ceil(512) * 512;
+        match kind {
+            // pax-kop voor het volgende bestand / globaal (genegeerd) / GNU lange naam
+            b'x' | b'g' | b'L' => {
+                if size > 1 << 20 {
+                    return Err(bad("kop te groot"));
+                }
+                let mut data = vec![0u8; size as usize];
+                f.read_exact(&mut data)?;
+                std::io::copy(&mut (&mut f).take(padded(size) - size), &mut std::io::sink())?;
+                match kind {
+                    b'x' => pax = parse_pax(&data),
+                    b'L' => long_name = Some(String::from_utf8_lossy(&data).trim_end_matches('\0').to_string()),
+                    _ => {}
+                }
+                continue;
+            }
+            b'S' => return Err(bad("oud GNU-sparseformaat; pak de OVA uit en importeer de .ovf")),
+            _ => {}
+        }
+        if let Some(n) = long_name.take() {
+            name = n;
+        }
+        if let Some(p) = pax.get("path") {
+            name = p.clone();
+        }
+        if let Some(n) = pax.get("size").and_then(|v| v.parse().ok()) {
+            size = n;
+        }
+        let sparse_name = pax.get("GNU.sparse.name").cloned();
+        let real_size: Option<u64> = pax.get("GNU.sparse.realsize").or_else(|| pax.get("GNU.sparse.size")).and_then(|v| v.parse().ok());
+        let major = pax.get("GNU.sparse.major").cloned();
+        let map01 = pax.get("GNU.sparse.map").cloned();
+        pax.clear();
+        if let Some(n) = sparse_name {
+            name = n;
+        }
+        total = total.saturating_add(real_size.unwrap_or(size).max(size));
         if total > MAX_OVA_BYTES {
             return Err(Error::Invalid("de .ova is groter dan toegestaan".into()));
         }
-        let padded = size.div_ceil(512) * 512;
         // Alleen gewone bestanden, en nooit buiten `dest` schrijven.
         let file_name = Path::new(&name).file_name().map(PathBuf::from);
-        if let (true, Some(file_name)) = (kind == b'0' || kind == 0, file_name) {
-            let target = dest.join(file_name);
-            let mut w = fs::File::create(&target)?;
-            std::io::copy(&mut (&mut f).take(size), &mut w)?;
-            std::io::copy(&mut (&mut f).take(padded - size), &mut std::io::sink())?;
-            out.push(target);
+        let (true, Some(file_name)) = (kind == b'0' || kind == 0, file_name) else {
+            std::io::copy(&mut (&mut f).take(padded(size)), &mut std::io::sink())?;
+            continue;
+        };
+        let target = dest.join(file_name);
+        let mut w = fs::File::create(&target)?;
+        let mut used = 0u64;
+        if let Some(real) = real_size {
+            // Sparse: kaart met (offset, lengte) en daarna alleen de gevulde stukken.
+            let map: Vec<(u64, u64)> = if major.as_deref() == Some("1") {
+                let (m, n) = read_sparse_map_10(&mut f)?;
+                used = n;
+                m
+            } else if let Some(m) = map01 {
+                let v: Vec<u64> = m.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+                v.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0], c[1])).collect()
+            } else {
+                return Err(bad("onbekend sparseformaat"));
+            };
+            w.set_len(real)?;
+            for (off, len) in map {
+                if off.checked_add(len).is_none_or(|e| e > real) {
+                    return Err(bad("sparse-kaart buiten het bestand"));
+                }
+                std::io::Seek::seek(&mut w, std::io::SeekFrom::Start(off))?;
+                let n = std::io::copy(&mut (&mut f).take(len), &mut w)?;
+                used += n;
+                if n != len {
+                    return Err(bad("bestand afgebroken"));
+                }
+            }
         } else {
-            std::io::copy(&mut (&mut f).take(padded), &mut std::io::sink())?;
+            used = std::io::copy(&mut (&mut f).take(size), &mut w)?;
         }
+        // Rest van het laatste blok overslaan.
+        std::io::copy(&mut (&mut f).take(padded(size).saturating_sub(used)), &mut std::io::sink())?;
+        out.push(target);
     }
     Ok(out)
+}
+
+/// pax-records: "lengte sleutel=waarde\n".
+fn parse_pax(data: &[u8]) -> std::collections::HashMap<String, String> {
+    let mut m = std::collections::HashMap::new();
+    let mut rest = data;
+    while !rest.is_empty() {
+        let Some(sp) = rest.iter().position(|&c| c == b' ') else { break };
+        let Ok(len) = std::str::from_utf8(&rest[..sp]).unwrap_or("").parse::<usize>() else { break };
+        if len <= sp || len > rest.len() {
+            break;
+        }
+        let rec = String::from_utf8_lossy(&rest[sp + 1..len]).trim_end_matches('\n').to_string();
+        if let Some((k, v)) = rec.split_once('=') {
+            m.insert(k.to_string(), v.to_string());
+        }
+        rest = &rest[len..];
+    }
+    m
+}
+
+/// GNU sparse 1.0: aan het begin van de data een kaart in decimale regels
+/// (aantal, dan offset en lengte per stuk), opgevuld tot een blok van 512.
+/// Geeft de kaart en het aantal gelezen bytes terug.
+fn read_sparse_map_10(f: &mut impl Read) -> Result<(Vec<(u64, u64)>, u64)> {
+    let mut read = 0u64;
+    let mut buf = Vec::new();
+    let next = |f: &mut dyn Read, read: &mut u64, buf: &mut Vec<u8>| -> Result<u64> {
+        loop {
+            if let Some(i) = buf.iter().position(|&c| c == b'\n') {
+                let line: Vec<u8> = buf.drain(..=i).collect();
+                return std::str::from_utf8(&line[..i]).ok().and_then(|s| s.parse().ok())
+                    .ok_or_else(|| Error::Invalid("ongeldige sparse-kaart in .ova".into()));
+            }
+            let mut blk = [0u8; 512];
+            f.read_exact(&mut blk)?;
+            *read += 512;
+            buf.extend_from_slice(&blk);
+        }
+    };
+    let n = next(f, &mut read, &mut buf)?;
+    if n > 1 << 20 {
+        return Err(Error::Invalid("sparse-kaart te groot".into()));
+    }
+    let mut map = Vec::with_capacity(n as usize);
+    for _ in 0..n {
+        let off = next(f, &mut read, &mut buf)?;
+        let len = next(f, &mut read, &mut buf)?;
+        map.push((off, len));
+    }
+    Ok((map, read))
 }
 
 // ---------------------------------------------------------------- VirtualBox
@@ -798,6 +927,84 @@ fn resolve(dir: &Path, loc: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tar_header(name: &str, size: u64, kind: u8) -> [u8; 512] {
+        let mut h = [0u8; 512];
+        h[..name.len()].copy_from_slice(name.as_bytes());
+        h[100..108].copy_from_slice(b"0000644\0");
+        let sz = format!("{size:011o}\0");
+        h[124..136].copy_from_slice(sz.as_bytes());
+        h[156] = kind;
+        h[257..263].copy_from_slice(b"ustar\0");
+        h[148..156].copy_from_slice(b"        ");
+        let sum: u32 = h.iter().map(|&b| b as u32).sum();
+        h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        h
+    }
+    fn pad(v: &mut Vec<u8>) {
+        while v.len() % 512 != 0 {
+            v.push(0);
+        }
+    }
+    fn pax_rec(k: &str, v: &str) -> String {
+        let body = format!(" {k}={v}\n");
+        let mut n = body.len() + 1;
+        while format!("{n}{body}").len() != n {
+            n += 1;
+        }
+        format!("{n}{body}")
+    }
+
+    /// Tar zoals Windows (bsdtar) en GNU tar die maken van een schijf met gaten:
+    /// pax-kop met GNU sparse 1.0. Moet terugkomen als het juiste bestand.
+    #[test]
+    fn untar_handles_pax_sparse_long_names_and_base256() {
+        let d = tempfile::tempdir().unwrap();
+        let mut t = Vec::new();
+        // 1) gewoon bestand met een lange naam via pax 'path'
+        let long = format!("{}/appliance.ovf", "x".repeat(120));
+        let paxdata = pax_rec("path", &long);
+        t.extend_from_slice(&tar_header("PaxHeader/a", paxdata.len() as u64, b'x'));
+        t.extend_from_slice(paxdata.as_bytes());
+        pad(&mut t);
+        t.extend_from_slice(&tar_header("kort", 5, b'0'));
+        t.extend_from_slice(b"hallo");
+        pad(&mut t);
+        // 2) sparse 1.0: 3000 bytes echt, data op 0..4 en 2048..2052
+        let paxdata = [pax_rec("GNU.sparse.major", "1"), pax_rec("GNU.sparse.minor", "0"), pax_rec("GNU.sparse.name", "disk1.vmdk"), pax_rec("GNU.sparse.realsize", "3000")].concat();
+        t.extend_from_slice(&tar_header("PaxHeader/b", paxdata.len() as u64, b'x'));
+        t.extend_from_slice(paxdata.as_bytes());
+        pad(&mut t);
+        let mut body = b"2\n0\n4\n2048\n4\n".to_vec();
+        pad(&mut body);
+        body.extend_from_slice(b"KDMVABCD");
+        let stored = body.len() as u64;
+        t.extend_from_slice(&tar_header("GNUSparseFile.0/disk1.vmdk", stored, b'0'));
+        t.extend_from_slice(&body);
+        pad(&mut t);
+        // 3) base-256 grootte
+        let mut h = tar_header("groot.bin", 0, b'0');
+        h[124..136].fill(0);
+        h[124] = 0x80;
+        h[135] = 3;
+        t.extend_from_slice(&h);
+        t.extend_from_slice(b"abc");
+        pad(&mut t);
+        t.extend_from_slice(&[0u8; 1024]);
+        let ova = d.path().join("x.ova");
+        std::fs::write(&ova, &t).unwrap();
+        let out = d.path().join("uit");
+        std::fs::create_dir_all(&out).unwrap();
+        let files = untar(&ova, &out).unwrap();
+        assert_eq!(files.len(), 3, "{files:?}");
+        assert_eq!(std::fs::read(out.join("appliance.ovf")).unwrap(), b"hallo");
+        let disk = std::fs::read(out.join("disk1.vmdk")).unwrap();
+        assert_eq!(disk.len(), 3000);
+        assert_eq!(&disk[..4], b"KDMV");
+        assert_eq!(&disk[2048..2052], b"ABCD");
+        assert!(disk[4..2048].iter().all(|&b| b == 0));
+        assert_eq!(std::fs::read(out.join("groot.bin")).unwrap(), b"abc");
+    }
 
     #[test]
     fn parses_vmx() {
