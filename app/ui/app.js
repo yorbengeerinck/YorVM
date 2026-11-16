@@ -976,9 +976,11 @@ function updateScreen(vm) {
   applyScreenQuality();
   meterAttach();
   // Resolutie van de VM laten meeschalen met het venster (SetDesktopSize).
-  rfb.resizeSession = !!vm.auto_resize;
+  // Tijdens Seamless nooit: dan volgt de VM je werkgebied, en het (verkleinde)
+  // hoofdvenster zou de VM anders klein maken terwijl je erin werkt (F55).
+  rfb.resizeSession = !!vm.auto_resize && !full.vm;
   rfb.focusOnClick = true;
-  rfb.addEventListener('connect', () => { $('screen-status').textContent = 'Verbonden'; refitScreen(); });
+  rfb.addEventListener('connect', () => { $('screen-status').textContent = 'Verbonden'; if (full.vm) fullMatchScreen(); else refitScreen(); });
   rfb.addEventListener('disconnect', () => {
     $('screen-status').textContent = 'Verbinding verbroken';
     if (rfbKey === key) { rfb = null; rfbKey = null; }
@@ -1127,7 +1129,7 @@ function seamlessPull(vmId, g) {
   const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
   if (!W) { toast('Vensters lostrekken werkt niet in deze versie.', true); return; }
   if (full.vm) fullStop();
-  if (seamless.vm && seamless.vm !== vmId) seamlessStop();
+  if (seamless.vm && seamless.vm !== vmId) seamlessStop(false);
   if (seamless.wins.has(g.id)) { seamless.wins.get(g.id).w.setFocus().catch(() => {}); return; }
   const label = seamlessLabel(vmId, g.id);
   // Zonder eigen rand: de titelbalk en knoppen die je ziet zijn die van het
@@ -1163,14 +1165,14 @@ function updateSeamlessButton() {
   $('s-seamless').textContent = n ? `Venster lostrekken (${n})` : 'Venster lostrekken';
 }
 // Alle losgetrokken vensters terugsturen.
-function seamlessStop() {
+function seamlessStop(reconnect = true) {
   clearInterval(seamless.timer);
   seamless.timer = null;
   for (const o of seamless.wins.values()) o.w.close().catch(() => {});
   seamless.wins.clear();
   seamless.vm = null;
   updateSeamlessButton();
-  reconnectScreen();
+  if (reconnect) reconnectScreen();
 }
 // Scherm in de app opnieuw verbinden (na lostrekken of seamless), zodat beeld,
 // muis en resolutie zeker weer van dit venster zijn.
@@ -1243,7 +1245,7 @@ async function fullStart() {
   if (!vm?.running) return;
   const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
   if (!W) { toast('Seamless werkt niet in deze versie.', true); return; }
-  if (seamless.vm) seamlessStop(); // losgetrokken vensters eerst terug
+  if (seamless.vm) seamlessStop(false); // losgetrokken vensters eerst terug
   Object.assign(full, { vm: vm.id, label: fullLabel(vm.id), key: null, seen: false, started: Date.now() });
   $('s-full-seamless').classList.add('on');
   $('screen-card').classList.add('seamless-on');

@@ -690,3 +690,9 @@ Oplossing: vendor/novnc/core/display.js slaat een stukje over na een fout, bij e
 Symptoom: in Seamless werkte de muis eerst goed, maar binnen enkele seconden kwam hij niet meer in de VM-vensters.
 Oorzaak (waarschijnlijk): het scherm in het hoofdvenster verbond opnieuw terwijl Seamless aanstond, bijvoorbeeld na lostrekken (F54) of bij het verversen. Een nieuwe verbinding kreeg weer "resolutie volgt het vak". Het hoofdvenster staat dan geminimaliseerd, dus de VM werd naar een kleine maat gezet. Daardoor klopten de vensters en de uitgesneden vorm niet meer met waar je muis stond.
 Oplossing: tijdens Seamless volgt een nieuwe verbinding het vak niet en vraagt ze opnieuw de maat van het werkgebied. Seamless starten stuurt losgetrokken vensters terug zonder het scherm opnieuw te verbinden.
+
+## F56. Losgetrokken venster verdwijnt na een tijdje werken (2026-11-16)
+
+Symptoom: na een tijdje veel doen in een losgetrokken venster ging het vanzelf terug naar de VM, en dan kon je er niet meer in.
+Oorzaak: de agent meldt sinds F52 ook menu's, tooltips en dialogen, maar de kern hield maar 64 vensters bij (de agent 96), in volgorde van boven naar onder. Hoe meer je deed, hoe meer vensters er in de VM boven het programma kwamen. Viel het programma buiten die 64, dan leek het gesloten en sloot YorVM het losse venster.
+Oplossing: kern en agent houden nu 256 vensters bij (regel tot 256 KB). Een losgetrokken venster sluit pas als het 1,5 s lang ontbreekt. Test: seamless::tests::parses_and_cleans met 300 vensters.
