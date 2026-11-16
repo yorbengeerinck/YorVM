@@ -991,133 +991,143 @@ function updateScreen(vm) {
     else $('clip-panel').classList.remove('hidden');
   });
 }
-// ---------- Seamless-modus ----------
-// Per venster in de VM een eigen venster op je bureaublad, op dezelfde plek.
-// De agent in de VM meldt elke 100 ms waar de vensters staan.
-const seamless = { vm: null, timer: null, wins: new Map() };
+// ---------- Vensters lostrekken (seamless) ----------
+// De VM blijft gewoon in het scherm van YorVM staan. Je trekt er een
+// programmavenster uit: dat wordt een eigen venster op je bureaublad, dat je
+// vrij kunt verplaatsen. Het toont het stuk van het VM-scherm waar dat venster
+// staat. Sluit je het (of klik je op Terugsturen), dan is het weer alleen in de VM.
+// De agent in de VM meldt waar de vensters staan.
+const seamless = { vm: null, timer: null, wins: new Map(), busy: false };
 function seamlessLabel(vmId, id) {
   return `scherm-sw${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${id}`;
 }
-async function seamlessTick() {
-  if (seamless.busy) return; // vorige ronde nog bezig: geen dubbele vensters
-  seamless.busy = true;
-  try { await seamlessRound(); } finally { seamless.busy = false; }
-}
-async function seamlessRound() {
-  const vmId = seamless.vm;
+async function seamlessWindows(vmId) {
   let st;
   try { st = await invoke('seamless_state', { id: vmId }); } catch { st = { active: false, windows: [] }; }
-  if (seamless.vm !== vmId) return;
-  const T = window.__TAURI__;
-  const W = T?.webviewWindow?.WebviewWindow;
-  const { LogicalPosition, LogicalSize } = T?.dpi ?? {};
-  if (!st.active) {
-    // Nooit een agent gezien na een paar seconden: knop weer uit, met uitleg.
-    // Was hij er wel (b.v. even afgemeld in de VM), dan stil blijven wachten.
-    if (!seamless.seen && Date.now() - seamless.started > 4000) {
-      seamlessStop();
-      toast('YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit (Linux: yorvm-check.sh) om te zien wat ontbreekt.', true);
-    }
-    return;
-  }
-  if (!seamless.seen) {
-    // Eerste vensters van de VM: het hoofdvenster opzij, zodat ze vrij op je bureaublad staan.
-    toast('Seamless staat aan. Seamless uit: open YorVM via de taakbalk en klik nogmaals op Seamless.');
-    setTimeout(() => window.__TAURI__?.window?.getCurrentWindow?.().minimize().catch(() => {}), 600);
-  }
-  seamless.seen = true;
-  const seen = new Set();
-  // De titel komt als "t" binnen (kort, zoals de agent hem stuurt).
   for (const g of st.windows) g.title = g.t ?? g.title ?? '';
-  // Linkerbovenhoek van het werkgebied (taakbalk links of boven).
-  const ox = window.screen.availLeft || 0, oy = window.screen.availTop || 0;
-  for (const g of st.windows) {
-    seen.add(g.id);
-    const old = seamless.wins.get(g.id);
-    const label = seamlessLabel(vmId, g.id);
-    if (!old) {
-      const w = new W(label, {
-        url: `seamless.html?vm=${encodeURIComponent(vmId)}&x=${g.x}&y=${g.y}&t=${encodeURIComponent(g.title || 'VM')}`,
-        title: g.title || 'VM', x: g.x + ox, y: g.y + oy, width: g.w, height: g.h,
-        decorations: false, resizable: false, shadow: false,
-        // Vensters zonder titel (de taakbalk van de VM, menu's, meldingen) krijgen
-        // geen eigen knop in je taakbalk; alleen echte programmavensters wel.
-        skipTaskbar: !g.title || /^(Taakbalk|Taskbar)$/i.test(g.title),
-      });
-      w.once('tauri://destroyed', () => seamless.wins.delete(g.id));
-      seamless.wins.set(g.id, { w, g });
-      continue;
-    }
-    const p = old.g;
-    if (p.x !== g.x || p.y !== g.y) { old.w.setPosition(new LogicalPosition(g.x + ox, g.y + oy)).catch(() => {}); T.event.emitTo(label, 'seamless-pos', { x: g.x, y: g.y }).catch(() => {}); }
-    if (p.w !== g.w || p.h !== g.h) old.w.setSize(new LogicalSize(g.w, g.h)).catch(() => {});
-    if (p.title !== g.title) old.w.setTitle(g.title || 'VM').catch(() => {});
-    old.g = g;
-  }
-  for (const [id, o] of seamless.wins) if (!seen.has(id)) { o.w.close().catch(() => {}); seamless.wins.delete(id); }
+  return st;
 }
+// Alleen echte programmavensters: met titel, niet de taakbalk van de VM.
+function pullable(g) {
+  return g.title && !/^(Taakbalk|Taskbar|Program Manager)$/i.test(g.title) && g.w >= 80 && g.h >= 60;
+}
+async function seamlessTick() {
+  if (seamless.busy || !seamless.vm) return;
+  seamless.busy = true;
+  try {
+    const vmId = seamless.vm;
+    const st = await seamlessWindows(vmId);
+    if (seamless.vm !== vmId) return;
+    const T = window.__TAURI__;
+    const { LogicalSize } = T?.dpi ?? {};
+    const byId = new Map(st.windows.map((g) => [g.id, g]));
+    for (const [id, o] of seamless.wins) {
+      const g = byId.get(id);
+      // Venster in de VM gesloten (of agent weg): ook op je bureaublad sluiten.
+      if (!g) { if (st.active) { o.w.close().catch(() => {}); seamless.wins.delete(id); } continue; }
+      const p = o.g;
+      if (p.x !== g.x || p.y !== g.y) T.event.emitTo(seamlessLabel(vmId, id), 'seamless-pos', { x: g.x, y: g.y }).catch(() => {});
+      if (p.w !== g.w || p.h !== g.h) o.w.setSize(new LogicalSize(g.w, g.h)).catch(() => {});
+      if (p.title !== g.title) o.w.setTitle(g.title).catch(() => {});
+      o.g = g;
+    }
+    await seamlessDropBack();
+    if (!seamless.wins.size) seamlessStop();
+  } finally { seamless.busy = false; }
+}
+// Terug in de VM slepen: laat je een losgetrokken venster los boven het scherm
+// van de VM in YorVM, dan gaat het terug (het losse venster sluit).
+async function seamlessDropBack() {
+  const me = window.__TAURI__?.window?.getCurrentWindow?.();
+  const el = $('screen');
+  if (!me || !el || !el.offsetParent) return;
+  let f, origin;
+  try { f = await me.scaleFactor(); origin = await me.innerPosition(); if (await me.isMinimized()) return; } catch { return; }
+  const r = el.getBoundingClientRect();
+  const box = { l: origin.x + r.left * f, t: origin.y + r.top * f, r: origin.x + r.right * f, b: origin.y + r.bottom * f };
+  for (const [id, o] of seamless.wins) {
+    let p, sz;
+    try { p = await o.w.outerPosition(); sz = await o.w.outerSize(); } catch { continue; }
+    const cx = p.x + sz.width / 2, ty = p.y + 12 * f; // midden van de titelbalk
+    const inside = cx > box.l && cx < box.r && ty > box.t && ty < box.b;
+    const pos = `${p.x},${p.y}`;
+    const moved = pos !== o.lastPos;
+    o.lastPos = pos;
+    if (!inside) { o.wasOutside = true; o.insideSince = 0; continue; }
+    if (!o.wasOutside) continue; // staat er nog van bij het lostrekken
+    if (moved || !o.insideSince) { o.insideSince = Date.now(); continue; }
+    if (Date.now() - o.insideSince > 600) {
+      o.w.close().catch(() => {});
+      seamless.wins.delete(id);
+      toast(`"${o.g.title}" staat weer alleen in de VM.`);
+    }
+  }
+}
+function seamlessPull(vmId, g) {
+  const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
+  if (!W) { toast('Vensters lostrekken werkt niet in deze versie.', true); return; }
+  if (seamless.vm && seamless.vm !== vmId) seamlessStop();
+  if (seamless.wins.has(g.id)) { seamless.wins.get(g.id).w.setFocus().catch(() => {}); return; }
+  const label = seamlessLabel(vmId, g.id);
+  // Zonder eigen rand: de titelbalk en knoppen die je ziet zijn die van het
+  // programma in de VM zelf, en ze werken ook zo (sluiten sluit het programma,
+  // maximaliseren vult het VM-scherm). Slepen aan die titelbalk verplaatst het
+  // venster op je eigen bureaublad (zie seamless.js).
+  const w = new W(label, {
+    url: `seamless.html?vm=${encodeURIComponent(vmId)}&x=${g.x}&y=${g.y}&t=${encodeURIComponent(g.title)}`,
+    title: g.title, width: g.w, height: g.h, resizable: false, center: true, decorations: false,
+  });
+  w.once('tauri://destroyed', () => { seamless.wins.delete(g.id); updateSeamlessButton(); });
+  w.once('tauri://error', (e) => toast(`Venster lostrekken mislukt: ${e.payload}`, true));
+  seamless.wins.set(g.id, { w, g, wasOutside: false, insideSince: 0, lastPos: '' });
+  seamless.vm = vmId;
+  if (!seamless.timer) seamless.timer = setInterval(seamlessTick, 50);
+  updateSeamlessButton();
+}
+function updateSeamlessButton() {
+  const n = seamless.wins.size;
+  $('s-seamless').classList.toggle('on', n > 0);
+  $('s-seamless').textContent = n ? `Venster lostrekken (${n})` : 'Venster lostrekken';
+}
+// Alle losgetrokken vensters terugsturen.
 function seamlessStop() {
   clearInterval(seamless.timer);
   seamless.timer = null;
   for (const o of seamless.wins.values()) o.w.close().catch(() => {});
   seamless.wins.clear();
   seamless.vm = null;
-  $('s-seamless').classList.remove('on');
-  $('screen-card').classList.remove('seamless-on');
-  releaseCapture();
-  // Resolutie weer laten volgen met het vak in de app.
-  // Het scherm in de app opnieuw verbinden: na seamless nam de bestaande
-  // verbinding geen muis meer aan (opnieuw verbinden loste dat altijd op).
+  updateSeamlessButton();
+}
+$('s-seamless').onclick = async () => {
   const vm = current();
-  if (rfb && vm?.running) {
-    try { rfb.disconnect(); } catch { /* al dicht */ }
-    rfb = null; rfbKey = null;
-    setTimeout(() => { if (current()?.id === vm.id) updateScreen(current()); }, 300);
+  if (!vm?.running) return;
+  const st = await seamlessWindows(vm.id);
+  const list = $('pull-list');
+  list.replaceChildren();
+  if (!st.active) {
+    list.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit (Linux: yorvm-check.sh) om te zien wat ontbreekt.' }));
+  } else {
+    const wins = st.windows.filter(pullable);
+    if (!wins.length) list.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Er staat geen programmavenster open in de VM.' }));
+    for (const g of wins) {
+      const out = seamless.wins.has(g.id);
+      const row = document.createElement('div');
+      row.className = 'row pull-row';
+      row.append(Object.assign(document.createElement('span'), { textContent: g.title, className: 'grow' }));
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: out ? 'mini' : 'mini primary', textContent: out ? 'Terugsturen' : 'Lostrekken' });
+      b.onclick = () => {
+        if (out) { seamless.wins.get(g.id)?.w.close().catch(() => {}); } else { seamlessPull(vm.id, g); }
+        $('pull-dialog').close();
+      };
+      row.append(b);
+      list.append(row);
+    }
   }
-}
-// Tijdens seamless: de VM krijgt de resolutie van je scherm, zodat elk venster
-// en de taakbalk van de VM op dezelfde plek op je bureaublad staan.
-function seamlessMatchScreen(report = false) {
-  if (!rfb) return;
-  rfb.resizeSession = false;
-  // Het werkgebied van je scherm (zonder je eigen taakbalk): zo staat de
-  // taakbalk van de VM net boven die van jou en niet eronder verstopt.
-  const w = Math.floor(window.screen.availWidth), h = Math.floor(window.screen.availHeight);
-  if (!rfb._supportsSetDesktopSize) {
-    if (report) toast('Deze VM kan haar resolutie niet aanpassen aan je scherm; de vensters kunnen daardoor verschoven staan.', true);
-    return;
-  }
-  // Via de gewone weg van noVNC (zoals automatische resolutie), met je scherm als maat.
-  rfb._pendingRemoteResize = false;
-  rfb._lastResize = 0;
-  const orig = rfb._screenSize;
-  rfb._screenSize = () => ({ w, h });
-  rfb._resizeSession = true;
-  try { rfb._requestRemoteResize(); } finally { rfb._screenSize = orig; rfb._resizeSession = false; }
-  if (report) {
-    setTimeout(() => {
-      if (seamless.vm && rfb && (rfb._fbWidth !== w || rfb._fbHeight !== h)) {
-        toast(`De VM bleef op ${rfb._fbWidth}x${rfb._fbHeight} in plaats van ${w}x${h} (je scherm); de vensters staan daardoor niet op de juiste plek.`, true);
-      }
-    }, 4000);
-  }
-}
-$('seamless-off')?.addEventListener('click', () => seamlessStop());
-$('s-seamless').onclick = () => {
-  if (seamless.vm) { seamlessStop(); return; }
-  if (!window.__TAURI__?.webviewWindow) { toast('Seamless werkt niet in deze versie.', true); return; }
-  seamless.vm = selected;
-  seamless.seen = false;
-  seamless.started = Date.now();
-  $('s-seamless').classList.add('on');
-  $('screen-card').classList.add('seamless-on');
-  seamlessMatchScreen();
-  // Nog eens na het verbergen en minimaliseren (die kunnen een resize uitlokken).
-  setTimeout(() => seamlessMatchScreen(true), 1500);
-  seamlessTick();
-  // Vaak genoeg om een versleept venster vlot te volgen (de agent meldt 30x per seconde).
-  seamless.timer = setInterval(seamlessTick, 33);
+  $('pull-all-back').hidden = !seamless.wins.size;
+  $('pull-dialog').showModal();
 };
+$('pull-all-back')?.addEventListener('click', () => { seamlessStop(); $('pull-dialog').close(); });
+$('pull-close')?.addEventListener('click', () => $('pull-dialog').close());
 
 // ---------- Extra schermen (scherm 2 en verder) ----------
 // Elk extra scherm heeft een eigen VNC-server in QEMU (eigen uitgang van de
@@ -1372,8 +1382,6 @@ function refitScreen() {
   clearTimeout(refitTimer);
   refitTimer = setTimeout(() => {
     if (!rfb) return;
-    // Tijdens seamless volgt de VM je scherm, niet het (verborgen) vak in de app.
-    if (seamless.vm) return;
     const vm = current();
     rfb.scaleViewport = true;
     if (vm?.auto_resize) { rfb.resizeSession = false; rfb.resizeSession = true; }

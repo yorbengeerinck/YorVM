@@ -79,12 +79,11 @@
             <button id="s-clip" class="mini">Klembord</button>
             <button id="s-meter" class="mini">Meting</button>
             <button id="s-cad" class="mini">Ctrl+Alt+Del</button>
-            <button id="s-seamless" class="mini">Seamless</button>
+            <button id="s-seamless" class="mini" title="Een programmavenster uit de VM als eigen venster op je bureaublad zetten">Venster lostrekken</button>
             <button id="s-full" class="mini">Volledig scherm</button>
           </span>
         </div>
         <div id="meter" class="meter hidden" title="Klik om de laatste metingen te kopiëren"></div>
-        <div class="seamless-note">Seamless staat aan: de vensters van de VM staan op je bureaublad. <button type="button" class="mini" id="seamless-off">Seamless uit</button></div>
         <div id="screens-row" class="screens-row">
           <div id="screen" class="screen"></div>
           <div id="extra-screens" class="extra-screens"></div>
@@ -368,6 +367,16 @@
       <label>Gebruikersnaam in de VM <input id="ssh-user" autocomplete="off" spellcheck="false" pattern="[a-z_][a-z0-9_\-]*" maxlength="32" required></label>
       <p id="ssh-error" class="error"></p>
       <div class="row end"><button type="button" class="cancel">Annuleren</button><button class="primary">Openen</button></div>
+    </form>
+  </dialog>
+
+  <!-- Venster uit de VM lostrekken -->
+  <dialog id="pull-dialog">
+    <form method="dialog" onsubmit="return false">
+      <h2>Venster lostrekken</h2>
+      <p class="muted small">Kies een programmavenster uit de VM. Het wordt een eigen venster op je bureaublad dat je vrij kunt verplaatsen; de VM zelf blijft in YorVM staan. Sluit het venster om het terug te sturen.</p>
+      <div id="pull-list"></div>
+      <div class="row end"><button type="button" id="pull-all-back" hidden>Alles terugsturen</button><button type="button" id="pull-close">Sluiten</button></div>
     </form>
   </dialog>
 

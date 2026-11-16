@@ -21,7 +21,11 @@ let want = { x: Number(params.get('x')) || 0, y: Number(params.get('y')) || 0 };
 document.title = params.get('t') || 'VM';
 let rfb = null;
 
+// vol=1: dit venster toont het hele scherm van de VM (de vorm van het venster
+// snijdt de vensters van de VM eruit); dan valt er niets te verschuiven.
+const whole = params.get('vol') === '1';
 function place() {
+  if (whole) return;
   const d = rfb?._display;
   if (!d || !d._viewportLoc) return;
   const dx = want.x - d._viewportLoc.x;
@@ -37,13 +41,42 @@ async function connect() {
   rfb = new RFB(document.getElementById('screen'), `ws://127.0.0.1:${vnc.ws_port}`, { credentials: { password: vnc.password } });
   rfb.scaleViewport = false;
   rfb.resizeSession = false;
-  rfb.clipViewport = true;
+  rfb.clipViewport = !whole;
   rfb.focusOnClick = true;
   rfb.addEventListener('credentialsrequired', () => rfb.sendCredentials({ password: vnc.password }));
   rfb.addEventListener('connect', () => setTimeout(place, 50));
   // De viewport volgt de grootte van het venster; na een resize opnieuw plaatsen.
   new ResizeObserver(() => setTimeout(place, 0)).observe(document.getElementById('screen'));
   setInterval(place, 500);
+}
+
+// Titelbalk van het programma (bovenste strook, zonder de knoppen rechts):
+// slepen verplaatst dit venster op je eigen bureaublad in plaats van het
+// programma in de VM. Een gewone klik (zonder slepen) gaat wel naar de VM,
+// zodat tabbladen en menu's in de titelbalk blijven werken.
+if (!whole) {
+  const strip = document.createElement('div');
+  strip.style.cssText = 'position:fixed;left:0;top:0;right:150px;height:34px;z-index:10;';
+  document.body.append(strip);
+  let down = null;
+  const toVm = (e, mask) => {
+    const loc = rfb?._display?._viewportLoc;
+    if (!rfb?._sock || !loc) return;
+    try { RFB.messages.pointerEvent(rfb._sock, Math.round(loc.x + e.clientX), Math.round(loc.y + e.clientY), mask); } catch { /* verbinding weg */ }
+  };
+  strip.addEventListener('mousedown', (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; });
+  strip.addEventListener('mousemove', (e) => {
+    if (down && (Math.abs(e.clientX - down.x) > 4 || Math.abs(e.clientY - down.y) > 4)) {
+      down = null;
+      window.__TAURI__.window.getCurrentWindow().startDragging().catch(() => {});
+    } else if (!down) toVm(e, 0);
+  });
+  strip.addEventListener('mouseup', (e) => {
+    if (!down || e.button !== 0) return;
+    down = null;
+    toVm(e, 1); toVm(e, 0);
+  });
+  strip.addEventListener('mouseleave', () => { down = null; });
 }
 
 listen('seamless-pos', (e) => { want = { x: e.payload.x, y: e.payload.y }; place(); });

@@ -1202,6 +1202,71 @@ async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
     .await
 }
 
+/// Seamless: het venster uitsnijden in de vorm van de vensters van de VM
+/// (rechthoeken x, y, breedte, hoogte in logische pixels tegenover het venster).
+/// Buiten die vorm bestaat het venster niet: geen beeld en geen muis. Geeft
+/// `false` waar dit niet kan (nu alleen Windows); de app valt dan terug op een
+/// venster per VM-venster.
+#[tauri::command]
+fn set_window_region(app: tauri::AppHandle, label: String, rects: Vec<[i32; 4]>) -> bool {
+    let Some(w) = app.get_webview_window(&label) else { return false };
+    #[cfg(windows)]
+    {
+        let Ok(hwnd) = w.hwnd() else { return false };
+        let scale = w.scale_factor().unwrap_or(1.0);
+        winregion::apply(hwnd.0 as usize, &rects, scale)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (w, rects);
+        false
+    }
+}
+
+#[cfg(windows)]
+mod winregion {
+    use std::ffi::c_void;
+
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn CreateRectRgn(l: i32, t: i32, r: i32, b: i32) -> *mut c_void;
+        fn CombineRgn(dst: *mut c_void, a: *mut c_void, b: *mut c_void, mode: i32) -> i32;
+        fn DeleteObject(o: *mut c_void) -> i32;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SetWindowRgn(hwnd: *mut c_void, rgn: *mut c_void, redraw: i32) -> i32;
+    }
+    const RGN_OR: i32 = 2;
+
+    pub fn apply(hwnd: usize, rects: &[[i32; 4]], scale: f64) -> bool {
+        let px = |v: i32, up: bool| -> i32 {
+            let f = v as f64 * scale;
+            if up { f.ceil() as i32 } else { f.floor() as i32 }
+        };
+        unsafe {
+            // Leeg begin; zonder vensters is het hele venster onzichtbaar.
+            let total = CreateRectRgn(0, 0, 0, 0);
+            if total.is_null() {
+                return false;
+            }
+            for r in rects.iter().take(256) {
+                let one = CreateRectRgn(px(r[0], false), px(r[1], false), px(r[0] + r[2], true), px(r[1] + r[3], true));
+                if !one.is_null() {
+                    CombineRgn(total, total, one, RGN_OR);
+                    DeleteObject(one);
+                }
+            }
+            // Na SetWindowRgn is de regio van Windows: niet zelf vrijgeven.
+            if SetWindowRgn(hwnd as *mut c_void, total, 1) == 0 {
+                DeleteObject(total);
+                return false;
+            }
+            true
+        }
+    }
+}
+
 /// Sluiten geannuleerd: VM's mogen weer starten.
 #[tauri::command]
 fn cancel_quit(app: tauri::AppHandle) {
@@ -1632,7 +1697,7 @@ fn main() {
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, host_pci, pci_bind_commands, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, set_screen_mode, open_ssh, stop_all, cancel_quit, running_count, quit_app
+            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, set_window_region, set_screen_mode, open_ssh, stop_all, cancel_quit, running_count, quit_app
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
