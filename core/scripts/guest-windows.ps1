@@ -162,7 +162,7 @@ public static class Seamless {
   public static string Snapshot() {
     var items = new List<string>();
     EnumWindows((h, l) => {
-      if (items.Count >= 96 || !IsWindowVisible(h) || IsIconic(h)) return true;
+      if (items.Count >= 256 || !IsWindowVisible(h) || IsIconic(h)) return true;
       var cls = new StringBuilder(256); GetClassName(h, cls, 256);
       string c = cls.ToString();
       if (c == "Progman" || c == "WorkerW") return true;              // bureaublad van de VM

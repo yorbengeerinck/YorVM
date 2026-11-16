@@ -10,7 +10,7 @@ datum), mislukt komt in docs/FOUTEN.md.
 | Waar | Script | Wat het controleert |
 |---|---|---|
 | Op je pc | `powershell -ExecutionPolicy Bypass -File scripts\test-alles.ps1` | automatische tests, meegeleverde QEMU met de patches (TPM, refresh=N), REST-API (ook weigeren zonder token), toegang op afstand (TLS, vingerafdruk, token), schermen van draaiende VM's. Rapport: `diagnose\test-alles.txt` |
-| In een Windows-VM | `Controleer YorVM.cmd` op het YorVM-station | drivers (GPU, serieel, netwerk, balloon), klembord, taken, timer, seamless-agent, logboek, gedeelde mappen, resolutie. Rapport: `YorVM-controle.txt` op het bureaublad |
+| In een Windows-VM | `Controleer YorVM.cmd` op het YorVM-station | drivers (GPU, serieel, netwerk, balloon), klembord, taken, timer, seamless-agent (en of die bijgewerkt is), logboek, gedeelde mappen, resolutie. Rapport: `YorVM-controle.txt` op het bureaublad |
 | In een Linux-VM | `sh /media/$USER/YORVMTOOLS/yorvm-check.sh` | virtio-gpu, klembord, seamless (poort, agent, X11, x11-utils), schermen, gedeelde mappen, guest-agent |
 
 Afspraak: elke nieuwe functie krijgt een controle in het passende script en een
@@ -18,7 +18,7 @@ regel in deze lijst. Een FOUT in een script is een open taak.
 
 ## 0. Voorbereiding
 
-1. Geautomatiseerde tests van de kern (ongeveer 90 tests, ook TLS-tunnel,
+1. Geautomatiseerde tests van de kern (ongeveer 97 tests, ook TLS-tunnel,
    PCI-scan en seamless-lezer):
    ```
    cd C:\Users\yorbe\Desktop\YorVM
@@ -83,22 +83,25 @@ behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
 ## 4. Golf 4
 
 ### 4a. Venster lostrekken en Seamless (Windows-VM)
-Voorwaarde: "Controleer YorVM.cmd" in de VM is helemaal OK (ook "Resolutie volgt YorVM (dienst)").
+Status: ✅ getest op 16 nov. 2026 (laptop en Q24G2), na de fouten F52 tot F56.
+Voorwaarde: "Controleer YorVM.cmd" in de VM is helemaal OK, ook "Resolutie volgt YorVM (dienst)" en "Seamless-agent bijgewerkt (menu's, dialogen)".
 
 Venster lostrekken (een programma):
-1. Open Kladblok in de VM. Klik "Venster lostrekken", kies Kladblok, klik Lostrekken. Verwacht: Kladblok als eigen venster op je bureaublad, met een eigen knop in je taakbalk; de VM blijft in YorVM.
-2. Sleep aan de titelbalk naar je tweede scherm. Typ erin, klik op een tabblad. Verwacht: werkt, het beeld verschuift niet.
-3. Maximaliseren: vult het VM-scherm. Kruisje: Kladblok sluit in de VM en het losse venster verdwijnt.
-4. In het losgetrokken Kladblok: Bestand > Openen, kies een bestand, klik Openen. Verwacht: het menu en het dialoogvenster verschijnen naast Kladblok op je bureaublad, zijn klikbaar en verdwijnen na Openen.
-5. Laat het venster een tijd stilstaan boven het VM-scherm in YorVM (YorVM gemaximaliseerd erachter). Verwacht: het blijft los.
-6. Sleep het venster van je bureaublad naar het VM-scherm in YorVM en laat los. Verwacht: na ongeveer een derde seconde terug in de VM.
+1. Open Kladblok in de VM. Klik "Venster lostrekken", kies Kladblok, klik Lostrekken. Verwacht: Kladblok als eigen venster met een eigen knop in je taakbalk, op je andere scherm of naast YorVM, nooit boven het VM-scherm in YorVM. Is er geen plek, dan gaat YorVM zelf naar de taakbalk.
+2. Sleep aan de titelbalk naar een ander scherm. Typ erin, klik op een tabblad. Verwacht: werkt, het beeld verschuift niet.
+3. Bestand > Openen, kies een bestand, klik Openen. Verwacht: menu en dialoogvenster verschijnen naast Kladblok, zijn klikbaar en verdwijnen na Openen.
+4. Werk een minuut lang veel in het losse venster (menu's, tooltips, typen, ander programma in de VM openen). Verwacht: het venster blijft los (F56).
+5. Klik intussen in het VM-scherm in YorVM (b.v. op Start). Verwacht: het startmenu opent en het beeld loopt door, de klok in de VM loopt mee (F54).
+6. Laat het venster stilstaan boven het VM-scherm in YorVM. Verwacht: het blijft los.
+7. Sleep het venster naar het VM-scherm in YorVM en laat los. Verwacht: na ongeveer een derde seconde terug in de VM.
+8. Opnieuw lostrekken, dan "Venster lostrekken" > "Alles terugsturen". Verwacht: muis en beeld in YorVM werken meteen.
+9. Maximaliseren: vult het VM-scherm. Kruisje: Kladblok sluit in de VM en het losse venster verdwijnt.
 
 Seamless (hele VM):
-7. Klik "Seamless". Verwacht: YorVM gaat opzij, het bureaublad van de VM is weg, Kladblok en de taakbalk van de VM staan tussen je eigen vensters; de taakbalk van de VM staat net boven die van jou.
-8. Klik tussen de VM-vensters op je eigen bureaublad of programma's. Verwacht: dat werkt gewoon (je klikt niet in de VM).
-9. Start via de taakbalk van de VM een programma, sleep een VM-venster rond. Verwacht: het nieuwe venster verschijnt, slepen volgt (hooguit een dun randje bij heel snel slepen), nooit een vlak achtergrond van de VM.
-10. Open in Seamless een menu of Bestand > Openen in Kladblok. Verwacht: zichtbaar en klikbaar.
-11. Open YorVM via de taakbalk en klik "Seamless uit". Verwacht: alles terug in het scherm van YorVM, muis en toetsenbord werken daar meteen.
+10. Klik "Seamless", eerst met YorVM op het laptopscherm en daarna op het externe scherm. Verwacht: YorVM gaat opzij, het bureaublad van de VM is weg, de VM-vensters en de taakbalk van de VM staan tussen je eigen vensters; de taakbalk van de VM staat net boven die van jou, op het scherm waar YorVM stond (F53).
+11. Klik tussen de VM-vensters op je eigen bureaublad of programma's. Verwacht: dat werkt gewoon.
+12. Werk een minuut lang: programma's starten, vensters slepen, menu's en Bestand > Openen. Verwacht: alles zichtbaar en klikbaar, de muis valt er niet uit (F55).
+13. Open YorVM via de taakbalk en klik "Seamless uit". Verwacht: alles terug in het scherm van YorVM, muis en toetsenbord werken daar meteen.
 
 ### 4b. Seamless (Linux-VM, X11)
 1. In de VM: `sudo apt install x11-utils`, dan
