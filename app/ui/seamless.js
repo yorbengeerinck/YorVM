@@ -45,6 +45,15 @@ async function connect() {
   rfb.focusOnClick = true;
   rfb.addEventListener('credentialsrequired', () => rfb.sendCredentials({ password: vnc.password }));
   rfb.addEventListener('connect', () => setTimeout(place, 50));
+  // Hele VM (seamless): beeld linksboven en op ware grootte, zodat elk punt in
+  // dit venster precies hetzelfde punt in de VM is (de vorm van het venster
+  // rekent daarmee). noVNC centreert anders een iets kleiner beeld.
+  if (whole) {
+    rfb.background = 'transparent';
+    const pin = () => { if (rfb._canvas) rfb._canvas.style.margin = '0'; };
+    pin();
+    rfb.addEventListener('connect', pin);
+  }
   // De viewport volgt de grootte van het venster; na een resize opnieuw plaatsen.
   new ResizeObserver(() => setTimeout(place, 0)).observe(document.getElementById('screen'));
   setInterval(place, 500);
@@ -54,7 +63,8 @@ async function connect() {
 // slepen verplaatst dit venster op je eigen bureaublad in plaats van het
 // programma in de VM. Een gewone klik (zonder slepen) gaat wel naar de VM,
 // zodat tabbladen en menu's in de titelbalk blijven werken.
-if (!whole) {
+// c=1: dialoog of menu bij een losgetrokken venster; volgt het programma, geen eigen sleepstrook.
+if (!whole && params.get('c') !== '1') {
   const strip = document.createElement('div');
   strip.style.cssText = 'position:fixed;left:0;top:0;right:150px;height:34px;z-index:10;';
   document.body.append(strip);

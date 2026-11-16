@@ -31,6 +31,12 @@ pub struct GuestWindow {
     pub h: u32,
     #[serde(default, rename = "t")]
     pub title: String,
+    /// Hoofdvenster waar dit venster bij hoort (dialoog, menu); 0 = zelf een hoofdvenster.
+    #[serde(default, rename = "o")]
+    pub owner: u64,
+    /// 1 = geen gewoon programmavenster (dialoog, menu, taakbalk): niet los te trekken.
+    #[serde(default, rename = "p")]
+    pub popup: u8,
 }
 
 #[derive(Deserialize)]
@@ -150,6 +156,13 @@ impl Drop for Watcher {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn keeps_owner_and_popup() {
+        let ws = parse_line(r#"{"w":[{"id":5,"x":0,"y":0,"w":400,"h":300,"t":"Openen","o":4,"p":1},{"id":4,"x":0,"y":0,"w":800,"h":600,"t":"Kladblok"}]}"#).unwrap();
+        assert_eq!((ws[0].owner, ws[0].popup), (4, 1));
+        assert_eq!((ws[1].owner, ws[1].popup), (0, 0));
+    }
 
     #[test]
     fn parses_and_cleans() {

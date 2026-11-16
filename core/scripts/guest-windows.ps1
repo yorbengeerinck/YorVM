@@ -155,23 +155,29 @@ public static class Seamless {
     }
     return b.ToString();
   }
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  // Alle zichtbare vensters, ook dialoogvensters (Openen, Opslaan) en menu's:
+  // "o" = het hoofdvenster waar ze bij horen (0 = zelf een hoofdvenster). Zo
+  // kan YorVM ze mee tonen bij een losgetrokken venster en in seamless.
   public static string Snapshot() {
     var items = new List<string>();
     EnumWindows((h, l) => {
-      if (items.Count >= 64 || !IsWindowVisible(h) || IsIconic(h)) return true;
+      if (items.Count >= 96 || !IsWindowVisible(h) || IsIconic(h)) return true;
       var cls = new StringBuilder(256); GetClassName(h, cls, 256);
-      bool tray = cls.ToString() == "Shell_TrayWnd";
-      int ex = GetWindowLong(h, -20);
-      if (!tray && (ex & 0x80) != 0) return true;                 // WS_EX_TOOLWINDOW
-      if (!tray && GetWindow(h, 4) != IntPtr.Zero) return true;   // eigenaar: popup van een ander venster
+      string c = cls.ToString();
+      if (c == "Progman" || c == "WorkerW") return true;              // bureaublad van de VM
+      bool tray = c == "Shell_TrayWnd";
       int cloaked; if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
       RECT r; if (DwmGetWindowAttribute(h, 9, out r, 16) != 0) return true;
       int w = r.R - r.L, hh = r.B - r.T;
       if (w < 2 || hh < 2) return true;
       var t = new StringBuilder(201); GetWindowText(h, t, 201);
-      if (!tray && t.Length == 0) return true;
-      items.Add(string.Format("{{\"id\":{0},\"x\":{1},\"y\":{2},\"w\":{3},\"h\":{4},\"t\":\"{5}\"}}",
-        h.ToInt64(), r.L, r.T, w, hh, Esc(tray ? "Taakbalk" : t.ToString())));
+      IntPtr root = GetAncestor(h, 3);                                  // GA_ROOTOWNER
+      long owner = (root != IntPtr.Zero && root != h) ? root.ToInt64() : 0;
+      int ex = GetWindowLong(h, -20);
+      int pop = ((ex & 0x80) != 0 || owner != 0 || t.Length == 0) ? 1 : 0; // geen gewoon programmavenster
+      items.Add(string.Format("{{\"id\":{0},\"x\":{1},\"y\":{2},\"w\":{3},\"h\":{4},\"t\":\"{5}\",\"o\":{6},\"p\":{7}}}",
+        h.ToInt64(), r.L, r.T, w, hh, Esc(tray ? "Taakbalk" : t.ToString()), owner, tray ? 1 : pop));
       return true;
     }, IntPtr.Zero);
     return "{\"w\":[" + string.Join(",", items) + "]}";

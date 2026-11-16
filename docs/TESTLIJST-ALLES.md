@@ -82,20 +82,23 @@ behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
 
 ## 4. Golf 4
 
-### 4a. Seamless (Windows-VM)
-1. In de VM, als beheerder: "YorVM drivers installeren.cmd" op het YorVM-station
-   opnieuw uitvoeren (registreert de taak "YorVM seamless"). Afmelden en weer
-   aanmelden.
-2. In de VM: `Get-Content C:\ProgramData\YorVM\yorvm-guest.log -Tail 5`.
-   Verwacht: "seamless-agent gestart".
-3. Zet de resolutie van de VM gelijk aan die van je scherm (volledig scherm met
-   automatische resolutie, daarna weer terug). Open Kladblok in de VM.
-4. Knop Seamless. Verwacht: Kladblok en de taakbalk van de VM verschijnen als
-   eigen vensters op je bureaublad, op dezelfde plek. Sleep Kladblok aan de
-   titelbalk: het venster op je bureaublad volgt. Sluit Kladblok in de VM: het
-   venster verdwijnt.
-5. Nogmaals Seamless: alle vensters sluiten.
-6. Seamless in een VM zonder agent: na een paar seconden de uitleg en de knop gaat weer uit.
+### 4a. Venster lostrekken en Seamless (Windows-VM)
+Voorwaarde: "Controleer YorVM.cmd" in de VM is helemaal OK (ook "Resolutie volgt YorVM (dienst)").
+
+Venster lostrekken (een programma):
+1. Open Kladblok in de VM. Klik "Venster lostrekken", kies Kladblok, klik Lostrekken. Verwacht: Kladblok als eigen venster op je bureaublad, met een eigen knop in je taakbalk; de VM blijft in YorVM.
+2. Sleep aan de titelbalk naar je tweede scherm. Typ erin, klik op een tabblad. Verwacht: werkt, het beeld verschuift niet.
+3. Maximaliseren: vult het VM-scherm. Kruisje: Kladblok sluit in de VM en het losse venster verdwijnt.
+4. In het losgetrokken Kladblok: Bestand > Openen, kies een bestand, klik Openen. Verwacht: het menu en het dialoogvenster verschijnen naast Kladblok op je bureaublad, zijn klikbaar en verdwijnen na Openen.
+5. Laat het venster een tijd stilstaan boven het VM-scherm in YorVM (YorVM gemaximaliseerd erachter). Verwacht: het blijft los.
+6. Sleep het venster van je bureaublad naar het VM-scherm in YorVM en laat los. Verwacht: na ongeveer een derde seconde terug in de VM.
+
+Seamless (hele VM):
+7. Klik "Seamless". Verwacht: YorVM gaat opzij, het bureaublad van de VM is weg, Kladblok en de taakbalk van de VM staan tussen je eigen vensters; de taakbalk van de VM staat net boven die van jou.
+8. Klik tussen de VM-vensters op je eigen bureaublad of programma's. Verwacht: dat werkt gewoon (je klikt niet in de VM).
+9. Start via de taakbalk van de VM een programma, sleep een VM-venster rond. Verwacht: het nieuwe venster verschijnt, slepen volgt (hooguit een dun randje bij heel snel slepen), nooit een vlak achtergrond van de VM.
+10. Open in Seamless een menu of Bestand > Openen in Kladblok. Verwacht: zichtbaar en klikbaar.
+11. Open YorVM via de taakbalk en klik "Seamless uit". Verwacht: alles terug in het scherm van YorVM, muis en toetsenbord werken daar meteen.
 
 ### 4b. Seamless (Linux-VM, X11)
 1. In de VM: `sudo apt install x11-utils`, dan
