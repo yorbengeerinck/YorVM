@@ -684,3 +684,9 @@ Nog te doen: menu's in Seamless werden in die test afgesneden. Dat hoort de nieu
 Symptoom: na een tweede keer lostrekken bleef het VM-scherm in het hoofdvenster stilstaan. De klok in de VM bleef op 21:19 staan terwijl de pc al 21:35 aanwees. Klikken leek niets te doen, ook niet na "Alles terugsturen". Door Claude nagespeeld met computer use op de laptop.
 Oorzaak: het beeld bevroor, niet de muis. noVNC tekent JPEG-stukjes in volgorde, en een stukje dat niet laadt (geen load-gebeurtenis, een fout of een verkeerde maat) legde de hele tekenwachtrij voor altijd stil. Zolang die wachtrij wacht, vraagt noVNC geen nieuw beeld meer. Daarnaast konden onzichtbare titelloze vensters van Windows in de VM als "menu" worden meegenomen en als groot venster boven YorVM komen te liggen.
 Oplossing: vendor/novnc/core/display.js slaat een stukje over na een fout, bij een verkeerde maat of na 1 s, zodat het beeld altijd doorloopt. Na lostrekken (Alles terugsturen of het laatste venster terug) verbindt het scherm in YorVM opnieuw, net als na Seamless. Titelloze vensters zonder eigenaar tellen alleen als menu als ze na het lostrekken verschenen en niet groter zijn dan het programma.
+
+## F55. Seamless: na enkele seconden geen muis meer (2026-11-16)
+
+Symptoom: in Seamless werkte de muis eerst goed, maar binnen enkele seconden kwam hij niet meer in de VM-vensters.
+Oorzaak (waarschijnlijk): het scherm in het hoofdvenster verbond opnieuw terwijl Seamless aanstond, bijvoorbeeld na lostrekken (F54) of bij het verversen. Een nieuwe verbinding kreeg weer "resolutie volgt het vak". Het hoofdvenster staat dan geminimaliseerd, dus de VM werd naar een kleine maat gezet. Daardoor klopten de vensters en de uitgesneden vorm niet meer met waar je muis stond.
+Oplossing: tijdens Seamless volgt een nieuwe verbinding het vak niet en vraagt ze opnieuw de maat van het werkgebied. Seamless starten stuurt losgetrokken vensters terug zonder het scherm opnieuw te verbinden.

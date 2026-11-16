@@ -998,7 +998,7 @@ function updateScreen(vm) {
 // vrij kunt verplaatsen. Het toont het stuk van het VM-scherm waar dat venster
 // staat. Sluit je het (of klik je op Terugsturen), dan is het weer alleen in de VM.
 // De agent in de VM meldt waar de vensters staan.
-const seamless = { vm: null, timer: null, wins: new Map(), busy: false };
+const seamless = { vm: null, timer: null, wins: new Map(), busy: false, known: new Set(), lastIds: new Set() };
 function seamlessLabel(vmId, id) {
   return `scherm-sw${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${id}`;
 }
@@ -1006,6 +1006,7 @@ async function seamlessWindows(vmId) {
   let st;
   try { st = await invoke('seamless_state', { id: vmId }); } catch { st = { active: false, windows: [] }; }
   for (const g of st.windows) g.title = g.t ?? g.title ?? '';
+  if (st.active) seamless.lastIds = new Set(st.windows.map((g) => g.id));
   return st;
 }
 // Alleen echte programmavensters: met titel, niet de taakbalk van de VM.
@@ -1015,10 +1016,15 @@ function pullable(g) {
 // Dialoogvensters (Openen, Opslaan) en menu's van een losgetrokken programma
 // horen erbij: eigen venster van het programma, of een titelloos venster dat
 // over het programma valt (menu, keuzelijst).
+// Een titelloos venster zonder eigenaar telt alleen als het pas na het
+// lostrekken verscheen en niet groter is dan het programma: Windows heeft
+// altijd onzichtbare titelloze vensters (b.v. over het hele scherm) die anders
+// als groot venster over YorVM kwamen te liggen en de klikken opvingen (F54).
 function belongsTo(g, parents) {
   if (g.o && parents.has(g.o)) return g.o;
-  if (g.o || g.title) return null;
+  if (g.o || g.title || seamless.known.has(g.id)) return null;
   for (const [id, pg] of parents) {
+    if (g.w * g.h > pg.w * pg.h) continue;
     if (g.x < pg.x + pg.w && g.x + g.w > pg.x && g.y < pg.y + pg.h && g.y + g.h > pg.y) return id;
   }
   return null;
@@ -1144,6 +1150,9 @@ function seamlessPull(vmId, g) {
   w.once('tauri://destroyed', () => { seamless.wins.delete(g.id); updateSeamlessButton(); });
   w.once('tauri://error', (e) => toast(`Venster lostrekken mislukt: ${e.payload}`, true));
   seamless.wins.set(g.id, { w, g, born: Date.now() });
+  // Vensters die er al waren bij het eerste lostrekken zijn geen menu's of
+  // dialogen van het programma.
+  if (![...seamless.wins.values()].some((o) => !o.parent && o.g.id !== g.id)) seamless.known = new Set([...seamless.lastIds].filter((id) => id !== g.id));
   seamless.vm = vmId;
   if (!seamless.timer) seamless.timer = setInterval(seamlessTick, 50);
   updateSeamlessButton();
@@ -1161,6 +1170,18 @@ function seamlessStop() {
   seamless.wins.clear();
   seamless.vm = null;
   updateSeamlessButton();
+  reconnectScreen();
+}
+// Scherm in de app opnieuw verbinden (na lostrekken of seamless), zodat beeld,
+// muis en resolutie zeker weer van dit venster zijn.
+function reconnectScreen() {
+  releaseCapture();
+  const vm = current();
+  if (rfb && vm?.running) {
+    try { rfb.disconnect(); } catch { /* al dicht */ }
+    rfb = null; rfbKey = null;
+    setTimeout(() => { if (current()?.id === vm.id) updateScreen(current()); }, 300);
+  }
 }
 $('s-seamless').onclick = async () => {
   const vm = current();
@@ -1289,14 +1310,8 @@ function fullStop() {
   ov?.close().catch(() => {});
   $('s-full-seamless').classList.remove('on');
   $('screen-card').classList.remove('seamless-on');
-  releaseCapture();
   // Scherm in de app opnieuw verbinden: de resolutie volgt dan weer het vak.
-  const vm = current();
-  if (rfb && vm?.running) {
-    try { rfb.disconnect(); } catch { /* al dicht */ }
-    rfb = null; rfbKey = null;
-    setTimeout(() => { if (current()?.id === vm.id) updateScreen(current()); }, 300);
-  }
+  reconnectScreen();
 }
 $('s-full-seamless').onclick = () => (full.vm ? fullStop() : fullStart());
 $('seamless-off')?.addEventListener('click', () => fullStop());
