@@ -1029,6 +1029,8 @@ async function seamlessRound() {
   const seen = new Set();
   // De titel komt als "t" binnen (kort, zoals de agent hem stuurt).
   for (const g of st.windows) g.title = g.t ?? g.title ?? '';
+  // Linkerbovenhoek van het werkgebied (taakbalk links of boven).
+  const ox = window.screen.availLeft || 0, oy = window.screen.availTop || 0;
   for (const g of st.windows) {
     seen.add(g.id);
     const old = seamless.wins.get(g.id);
@@ -1036,18 +1038,18 @@ async function seamlessRound() {
     if (!old) {
       const w = new W(label, {
         url: `seamless.html?vm=${encodeURIComponent(vmId)}&x=${g.x}&y=${g.y}&t=${encodeURIComponent(g.title || 'VM')}`,
-        title: g.title || 'VM', x: g.x, y: g.y, width: g.w, height: g.h,
+        title: g.title || 'VM', x: g.x + ox, y: g.y + oy, width: g.w, height: g.h,
         decorations: false, resizable: false, shadow: false,
         // Vensters zonder titel (de taakbalk van de VM, menu's, meldingen) krijgen
         // geen eigen knop in je taakbalk; alleen echte programmavensters wel.
-        skipTaskbar: !g.title,
+        skipTaskbar: !g.title || /^(Taakbalk|Taskbar)$/i.test(g.title),
       });
       w.once('tauri://destroyed', () => seamless.wins.delete(g.id));
       seamless.wins.set(g.id, { w, g });
       continue;
     }
     const p = old.g;
-    if (p.x !== g.x || p.y !== g.y) { old.w.setPosition(new LogicalPosition(g.x, g.y)).catch(() => {}); T.event.emitTo(label, 'seamless-pos', { x: g.x, y: g.y }).catch(() => {}); }
+    if (p.x !== g.x || p.y !== g.y) { old.w.setPosition(new LogicalPosition(g.x + ox, g.y + oy)).catch(() => {}); T.event.emitTo(label, 'seamless-pos', { x: g.x, y: g.y }).catch(() => {}); }
     if (p.w !== g.w || p.h !== g.h) old.w.setSize(new LogicalSize(g.w, g.h)).catch(() => {});
     if (p.title !== g.title) old.w.setTitle(g.title || 'VM').catch(() => {});
     old.g = g;
@@ -1078,7 +1080,9 @@ function seamlessStop() {
 function seamlessMatchScreen(report = false) {
   if (!rfb) return;
   rfb.resizeSession = false;
-  const w = Math.floor(window.screen.width), h = Math.floor(window.screen.height);
+  // Het werkgebied van je scherm (zonder je eigen taakbalk): zo staat de
+  // taakbalk van de VM net boven die van jou en niet eronder verstopt.
+  const w = Math.floor(window.screen.availWidth), h = Math.floor(window.screen.availHeight);
   if (!rfb._supportsSetDesktopSize) {
     if (report) toast('Deze VM kan haar resolutie niet aanpassen aan je scherm; de vensters kunnen daardoor verschoven staan.', true);
     return;
