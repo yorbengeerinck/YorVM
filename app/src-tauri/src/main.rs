@@ -1202,6 +1202,70 @@ async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
     .await
 }
 
+/// Seamless (hele VM): het venster `target` precies over het werkgebied leggen
+/// van het scherm waarop `source` (het hoofdvenster) staat, in fysieke pixels.
+/// Geeft de maat in logische pixels terug (die krijgt de VM). Rekenen in de
+/// webpagina ging mis met twee schermen met een andere schaal (F53).
+#[tauri::command]
+fn seamless_cover(app: tauri::AppHandle, source: String, target: String) -> Option<(u32, u32)> {
+    let src = app.get_webview_window(&source)?;
+    let dst = app.get_webview_window(&target)?;
+    let mon = src.current_monitor().ok().flatten().or_else(|| src.primary_monitor().ok().flatten())?;
+    let area = mon.work_area();
+    let scale = mon.scale_factor();
+    dst.set_position(tauri::PhysicalPosition::new(area.position.x, area.position.y)).ok()?;
+    dst.set_size(tauri::PhysicalSize::new(area.size.width, area.size.height)).ok()?;
+    Some(((area.size.width as f64 / scale).floor() as u32, (area.size.height as f64 / scale).floor() as u32))
+}
+
+/// Venster lostrekken: het nieuwe venster (`w` x `h` logische pixels) ergens
+/// neerzetten waar YorVM niet staat: eerst een ander scherm, dan naast YorVM.
+/// Geeft `false` als er geen vrije plek is (het staat dan midden op het scherm
+/// van YorVM en de app minimaliseert zichzelf).
+#[tauri::command]
+fn seamless_place(app: tauri::AppHandle, source: String, target: String, w: f64, h: f64) -> bool {
+    let (Some(src), Some(dst)) = (app.get_webview_window(&source), app.get_webview_window(&target)) else { return false };
+    let (Ok(p), Ok(sz)) = (src.outer_position(), src.outer_size()) else { return false };
+    let main = (p.x, p.y, p.x + sz.width as i32, p.y + sz.height as i32);
+    let Ok(mons) = app.available_monitors() else { return false };
+    let put = |mon: &tauri::Monitor, x: Option<i32>| {
+        let a = mon.work_area();
+        let s = mon.scale_factor();
+        let (pw, ph) = ((w * s).round() as i32, (h * s).round() as i32);
+        let (ax, ay, aw, ah) = (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32);
+        let x = x.unwrap_or(ax + (aw - pw).max(0) / 2);
+        let y = ay + (ah - ph).max(0) / 2;
+        let _ = dst.set_size(tauri::PhysicalSize::new(pw.max(1) as u32, ph.max(1) as u32));
+        let _ = dst.set_position(tauri::PhysicalPosition::new(x, y));
+    };
+    let center = ((main.0 + main.2) / 2, (main.1 + main.3) / 2);
+    let on = |m: &tauri::Monitor| {
+        let a = m.work_area();
+        center.0 >= a.position.x && center.0 < a.position.x + a.size.width as i32 && center.1 >= a.position.y && center.1 < a.position.y + a.size.height as i32
+    };
+    // 1. Een scherm waar YorVM niet op staat.
+    if let Some(m) = mons.iter().find(|m| !on(m)) {
+        put(m, None);
+        return true;
+    }
+    // 2. Naast YorVM op hetzelfde scherm.
+    if let Some(m) = mons.iter().find(|m| on(m)).or(mons.first()) {
+        let a = m.work_area();
+        let pw = (w * m.scale_factor()).round() as i32;
+        let (l, r) = (a.position.x, a.position.x + a.size.width as i32);
+        if r - main.2 >= pw {
+            put(m, Some(main.2 + (r - main.2 - pw) / 2));
+            return true;
+        }
+        if main.0 - l >= pw {
+            put(m, Some(l + (main.0 - l - pw) / 2));
+            return true;
+        }
+        put(m, None);
+    }
+    false
+}
+
 /// Seamless: het venster uitsnijden in de vorm van de vensters van de VM
 /// (rechthoeken x, y, breedte, hoogte in logische pixels tegenover het venster).
 /// Buiten die vorm bestaat het venster niet: geen beeld en geen muis. Geeft
@@ -1697,7 +1761,7 @@ fn main() {
             detect_installer, list_regions, snapshot_tree, set_encryption,
             list_yornets, create_yornet, update_yornet, delete_yornet, reset_yornets, bridge_info,
             host_usb, usb_live, host_pci, pci_bind_commands, check_update, install_update, host_checks, host_fix, guest_tools_status,
-            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, set_window_region, set_screen_mode, open_ssh, stop_all, cancel_quit, running_count, quit_app
+            run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, set_window_region, seamless_cover, seamless_place, set_screen_mode, open_ssh, stop_all, cancel_quit, running_count, quit_app
         ])
         .build(tauri::generate_context!())
         .expect("YorVM kon niet starten");
