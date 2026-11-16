@@ -1582,7 +1582,8 @@ fn main() {
         // Moet als eerste plugin: een tweede start van YorVM brengt het
         // bestaande venster naar voren in plaats van een extra proces.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.webview_windows().into_values().next() {
+            // Altijd het hoofdvenster, niet een los scherm- of seamless-venster.
+            if let Some(w) = app.get_webview_window("main").or_else(|| app.webview_windows().into_values().next()) {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
@@ -1592,6 +1593,16 @@ fn main() {
         // Sluiten terwijl een VM draait: niet sluiten, maar de app eerst alle
         // VM's laten afsluiten; pas als alles gestopt is gaat YorVM dicht.
         .setup(|app| {
+            // Grootste scherm (in logische pixels) doorgeven aan de kern.
+            if let Ok(mons) = app.handle().available_monitors() {
+                let (mut w, mut h) = (0u32, 0u32);
+                for m in mons {
+                    let f = m.scale_factor().max(1.0);
+                    w = w.max((m.size().width as f64 / f).ceil() as u32);
+                    h = h.max((m.size().height as f64 / f).ceil() as u32);
+                }
+                yorvm_core::qemu::set_host_screen(w, h);
+            }
             restore_window(app.handle());
             Ok(())
         })

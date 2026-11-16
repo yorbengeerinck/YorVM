@@ -1038,6 +1038,9 @@ async function seamlessRound() {
         url: `seamless.html?vm=${encodeURIComponent(vmId)}&x=${g.x}&y=${g.y}&t=${encodeURIComponent(g.title || 'VM')}`,
         title: g.title || 'VM', x: g.x, y: g.y, width: g.w, height: g.h,
         decorations: false, resizable: false, shadow: false,
+        // Vensters zonder titel (de taakbalk van de VM, menu's, meldingen) krijgen
+        // geen eigen knop in je taakbalk; alleen echte programmavensters wel.
+        skipTaskbar: !g.title,
       });
       w.once('tauri://destroyed', () => seamless.wins.delete(g.id));
       seamless.wins.set(g.id, { w, g });
@@ -1061,7 +1064,14 @@ function seamlessStop() {
   $('screen-card').classList.remove('seamless-on');
   releaseCapture();
   // Resolutie weer laten volgen met het vak in de app.
-  if (rfb) { rfb.resizeSession = !!current()?.auto_resize; refitScreen?.(); }
+  // Het scherm in de app opnieuw verbinden: na seamless nam de bestaande
+  // verbinding geen muis meer aan (opnieuw verbinden loste dat altijd op).
+  const vm = current();
+  if (rfb && vm?.running) {
+    try { rfb.disconnect(); } catch { /* al dicht */ }
+    rfb = null; rfbKey = null;
+    setTimeout(() => { if (current()?.id === vm.id) updateScreen(current()); }, 300);
+  }
 }
 // Tijdens seamless: de VM krijgt de resolutie van je scherm, zodat elk venster
 // en de taakbalk van de VM op dezelfde plek op je bureaublad staan.

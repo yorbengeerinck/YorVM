@@ -38,6 +38,34 @@ function Test-Drivers {
   return [bool](Get-Service -Name 'vdservice' -ErrorAction SilentlyContinue)
 }
 
+# Dienst die de resolutie van Windows laat volgen met wat YorVM vraagt (het vak
+# in de app, je scherm bij seamless en volledig scherm). Zit bij de beelddriver
+# (vgpusrv.exe + viogpuap.exe), maar de installer van virtio-win zet hem niet
+# altijd aan. Zonder deze dienst kiest Windows zelf een standaardmaat.
+function Get-ResolutionService { Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'vgpusrv|VioGpuResolution' } | Select-Object -First 1 }
+function Ensure-ResolutionService {
+  if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { return }
+  $svc = Get-ResolutionService
+  if (-not $svc) {
+    $src = $null
+    $roots = @("$env:ProgramFiles\Virtio-Win", "$env:SystemRoot\System32\DriverStore\FileRepository") + @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root 'viogpudo' })
+    foreach ($r in $roots) {
+      if (-not (Test-Path $r)) { continue }
+      $src = Get-ChildItem -Path $r -Recurse -Filter vgpusrv.exe -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch 'ARM64|x86\\' } | Sort-Object { $_.FullName -match 'w11' } -Descending | Select-Object -First 1
+      if ($src) { break }
+    }
+    if (-not $src) { Log 'resolutiedienst: vgpusrv.exe niet gevonden'; return }
+    $dst = Join-Path $dir 'vgpu'
+    New-Item -ItemType Directory -Force -Path $dst | Out-Null
+    Copy-Item -Force (Join-Path $src.DirectoryName 'vgpusrv.exe'), (Join-Path $src.DirectoryName 'viogpuap.exe') $dst -ErrorAction SilentlyContinue
+    $p = Start-Process -FilePath (Join-Path $dst 'vgpusrv.exe') -ArgumentList '-i' -Wait -PassThru -WindowStyle Hidden
+    Log "resolutiedienst geinstalleerd uit $($src.DirectoryName): exitcode $($p.ExitCode)"
+    $svc = Get-ResolutionService
+  }
+  if ($svc -and $svc.Status -ne 'Running') { Start-Service -Name $svc.Name -ErrorAction SilentlyContinue; Log "resolutiedienst gestart: $($svc.Name)" }
+}
+
 # virtio-drivers + SPICE-agent (klembord, automatische resolutie) + QEMU-agent
 function Install-Drivers {
   if (Test-Drivers) { return $true }
@@ -263,6 +291,8 @@ function Run-Check {
   }
   $sa = Get-Service -Name 'spice-agent', 'vdservice' -ErrorAction SilentlyContinue | Select-Object -First 1
   Add-Res 'Klembord (SPICE-agent)' ($sa -and $sa.Status -eq 'Running') $(if ($sa) { "$($sa.Name): $($sa.Status)" } else { 'dienst ontbreekt' })
+  $rs = Get-ResolutionService
+  Add-Res 'Resolutie volgt YorVM (dienst)' ($rs -and $rs.Status -eq 'Running') $(if ($rs) { "$($rs.Name): $($rs.Status)" } else { 'dienst ontbreekt: voer "YorVM drivers installeren.cmd" opnieuw uit als administrator' })
   $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   foreach ($t in 'YorVM timer', 'YorVM timer (gebruiker)', 'YorVM gedeelde mappen', 'YorVM seamless', 'YorVM seamless relay') {
     $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
@@ -354,6 +384,7 @@ if ($Setup) {
   $a5 = Hidden-Action "$ps -SeamlessRelay"
   Register-ScheduledTask -TaskName 'YorVM seamless relay' -Action $a5 -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Settings $set -Force | Out-Null
   Start-ScheduledTask -TaskName 'YorVM seamless relay' -ErrorAction SilentlyContinue
+  Ensure-ResolutionService
   # Een VM valt niet zelf in slaap en zet zijn scherm niet uit: anders staat ze
   # in YorVM stil ("gepauzeerd") of toont ze "Display output is not active".
   foreach ($t in 'monitor-timeout-ac','standby-timeout-ac','hibernate-timeout-ac','monitor-timeout-dc','standby-timeout-dc') { powercfg /change $t 0 2>$null | Out-Null }

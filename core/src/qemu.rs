@@ -215,6 +215,23 @@ pub fn vnc_id(head: usize) -> String {
 pub const DEFAULT_XRES: u32 = 1920;
 pub const DEFAULT_YRES: u32 = 1080;
 
+/// Grootste scherm van deze computer (door de app gezet). De virtuele
+/// grafische kaart krijgt minstens die maat mee: de Windows-driver (viogpudo)
+/// weigert een resolutie boven xres/yres en valt dan terug op 1280x800,
+/// waardoor seamless en volledig scherm op een groot scherm niet klopten.
+static HOST_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static HOST_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn set_host_screen(w: u32, h: u32) {
+    HOST_W.store(w.min(7680), std::sync::atomic::Ordering::Relaxed);
+    HOST_H.store(h.min(4320), std::sync::atomic::Ordering::Relaxed);
+}
+
+fn gpu_res() -> (u32, u32) {
+    use std::sync::atomic::Ordering::Relaxed;
+    (DEFAULT_XRES.max(HOST_W.load(Relaxed)), DEFAULT_YRES.max(HOST_H.load(Relaxed)))
+}
+
 #[derive(Debug, Clone)]
 pub struct LaunchOptions {
     pub qmp_port: u16,
@@ -322,6 +339,7 @@ impl LaunchOptions {
 
 /// Bouwt de QEMU-argumenten. Puur (geen I/O), dus goed testbaar.
 pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOptions) -> Vec<String> {
+    let (xres, yres) = gpu_res();
     let mut a: Vec<String> = Vec::new();
     let mut push = |s: &str| a.push(s.to_string());
 
@@ -533,7 +551,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push("-vga");
         push("none");
         push("-device");
-        push(&format!("virtio-vga,id=gpu0,max_outputs={screens},xres={DEFAULT_XRES},yres={DEFAULT_YRES}"));
+        push(&format!("virtio-vga,id=gpu0,max_outputs={screens},xres={xres},yres={yres}"));
         push("-device");
         push("qemu-xhci,id=xhci,p2=8,p3=8");
     } else if vm.arch == Arch::X86_64 {
@@ -542,9 +560,9 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         // Beginresolutie 16:9 (Full HD) in plaats van de 4:3 van de VGA-kaart;
         // met automatisch aanpassen volgt de guest daarna het venster.
         push("-global");
-        push(&format!("virtio-vga.xres={DEFAULT_XRES}"));
+        push(&format!("virtio-vga.xres={xres}"));
         push("-global");
-        push(&format!("virtio-vga.yres={DEFAULT_YRES}"));
+        push(&format!("virtio-vga.yres={yres}"));
         push("-device");
         push("qemu-xhci,id=xhci,p2=8,p3=8");
     } else {
@@ -554,7 +572,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push(if vm.windows_guest {
             "ramfb".to_string()
         } else {
-            format!("virtio-gpu-pci,id=gpu0,max_outputs={screens},xres={DEFAULT_XRES},yres={DEFAULT_YRES}")
+            format!("virtio-gpu-pci,id=gpu0,max_outputs={screens},xres={xres},yres={yres}")
         }.as_str());
         push("-device");
         push("qemu-xhci,id=xhci,p2=8,p3=8");
