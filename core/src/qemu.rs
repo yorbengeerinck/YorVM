@@ -228,8 +228,12 @@ pub fn set_host_screen(w: u32, h: u32) {
 }
 
 fn gpu_res() -> (u32, u32) {
-    use std::sync::atomic::Ordering::Relaxed;
-    (DEFAULT_XRES.max(HOST_W.load(Relaxed)), DEFAULT_YRES.max(HOST_H.load(Relaxed)))
+    // Vast op 1920x1080. Een grotere beginmaat (b.v. 2560x1440 van een extern
+    // scherm) liet een Windows-VM starten met "Display output is not active"
+    // (F51). De resolutie volgt daarna het vak of het scherm via de
+    // resolutiedienst in de VM; de maat van de host wordt alleen onthouden.
+    let _ = (HOST_W.load(std::sync::atomic::Ordering::Relaxed), HOST_H.load(std::sync::atomic::Ordering::Relaxed));
+    (DEFAULT_XRES, DEFAULT_YRES)
 }
 
 #[derive(Debug, Clone)]

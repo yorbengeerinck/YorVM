@@ -1115,7 +1115,8 @@ $('s-seamless').onclick = () => {
   // Nog eens na het verbergen en minimaliseren (die kunnen een resize uitlokken).
   setTimeout(() => seamlessMatchScreen(true), 1500);
   seamlessTick();
-  seamless.timer = setInterval(seamlessTick, 150);
+  // Vaak genoeg om een versleept venster vlot te volgen (de agent meldt 30x per seconde).
+  seamless.timer = setInterval(seamlessTick, 33);
 };
 
 // ---------- Extra schermen (scherm 2 en verder) ----------

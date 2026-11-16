@@ -223,7 +223,7 @@ function Run-Seamless {
           $b = $enc.GetBytes($j + "`n"); $fs.Write($b, 0, $b.Length); $fs.Flush()
           $last = $j; $sent = Get-Date
         }
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 33
       }
     } catch { } finally { try { $fs.Dispose() } catch { } }
     Start-Sleep -Seconds 2
