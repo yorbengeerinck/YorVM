@@ -16,6 +16,36 @@ datum), mislukt komt in docs/FOUTEN.md.
 Afspraak: elke nieuwe functie krijgt een controle in het passende script en een
 regel in deze lijst. Een FOUT in een script is een open taak.
 
+## Voortgang (bijgehouden tijdens het testen)
+
+✅ gelukt · 🔶 deels · ⬜ open · ➖ kan niet op deze pc
+
+| Test | Stand | Datum en opmerking |
+|---|---|---|
+| Golf 2 (drivers, geluid, USB, bridged, gedeelde mappen, installeren met draaiende VM) | ✅ | 11 nov. |
+| A. test-alles.ps1 | ✅ | 19 nov.: 121 tests, 14 in orde, 0 fout, 1 overgeslagen (controle in de VM, met de hand) |
+| A. Controle in de Windows-VM na nieuwe agent | ⬜ | "Seamless-agent bijgewerkt" nog te bevestigen |
+| 1h klembord heen en terug | ✅ | 16 nov. |
+| 1a, 1b, 1c, 1e, 1f, 1g, 1i | ⬜ | |
+| 1d poort 2222 naar 22 | 🔶 | knop Terminal (SSH) zet de doorgifte zelf op en werkt (19 nov.); handmatige regel in Instellingen nog open |
+| C. REST-API 2c tot 2f | 🔶 | 19 nov.: starten, lijst, pauzeren, hervatten, snapshot maken, tonen en verwijderen gelukt (verwijderen na fix F61). Afsluiten, nieuw token en uitzetten nog open |
+| D. Importeren 4a tot 4e | ⬜ | |
+| 3b vloeiend beeld | 🔶 | gemeten en bijgewerkt (zie docs/VLOEIEND-BEELD.md) |
+| 3c meerdere schermen, stap 1 tot 6 | ✅ | 19 nov.: 2 schermen, 2x2, eigen venster. Bij 3 schermen blijft het vierde vak leeg (verbeterpunt, nog niet gebouwd) |
+| 3c stap 7 uitbreiden, dupliceren, uit | ⬜ | wacht op Linux-VM met bureaublad |
+| 3d vormgeving | ⬜ | |
+| 4a Venster lostrekken en Seamless (Windows-VM) | ✅ | 16 nov. |
+| 4b Linux-VM: station, installeren, controle | 🔶 | 19 nov.: station (sda1) zichtbaar, installeer-linux.sh gelukt, yorvm-check.sh 8 in orde 0 fout (via SSH, GNOME Wayland). Seamless in X11 (Xfce) nog open |
+| 4c Toegang op afstand | 🔶 | de scripttest (TLS, token) is OK; koppelen met de hand en "Nieuw certificaat" nog open |
+| 4d PCI-doorgifte | ➖ | vraagt Linux-host met IOMMU |
+| 4e Automatische updates | ➖ | pas na een publieke release |
+| 4f Terminal (SSH), stap 1 en 2 | ✅ | 19 nov. |
+| 4f stap 3 en 4 (plakken, tweede keer zonder naam) | ⬜ | |
+| 4g Sluiten met draaiende VM's, stap 1 en 5 | ✅ | stap 2, 3, 4, 6, 7 en 8 nog open |
+| Debian automatisch installeren | ⬜ | |
+| Slepen naar de uitwisselmap (Test 3 in TESTLIJST-GOLF3-nu.md) | ⬜ | |
+| F58 en F59 (Linux-console, vergroten) | ⬜ | wachten op een nieuwe build |
+
 ## 0. Voorbereiding
 
 1. Geautomatiseerde tests van de kern (ongeveer 97 tests, ook TLS-tunnel,

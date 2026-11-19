@@ -583,8 +583,7 @@ fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Opti
                     })?
                 }
                 "delete" => {
-                    yorvm_core::qmp::check_name(name).map_err(err)?;
-                    q.hmp(&format!("delvm {name}")).map_err(err)?;
+                    q.delete_snapshot_live(name).map_err(err)?;
                 }
                 _ => return Err("onbekende actie".into()),
             }

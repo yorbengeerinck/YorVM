@@ -128,6 +128,21 @@ impl Qmp {
         }
     }
 
+    /// Snapshot verwijderen terwijl de VM draait. Met UEFI weigert `delvm`
+    /// ("Device 'pflash1' is writable but does not support snapshots"), net als
+    /// bij WHPX; dan alleen de schijfsnapshot verwijderen (F61).
+    pub fn delete_snapshot_live(&mut self, name: &str) -> Result<()> {
+        check_name(name)?;
+        match self.hmp(&format!("delvm {name}")) {
+            Ok(_) => Ok(()),
+            Err(e) if is_state_blocked(&e) => {
+                self.execute("blockdev-snapshot-delete-internal-sync", Some(json!({ "device": "disk0", "name": name })))?;
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn load_snapshot(&mut self, name: &str) -> Result<()> {
         check_name(name)?;
         self.hmp_around_vdagent(&format!("loadvm {name}"))?;
@@ -282,7 +297,7 @@ pub fn check_name(name: &str) -> Result<()> {
 /// b.v. met WHPX: "State blocked due to missing dirty memory tracking support".
 pub fn is_state_blocked(e: &Error) -> bool {
     let m = e.to_string().to_lowercase();
-    m.contains("state blocked") || m.contains("dirty memory tracking") || m.contains("migration is disabled") || m.contains("blocked by")
+    m.contains("state blocked") || m.contains("does not support snapshots") || m.contains("dirty memory tracking") || m.contains("migration is disabled") || m.contains("blocked by")
 }
 
 #[cfg(test)]
@@ -373,6 +388,7 @@ mod tests {
         drop(q);
         srv.join().unwrap();
         assert!(is_state_blocked(&Error::Qmp("Error: State blocked due to missing dirty memory tracking support".into())));
+        assert!(is_state_blocked(&Error::Qmp("Error: Device 'pflash1' is writable but does not support snapshots".into())));
         assert!(!is_state_blocked(&Error::Qmp("Error: Device 'disk0' not found".into())));
     }
 
@@ -422,5 +438,43 @@ mod tests {
         assert!(check_name("ok_1.2-x").is_ok());
         assert!(check_name("a; quit").is_err());
         assert!(check_name("").is_err());
+    }
+
+    /// Verwijderen bij UEFI/WHPX: delvm weigert, dan de schijfsnapshot verwijderen.
+    #[test]
+    fn delete_snapshot_falls_back_to_disk() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let srv = thread::spawn(move || {
+            let (s, _) = l.accept().unwrap();
+            let mut w = s.try_clone().unwrap();
+            let mut r = std::io::BufReader::new(s);
+            writeln!(w, r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#).unwrap();
+            let mut line = String::new();
+            let mut deleted = false;
+            loop {
+                line.clear();
+                if r.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                let v: Value = serde_json::from_str(&line).unwrap();
+                match v["execute"].as_str().unwrap() {
+                    "qmp_capabilities" => writeln!(w, r#"{{"return": {{}}}}"#).unwrap(),
+                    "human-monitor-command" => writeln!(w, r#"{{"return": "Error: Device 'pflash1' is writable but does not support snapshots"}}"#).unwrap(),
+                    "blockdev-snapshot-delete-internal-sync" => {
+                        assert_eq!(v["arguments"]["device"], "disk0");
+                        assert_eq!(v["arguments"]["name"], "apitest");
+                        deleted = true;
+                        writeln!(w, r#"{{"return": {{}}}}"#).unwrap();
+                    }
+                    other => panic!("onverwacht {other}"),
+                }
+            }
+            assert!(deleted);
+        });
+        let mut q = Qmp::connect(port).unwrap();
+        q.delete_snapshot_live("apitest").unwrap();
+        drop(q);
+        srv.join().unwrap();
     }
 }

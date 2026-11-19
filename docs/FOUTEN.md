@@ -726,3 +726,9 @@ Oorzaak: Ubuntu start standaard een Wayland-sessie, en Wayland geeft de vensterl
 Oplossing: de melding voor Linux-VM's legt nu uit dat een X11-sessie nodig is (afmelden, tandwiel) en verwijst naar installeer-linux.sh, yorvm-check.sh en docs/LINUX-GUEST.md. Schermindeling (uitbreiden, dupliceren, uit) werkt wel in Wayland (gdctl), Seamless niet.
 Bevestigd (19 nov.): na installeren van het bureaublad meldt yorvm-check.sh voor het klembord, de agent, x11-utils en de schermen OK.
 Correctie (19 nov.): "Ubuntu on Xorg" bestaat in Ubuntu 25.10 en nieuwer niet meer (GNOME is daar alleen Wayland), dus ook niet in 26.04. De melding en de docs verwijzen nu naar een ander X11-bureaublad: `sudo apt install xfce4` en kies "Xfce Session". Bron: aankondiging van Canonical, "Ubuntu 25.10 drops support for GNOME on Xorg" (discourse.ubuntu.com).
+
+## F61. Snapshot verwijderen terwijl de VM draait: "Device 'pflash1' is writable but does not support snapshots" (2026-11-19)
+
+Symptoom: via de REST-API (en dus ook de knop in YorVM) lukte het maken van een snapshot bij een draaiende Windows-VM, maar verwijderen gaf "QMP-fout: Device 'pflash1' is writable but does not support snapshots".
+Oorzaak: een VM met UEFI heeft een beschrijfbare firmware-schijf (pflash) die geen snapshots kent. Het commando delvm van QEMU wil alle beschrijfbare schijven meenemen en weigert daarom. Het maken van de snapshot werkte wel, omdat YorVM daar al terugviel op een snapshot van alleen de schijf.
+Oplossing: verwijderen valt nu op dezelfde manier terug: als delvm om deze reden weigert, verwijdert YorVM de schijfsnapshot rechtstreeks (blockdev-snapshot-delete-internal-sync). Dezelfde melding geldt nu ook als "toestand geblokkeerd" bij maken en terugzetten, zodat een UEFI-VM op Linux (KVM) ook netjes terugvalt. Test: qmp::tests::delete_snapshot_falls_back_to_disk. Nog te doen met de hand: C stap 4 opnieuw.
