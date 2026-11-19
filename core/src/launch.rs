@@ -294,9 +294,10 @@ pub fn start_with(
     };
 
     // --- YorVM-station in de guest ---
-    // Windows-guest: altijd (drivers + gedeelde mappen), plus de virtio-win-cd.
-    // Linux-guest: alleen als 9p niet kan (Windows-host), voor gedeelde mappen via WebDAV.
-    let needs_tools = vm.windows_guest || (!share_urls.is_empty() && !opts.virtfs);
+    // Altijd, ook bij Linux-guests: daarop staan installeer-linux.sh (seamless,
+    // schermindeling) en yorvm-check.sh, en bij WebDAV de gedeelde mappen (F57).
+    // Windows-guest krijgt bovendien de virtio-win-cd.
+    let needs_tools = true;
     if needs_tools {
         let td = dir.join("guest-tools");
         crate::guest::write_tools_dir(&td, &share_urls)?;

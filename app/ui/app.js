@@ -979,6 +979,7 @@ function updateScreen(vm) {
   // Tijdens Seamless nooit: dan volgt de VM je werkgebied, en het (verkleinde)
   // hoofdvenster zou de VM anders klein maken terwijl je erin werkt (F55).
   rfb.resizeSession = !!vm.auto_resize && !full.vm;
+  roundGuestSize(rfb, vm);
   rfb.focusOnClick = true;
   rfb.addEventListener('connect', () => { $('screen-status').textContent = 'Verbonden'; if (full.vm) fullMatchScreen(); else refitScreen(); });
   rfb.addEventListener('disconnect', () => {
@@ -1001,6 +1002,14 @@ function updateScreen(vm) {
 // staat. Sluit je het (of klik je op Terugsturen), dan is het weer alleen in de VM.
 // De agent in de VM meldt waar de vensters staan.
 const seamless = { vm: null, timer: null, wins: new Map(), busy: false, known: new Set(), lastIds: new Set() };
+// Waarom YorVM geen vensters van de VM krijgt: Windows en Linux hebben een
+// andere oorzaak (Linux: alleen een X11-sessie meldt vensters, F60).
+function noWindowsMsg(vm) {
+  if (vm && !vm.windows_guest) {
+    return 'Seamless en Venster lostrekken werken in Linux alleen in een X11-sessie. Meld je in de VM af en kies bij het inlogscherm via het tandwiel "Ubuntu on Xorg" (of een andere X11-sessie). Staat de hulpmodule er niet, draai dan installeer-linux.sh van het YorVM-station (zie docs/LINUX-GUEST.md) en daarna yorvm-check.sh.';
+  }
+  return 'YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit om te zien wat ontbreekt.';
+}
 function seamlessLabel(vmId, id) {
   return `scherm-sw${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${id}`;
 }
@@ -1045,7 +1054,16 @@ async function seamlessTick() {
     for (const [id, o] of seamless.wins) {
       if (o.parent) continue;
       const g = byId.get(id);
-      if (!g) { if (st.active) { o.w.close().catch(() => {}); seamless.wins.delete(id); } continue; }
+      // Pas sluiten als het venster 1,5 s weg blijft: een enkele lijst zonder
+      // het venster (b.v. even te veel vensters in de VM) mag het niet sluiten (F56).
+      if (!g) {
+        if (st.active) {
+          o.missing ??= Date.now();
+          if (Date.now() - o.missing > 1500) { o.w.close().catch(() => {}); seamless.wins.delete(id); }
+        }
+        continue;
+      }
+      o.missing = null;
       if (o.g.x !== g.x || o.g.y !== g.y) T.event.emitTo(seamlessLabel(vmId, id), 'seamless-pos', { x: g.x, y: g.y }).catch(() => {});
       if (o.g.w !== g.w || o.g.h !== g.h) o.w.setSize(new LogicalSize(g.w, g.h)).catch(() => {});
       if (o.g.title !== g.title) o.w.setTitle(g.title).catch(() => {});
@@ -1192,7 +1210,7 @@ $('s-seamless').onclick = async () => {
   const list = $('pull-list');
   list.replaceChildren();
   if (!st.active) {
-    list.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit (Linux: yorvm-check.sh) om te zien wat ontbreekt.' }));
+    list.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: noWindowsMsg(vm) }));
   } else {
     const wins = st.windows.filter(pullable);
     if (!wins.length) list.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Er staat geen programmavenster open in de VM.' }));
@@ -1281,7 +1299,7 @@ async function fullTick() {
     if (!st.active) {
       if (!full.seen && Date.now() - full.started > 5000) {
         fullStop();
-        toast('YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit (Linux: yorvm-check.sh) om te zien wat ontbreekt.', true);
+        toast(noWindowsMsg(vms.find((v) => v.id === vmId)), true);
       }
       return;
     }
@@ -1334,6 +1352,7 @@ function connectExtra(tile, port, password, vm) {
   const r = new RFB(tile.querySelector('.extra-view'), `ws://127.0.0.1:${port}`, { credentials: { password } });
   r.scaleViewport = true;
   r.resizeSession = !!vm.auto_resize;
+  roundGuestSize(r, vm);
   r.focusOnClick = true;
   const q = QUALITY[loadPrefs().quality] ?? QUALITY.sharp;
   r.qualityLevel = q.q;
@@ -1577,6 +1596,23 @@ function refitScreen() {
     if (vm?.auto_resize) { rfb.resizeSession = false; rfb.resizeSession = true; }
     showScreenSize();
   }, 250);
+}
+// Linux-tekstconsole: een hoogte die geen veelvoud van de letterhoogte (16) is,
+// geeft een half afgesneden onderste regel (F59). Daarom vraagt YorVM bij een
+// Linux-VM een breedte in stappen van 8 en een hoogte in stappen van 16.
+// Windows-VM's krijgen precies de maat van het vak.
+function roundGuestSize(r, vm) {
+  if (!r || vm?.windows_guest) return;
+  const proto = Object.getPrototypeOf(r)._requestRemoteResize;
+  r._requestRemoteResize = function () {
+    if (full.vm) return proto.call(this); // seamless rekent zelf
+    const orig = this._screenSize;
+    this._screenSize = () => {
+      const sz = orig.call(this);
+      return { w: Math.max(8, sz.w - (sz.w % 8)), h: Math.max(16, sz.h - (sz.h % 16)) };
+    };
+    try { return proto.call(this); } finally { this._screenSize = orig; delete this._screenSize; }
+  };
 }
 function showScreenSize() {
   const box = $('screen');

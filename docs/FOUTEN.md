@@ -696,3 +696,33 @@ Oplossing: tijdens Seamless volgt een nieuwe verbinding het vak niet en vraagt z
 Symptoom: na een tijdje veel doen in een losgetrokken venster ging het vanzelf terug naar de VM, en dan kon je er niet meer in.
 Oorzaak: de agent meldt sinds F52 ook menu's, tooltips en dialogen, maar de kern hield maar 64 vensters bij (de agent 96), in volgorde van boven naar onder. Hoe meer je deed, hoe meer vensters er in de VM boven het programma kwamen. Viel het programma buiten die 64, dan leek het gesloten en sloot YorVM het losse venster.
 Oplossing: kern en agent houden nu 256 vensters bij (regel tot 256 KB). Een losgetrokken venster sluit pas als het 1,5 s lang ontbreekt. Test: seamless::tests::parses_and_cleans met 300 vensters.
+
+## F57. Linux-VM heeft geen YorVM-station (YORVMTOOLS ontbreekt) (2026-11-19)
+
+Symptoom: in een Ubuntu-VM stond installeer-linux.sh nergens. lsblk toonde alleen de schijf (vda) en de installatie-cd (sr0, 2,7 GB), geen USB-stick met het label YORVMTOOLS.
+Oorzaak: het YorVM-station werd bij Linux-guests alleen aangekoppeld als gedeelde mappen via WebDAV nodig waren (Windows-host zonder 9p). Zonder gedeelde mappen kreeg een Linux-VM het station dus nooit, terwijl de testlijst (4b) en FEATURES het wel veronderstellen.
+Oplossing: het station zit nu bij elke VM (launch.rs). Het is een kleine alleen-lezen USB-stick met installeer-linux.sh en yorvm-check.sh. Een bestaande VM krijgt het bij de volgende start. In Linux staat het daarna als /dev/sda (lsblk) en vaak onder /media/<gebruiker>/YORVMTOOLS; anders `sudo mount -o ro /dev/sda1 /mnt`.
+Bevestigd (19 nov.): na de herstart stond de stick als sda (504 MB) met sda1 in lsblk. Aankoppelen moet op de partitie: `sudo mount -o ro /dev/sda1 /mnt`. Met `/dev/sda` (de hele schijf) geeft mount "wrong fs type" (eerst fout in de docs, nu verbeterd).
+
+## F58. VM-scherm toont "Display output is not active" na het vergroten van het YorVM-venster (Linux-tekstconsole) (2026-11-19) (OPEN)
+
+Symptoom: in een Ubuntu-VM zonder bureaublad (tekstconsole) gaf het vergroten van het YorVM-venster "Display output is not active". Het ging pas weg na een herstart van de VM.
+Waarschijnlijke oorzaak (nog niet bevestigd): YorVM vraagt de VM bij elke groottewijziging een nieuwe resolutie (SetDesktopSize). Een grafisch bureaublad past zich aan, maar een kale tekstconsole zet de uitgang niet opnieuw aan, waardoor QEMU een leeg scherm meldt.
+Te proberen zonder herstart (blind typen kan, het toetsenbord werkt nog): `sudo chvt 2` en dan `sudo chvt 1`. Komt het beeld terug, dan is dit de oorzaak.
+Daarna te doen: een bureaublad installeren (docs/LINUX-GUEST.md) en kijken of het vergroten daar goed gaat; zo niet, dan de automatische resolutie voor Linux-guests zonder bureaublad uitzetten of ingrijpen bij een leeg scherm.
+
+
+## F59. Linux-console: onderste regel half afgesneden (2026-11-19)
+
+Symptoom: in de tekstconsole van een Ubuntu-VM stond de onderste tekstregel half afgesneden, alsof de tekst onderaan verdween.
+Oorzaak: YorVM geeft de VM de maat van het vak (hier 792x445). De console tekent regels van 16 pixels hoog, dus 445 pixels is 27 regels en nog 13 pixels van een 28e: een half afgesneden regel. Windows heeft hier geen last van, de Linux-console wel.
+Oplossing: bij een Linux-VM vraagt YorVM nu een breedte in stappen van 8 en een hoogte in stappen van 16 (app.js, roundGuestSize). Windows-VM's krijgen nog precies de maat van het vak. Het vak kan daardoor tot 15 pixels groter zijn dan de VM; het beeld wordt dan bijna onmerkbaar geschaald.
+Terugscrollen in de console: Shift+PageUp en Shift+PageDown (het muiswiel werkt in een kale Linux-console niet, zonder extra programma's). Test: Linux-tekstconsole, YorVM-venster vergroten of verkleinen; de onderste regel moet altijd heel zijn.
+
+## F60. Seamless in Linux: misleidende melding bij een Wayland-sessie (2026-11-19)
+
+Symptoom: in een Ubuntu-VM met bureaublad (GNOME) zei YorVM bij Seamless en Venster lostrekken: "Voer in de VM Controleer YorVM.cmd uit". Dat is een Windows-bestand. yorvm-check.sh meldde "Sessie X11: FOUT, Wayland".
+Oorzaak: Ubuntu start standaard een Wayland-sessie, en Wayland geeft de vensterlijst niet vrij. De agent kan dan niets melden. De melding in YorVM sprak alleen over Windows.
+Oplossing: de melding voor Linux-VM's legt nu uit dat een X11-sessie nodig is (afmelden, tandwiel) en verwijst naar installeer-linux.sh, yorvm-check.sh en docs/LINUX-GUEST.md. Schermindeling (uitbreiden, dupliceren, uit) werkt wel in Wayland (gdctl), Seamless niet.
+Bevestigd (19 nov.): na installeren van het bureaublad meldt yorvm-check.sh voor het klembord, de agent, x11-utils en de schermen OK.
+Correctie (19 nov.): "Ubuntu on Xorg" bestaat in Ubuntu 25.10 en nieuwer niet meer (GNOME is daar alleen Wayland), dus ook niet in 26.04. De melding en de docs verwijzen nu naar een ander X11-bureaublad: `sudo apt install xfce4` en kies "Xfce Session". Bron: aankondiging van Canonical, "Ubuntu 25.10 drops support for GNOME on Xorg" (discourse.ubuntu.com).

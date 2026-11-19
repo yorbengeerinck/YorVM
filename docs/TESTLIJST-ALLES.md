@@ -11,7 +11,7 @@ datum), mislukt komt in docs/FOUTEN.md.
 |---|---|---|
 | Op je pc | `powershell -ExecutionPolicy Bypass -File scripts\test-alles.ps1` | automatische tests, meegeleverde QEMU met de patches (TPM, refresh=N), REST-API (ook weigeren zonder token), toegang op afstand (TLS, vingerafdruk, token), schermen van draaiende VM's. Rapport: `diagnose\test-alles.txt` |
 | In een Windows-VM | `Controleer YorVM.cmd` op het YorVM-station | drivers (GPU, serieel, netwerk, balloon), klembord, taken, timer, seamless-agent (en of die bijgewerkt is), logboek, gedeelde mappen, resolutie. Rapport: `YorVM-controle.txt` op het bureaublad |
-| In een Linux-VM | `sh /media/$USER/YORVMTOOLS/yorvm-check.sh` | virtio-gpu, klembord, seamless (poort, agent, X11, x11-utils), schermen, gedeelde mappen, guest-agent |
+| In een Linux-VM | `sh /media/$USER/YORVMTOOLS/yorvm-check.sh` (station: zie docs/LINUX-GUEST.md) | virtio-gpu, klembord, seamless (poort, agent, X11, x11-utils), schermen, gedeelde mappen, guest-agent |
 
 Afspraak: elke nieuwe functie krijgt een controle in het passende script en een
 regel in deze lijst. Een FOUT in een script is een open taak.
@@ -73,7 +73,7 @@ REST-API 2c tot 2f en importeren 4a tot 4e.
    andere monitor. Sluiten of "Terughalen": scherm komt terug in de app.
 4. Windows-VM: de keuze staat vast op 1.
 5. Met 2 schermen in de app staan ze naast elkaar en passen ze allebei in het venster, zonder scrollen.
-6. Met 3 of 4 schermen: een vierkant van 2 x 2. Een scherm in een eigen venster staat als een smalle regel onderaan.
+6. Met 3 of 4 schermen: een vierkant van 2 x 2. Een scherm in een eigen venster staat als een smalle regel onderaan. Bekend: bij 3 schermen blijft het vierde vak leeg; een indeling met 1 groot en 2 kleine staat op de lijst (nog niet gebouwd).
 7. Linux-VM met grafisch bureaublad en de YorVM-hulpprogramma's (installeer-linux.sh): kies per scherm Uitbreiden, Dupliceren of Uit in de balk boven het scherm. Verwacht: uitbreiden geeft een eigen bureaublad rechts van het vorige (sleep een venster ernaar), dupliceren toont hetzelfde als scherm 1, uit maakt het scherm zwart. De keuze blijft na herstarten.
 
 ### 3d. Vormgeving
@@ -103,11 +103,16 @@ Seamless (hele VM):
 12. Werk een minuut lang: programma's starten, vensters slepen, menu's en Bestand > Openen. Verwacht: alles zichtbaar en klikbaar, de muis valt er niet uit (F55).
 13. Open YorVM via de taakbalk en klik "Seamless uit". Verwacht: alles terug in het scherm van YorVM, muis en toetsenbord werken daar meteen.
 
-### 4b. Seamless (Linux-VM, X11)
-1. In de VM: `sudo apt install x11-utils`, dan
-   `sudo sh /media/$USER/YORVMTOOLS/installeer-linux.sh`. Afmelden, aanmelden
-   in een X11-sessie.
-2. Zelfde stappen als 4a vanaf stap 3.
+### 4b. Linux-VM: YorVM-station, schermindeling en Seamless (X11)
+Uitleg en probleemoplossing: docs/LINUX-GUEST.md.
+Voorwaarde: YorVM gebouwd na F57 (station bij elke VM) en de VM opnieuw gestart.
+1. In de VM: `lsblk`. Verwacht: een extra schijf `sda` van ongeveer 504 MB met partitie `sda1` (het YorVM-station), naast de schijf `vda`.
+2. `ls /media/$USER/YORVMTOOLS/`. Verwacht: installeer-linux.sh, yorvm-check.sh, yorvm-seamless.sh, LEESMIJ.txt. Staat het station niet onder /media: `sudo mount -o ro /dev/sda1 /mnt` en kijk in /mnt.
+3. `sudo apt install x11-utils x11-xserver-utils`, dan `sudo sh <station>/installeer-linux.sh`. Seamless vraagt een X11-sessie; Ubuntu 25.10 en nieuwer (ook 26.04) hebben geen "Ubuntu on Xorg" meer. Installeer dan `sudo apt install xfce4`, herstart en kies op het inlogscherm via het tandwiel "Xfce Session".
+4. `sh <station>/yorvm-check.sh`. Verwacht: geen FOUT-regels (virtio-gpu, klembord, seamless-poort en agent, x11-utils).
+5. Schermindeling (3c stap 7): Uitbreiden, Dupliceren en Uit per scherm.
+6. Zelfde stappen als 4a vanaf stap 1 (Venster lostrekken en Seamless).
+7. Wayland-sessie: Seamless en Venster lostrekken melden eerlijk dat ze hier niet werken; de schermindeling werkt wel.
 
 ### 4c. Toegang op afstand
 1. Computer A (met de VM's): Voorkeuren, REST-API aan, daarna "Toegang op

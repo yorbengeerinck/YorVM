@@ -186,7 +186,7 @@ pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     std::fs::write(dir.join("Controleer YorVM.cmd"), WINDOWS_CHECK_CMD)?;
     std::fs::write(
         dir.join("LEESMIJ.txt"),
-        "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows zelf geïnstalleerd? Dubbelklik dan op \"YorVM drivers installeren.cmd\".\r\n",
+        "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows: dubbelklik op \"YorVM drivers installeren.cmd\" (als administrator) en daarna op \"Controleer YorVM.cmd\".\r\nLinux: sudo apt install x11-utils, dan sudo sh installeer-linux.sh vanaf dit station, afmelden en aanmelden in een X11-sessie (Ubuntu 25.10+: geen GNOME op Xorg meer, installeer xfce4 en kies Xfce Session). Controle: sh yorvm-check.sh. Staat het station niet onder /media, dan: sudo mount -o ro /dev/sda1 /mnt\r\nMeer uitleg: docs/LINUX-GUEST.md in YorVM.\r\n",
     )?;
     Ok(())
 }

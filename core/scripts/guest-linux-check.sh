@@ -20,7 +20,7 @@ if [ -e /dev/virtio-ports/org.yorvm.seamless.0 ]; then
   pgrep -f yorvm-seamless >/dev/null 2>&1 && res OK "Seamless-agent draait" "" || res FOUT "Seamless-agent draait" "meld je af en weer aan"
   case "${XDG_SESSION_TYPE:-}" in
     x11) res OK "Sessie X11" "" ;;
-    wayland) res FOUT "Sessie X11" "Wayland: kies bij het aanmelden de Xorg-sessie" ;;
+    wayland) res FOUT "Sessie X11" "Wayland: seamless vraagt een X11-sessie (Ubuntu 25.10+ heeft GNOME alleen op Wayland: installeer xfce4, kies Xfce Session)" ;;
     *) res OVERGESLAGEN "Sessie X11" "onbekend (${XDG_SESSION_TYPE:-leeg})" ;;
   esac
   has xprop && has xwininfo && res OK "x11-utils (xprop, xwininfo)" "" || res FOUT "x11-utils (xprop, xwininfo)" "sudo apt install x11-utils"
