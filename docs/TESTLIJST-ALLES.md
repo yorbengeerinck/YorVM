@@ -18,7 +18,7 @@ regel in deze lijst. Een FOUT in een script is een open taak.
 
 ## Voortgang (bijgehouden tijdens het testen)
 
-✅ gelukt · 🔶 deels · ⬜ open · ➖ kan niet op deze pc
+✅ gelukt · 🔶 deels · ⬜ open · ⏸ uitgesteld (kan nu niet) · ➖ kan niet op deze pc
 
 | Test | Stand | Datum en opmerking |
 |---|---|---|
@@ -28,23 +28,35 @@ regel in deze lijst. Een FOUT in een script is een open taak.
 | 1h klembord heen en terug | ✅ | 16 nov. |
 | 1a, 1b, 1c, 1e, 1f, 1g, 1i | ⬜ | |
 | 1d poort 2222 naar 22 | 🔶 | knop Terminal (SSH) zet de doorgifte zelf op en werkt (19 nov.); handmatige regel in Instellingen nog open |
-| C. REST-API 2c tot 2f | 🔶 | 19 nov.: starten, lijst, pauzeren, hervatten, snapshot maken, tonen en verwijderen gelukt (verwijderen na fix F61). Afsluiten, nieuw token en uitzetten nog open |
-| D. Importeren 4a tot 4e | ⬜ | |
+| C. REST-API 2c tot 2f | ✅ | 19 nov.: starten, lijst, pauzeren, hervatten, snapshot maken, tonen en verwijderen (na fix F61), afsluiten (ok), nieuw token (oud token geeft fout, nieuw werkt) en uitzetten (verbinding geweigerd) |
+| D. Importeren 4a, 4b, 4c, 4d | ✅ | 19 nov.: klein.vmdk, VMware .vmx (ETHHACKPROJ-KALIATTACK, met snapshotketen), nep.vmdk en slecht.qcow2 geweigerd. Melding en teststart-voorkeur werken (F63) |
+| D. Importeren 4e (pfSense en Kali) | ✅ | 19 nov.: pfSense 2.8.1 start met Compatibele processor (F66), WAN 10.0.2.15 via DHCP en LAN 192.168.250.1. Kali start tot het bureaublad. Kali had nog het vaste IP 192.168.50.20 uit VMware, dus geen route (geen fout van YorVM; zet eth0 op DHCP of gebruik 10.0.2.15 met gateway 10.0.2.2) |
+| Multitasken tijdens bezig-meldingen en snellere schijfomzetting (F64) | ⬜ | nieuwe build nodig |
 | 3b vloeiend beeld | 🔶 | gemeten en bijgewerkt (zie docs/VLOEIEND-BEELD.md) |
 | 3c meerdere schermen, stap 1 tot 6 | ✅ | 19 nov.: 2 schermen, 2x2, eigen venster. Bij 3 schermen blijft het vierde vak leeg (verbeterpunt, nog niet gebouwd) |
 | 3c stap 7 uitbreiden, dupliceren, uit | ⬜ | wacht op Linux-VM met bureaublad |
-| 3d vormgeving | ⬜ | |
+| 3d vormgeving | ✅ | 19 nov.: thema, accent, zijbalk, compact, bewaren en venster werken. Klein venster: knoppen onder elkaar en smallere zijbalk (aangepast, nog te controleren op kleine schermen) |
 | 4a Venster lostrekken en Seamless (Windows-VM) | ✅ | 16 nov. |
 | 4b Linux-VM: station, installeren, controle | 🔶 | 19 nov.: station (sda1) zichtbaar, installeer-linux.sh gelukt, yorvm-check.sh 8 in orde 0 fout (via SSH, GNOME Wayland). Seamless in X11 (Xfce) nog open |
-| 4c Toegang op afstand | 🔶 | de scripttest (TLS, token) is OK; koppelen met de hand en "Nieuw certificaat" nog open |
+| 4c Toegang op afstand | ⏸ | 19 nov.: de scripttest (TLS, token) is OK; koppelen met de hand en "Nieuw certificaat" uitgesteld (kan nu niet getest worden) |
 | 4d PCI-doorgifte | ➖ | vraagt Linux-host met IOMMU |
 | 4e Automatische updates | ➖ | pas na een publieke release |
 | 4f Terminal (SSH), stap 1 en 2 | ✅ | 19 nov. |
 | 4f stap 3 en 4 (plakken, tweede keer zonder naam) | ⬜ | |
-| 4g Sluiten met draaiende VM's, stap 1 en 5 | ✅ | stap 2, 3, 4, 6, 7 en 8 nog open |
+| 4g Sluiten met draaiende VM's, stap 1, 2, 4, 5, 7 en 8 | ✅ | 19 nov. (stap 1 en 5 eerder). Stap 3 en 6 horen bij de automatische Linux-installatie en wachten daarop |
 | Debian automatisch installeren | ⬜ | |
 | Slepen naar de uitwisselmap (Test 3 in TESTLIJST-GOLF3-nu.md) | ⬜ | |
 | F58 en F59 (Linux-console, vergroten) | ⬜ | wachten op een nieuwe build |
+
+### Uitgesteld of niet te testen (overzicht)
+
+| Wat | Waarom | Wanneer |
+|---|---|---|
+| 4c Toegang op afstand, koppelen met de hand | kan nu niet getest worden | later, ook op dezelfde pc met host 127.0.0.1 |
+| 4d PCI-doorgifte | vraagt een Linux-host met IOMMU | op een Linux-pc |
+| 4e Automatische updates | vraagt een publieke release met latest.json (de release-workflow draait alleen met jouw akkoord) | na een release |
+| ARM- en macOS-hosts, Windows op ARM | andere hardware nodig | op die hardware |
+| 4g stap 3 en 6 | horen bij de automatische Linux-installatie | samen met testlijst I |
 
 ## 0. Voorbereiding
 

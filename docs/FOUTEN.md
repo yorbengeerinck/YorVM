@@ -732,3 +732,42 @@ Correctie (19 nov.): "Ubuntu on Xorg" bestaat in Ubuntu 25.10 en nieuwer niet me
 Symptoom: via de REST-API (en dus ook de knop in YorVM) lukte het maken van een snapshot bij een draaiende Windows-VM, maar verwijderen gaf "QMP-fout: Device 'pflash1' is writable but does not support snapshots".
 Oorzaak: een VM met UEFI heeft een beschrijfbare firmware-schijf (pflash) die geen snapshots kent. Het commando delvm van QEMU wil alle beschrijfbare schijven meenemen en weigert daarom. Het maken van de snapshot werkte wel, omdat YorVM daar al terugviel op een snapshot van alleen de schijf.
 Oplossing: verwijderen valt nu op dezelfde manier terug: als delvm om deze reden weigert, verwijdert YorVM de schijfsnapshot rechtstreeks (blockdev-snapshot-delete-internal-sync). Dezelfde melding geldt nu ook als "toestand geblokkeerd" bij maken en terugzetten, zodat een UEFI-VM op Linux (KVM) ook netjes terugvalt. Test: qmp::tests::delete_snapshot_falls_back_to_disk. Nog te doen met de hand: C stap 4 opnieuw.
+Bevestigd (19 nov.): na de nieuwe build maakte en verwijderde de API de snapshot apitest bij de draaiende golf2-test zonder fout; de lijst was daarna leeg.
+
+## F62. Klein venster: knoppen Nieuwe VM en Importeren naast elkaar, te weinig ruimte voor de VM (2026-11-19)
+
+Symptoom: op een klein scherm (het hoofdvenster van YorVM kleiner dan het scherm) stonden Nieuwe VM en Importeren naast elkaar in de zijbalk. De zijbalk nam daardoor veel ruimte in, en de VM kreeg minder.
+Oplossing: onder 1100 px breedte staan de knoppen onder elkaar en is de zijbalk smaller (196 px, en 150 px onder 760 px). De kleine schermen houden de keuze Smal, Normaal en Breed. Test: F-test, klein venster, en controleer of de tekst in de zijbalk niet afbreekt.
+
+## F63. Teststart-melding na import niet zichtbaar: groot importscherm bleef voor de kleine melding staan (2026-11-19)
+
+Symptoom: na Importeren bleef het grote importscherm op de voorgrond. De melding "Teststart… (de VM draait kort op een wegwerpkopie)" zat daarachter, zodat het leek of er niets gebeurde.
+Oorzaak: het importscherm is een native dialoog (showModal, top layer). De voortgangsmelding was een schermvullende laag die daaronder viel.
+Oplossing: het importscherm sluit meteen na klikken op Importeren. De voortgangsmelding is nu een kleine melding linksonder, zonder donkere achtergrond en zonder klikblokkade, met hoge z-index. Bij een fout gaat het importscherm weer open met de foutmelding. Bestanden: app/ui/app.js (import-form, busy), app/ui/style.css (.busy, .busy-box).
+Te testen: importeer klein.vmdk en controleer dat het importscherm weg is, de kleine melding met spinner zichtbaar is, en daarna het resultaatvenster verschijnt.
+Aanpassing (19 nov.): de teststart na import gaat nu zonder vraag. Standaard aan; in Voorkeuren onder "Importeren" is het uit te zetten (bewaard in localStorage, sleutel yorvm-prefs, veld autotest). Uit = na import alleen de melding "geïmporteerd".
+Aanpassing (19 nov.): tijdens een import kan Importeren niet nog eens gestart worden. De knop in de zijbalk en de knop in het importscherm staan uit tot de import klaar of mislukt is (vlag importing in app.js). Test: klik na Importeren nog eens op Importeren; er mag geen tweede import of bestandskiezer komen.
+Aanpassing (19 nov.): de voortgangsmelding was nog steeds achter het importscherm te zien (alleen zichtbaar als dat venster dicht was). De melding is nu zelf een modale dialoog (`<dialog id="busy">`, showModal), die altijd bovenop andere dialogen staat. Ze is transparant en staat linksonder. Tijdens het werk is de rest van het scherm daarmee ook geblokkeerd, wat dubbel klikken voorkomt.
+
+## F64. Tijdens een import niets anders kunnen doen, en trage schijfomzetting (2026-11-19)
+
+Symptoom: terwijl de voortgangsmelding stond (modale dialoog), was de rest van de app geblokkeerd. Het omzetten van een schijf bij importeren leek traag.
+Oorzaak: (1) de melding was een modale dialoog en maakt de pagina onbruikbaar; (2) qemu-img convert draaide met compressie (-c), wat traag is en een groot deel van de tijd kost.
+Oplossing: de meldingen zijn nu een popover (top layer, zonder blokkade, klikken gaan erdoorheen) en kunnen meerdere tegelijk onder elkaar staan. Dialogen die later opengaan komen er niet overheen. Het zware werk draaide al op een aparte thread (spawn_blocking), dus de app blijft bruikbaar. Bij importeren draait qemu-img nu met -m 16 (16 parallelle opdrachten) en -t unsafe (geen flush per blok), zonder -c. Gevolg: sneller, maar de geïmporteerde qcow2 is groter dan een gecomprimeerde. Op een proefschijf was het ongeveer 2 keer zo snel; de snelheid op je echte schijven moet je meten. Exporteren en klonen (disk::convert_with_key) blijven ongewijzigd.
+Test: import van ETHHACKPROJ-KALIATTACK (40 GB), en tijdens het omzetten een andere VM openen of starten. Noteer de tijd van de omzetting.
+
+## F65. pfSense (FreeBSD) blijft hangen bij het opstarten na "da0: Write Protected" (2026-11-19)
+
+Symptoom: de geïmporteerde pfSense-VM start, ZFS wordt gemount (`ada0` is de SATA-schijf) maar daarna blijft het scherm minstens 4 minuten op "da0: Write Protected" staan.
+Oorzaak (aannemelijk, nog te bevestigen): sinds F57 koppelt YorVM het YorVM-station altijd aan. Dat is een USB-schijf (vvfat, alleen lezen) en FreeBSD ziet die als `da0`. De guest blijft erop wachten.
+Oplossing: nieuw veld guest_station per VM (standaard aan), in Instellingen op het tabblad Beeld ("YorVM-station aankoppelen"). Bij importeren van een onbekende gast (pfSense, BSD, appliances) staat het uit. Bestanden: core/src/vm.rs, launch.rs, import.rs, templates.rs, app/ui/app.js, index.html.
+Te doen voor de bestaande pfSense-VM: stop de VM, Instellingen, tabblad Beeld, YorVM-station uitzetten, opslaan en opnieuw starten. Of importeer opnieuw (dan staat het al uit).
+Correctie (19 nov.): het YorVM-station was niet de oorzaak. Zonder station bleef het scherm op `uhid0` staan en kwam daarna de echte fout (F66). Het veld guest_station blijft (nuttig voor gasten die geen station willen).
+
+## F66. pfSense (FreeBSD) crasht: "Fatal trap 9: general protection fault" in z_rd_int (ZFS) (2026-11-19)
+
+Symptoom: de geïmporteerde pfSense-VM start, ZFS wordt gemount en daarna volgt een kernel panic ("Fatal trap 9: general protection fault while in kernel mode", current process z_rd_int, `db>`). De lange pauze bij `uhid0` was dezelfde start, alleen traag.
+Oorzaak (aannemelijk, nog te bevestigen): YorVM geeft de VM onder WHPX de processor "max" (alle functies). FreeBSD gebruikt die in de ZFS-leesroutine (controlesommen met SSE/AVX of XSAVE) en WHPX levert er niet alle van betrouwbaar. De fout zit in de gast-kernel, bij het lezen van de schijf.
+Oplossing: nieuw veld cpu_compat per VM (standaard uit). Aan = QEMU krijgt `-cpu Nehalem` (SSE4.2 zonder AVX) in plaats van "max". In Instellingen, tabblad Hardware: "Compatibele processor". Bij importeren van een onbekende gast (pfSense, BSD) staat het aan, en staan geluid en YorVM-station uit. Test: qemu::tests::compat_cpu_uses_nehalem_on_x86_only.
+Te doen voor de bestaande pfSense-VM: stop de VM, zet bij Hardware "Compatibele processor" aan, en start opnieuw. Werkt dat niet: probeer qemu64 (zeg het, dan voeg ik die keuze toe).
+Bevestigd (19 nov.): met "Compatibele processor" aan start de pfSense-VM zonder crash.

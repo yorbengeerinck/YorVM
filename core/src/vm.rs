@@ -266,6 +266,14 @@ pub struct VmConfig {
     /// Er staat een automatische installatie klaar voor de volgende start vanaf ISO.
     #[serde(default)]
     pub unattended_pending: bool,
+    /// Compatibele processor (x86: Nehalem in plaats van "max"/"host"). Voor gasten die met
+    /// de volledige set processorfuncties crashen, bv. pfSense/FreeBSD (ZFS, GP-fout).
+    #[serde(default)]
+    pub cpu_compat: bool,
+    /// YorVM-station (USB-schijf met hulpbestanden) aan de VM koppelen. Uit te zetten
+    /// voor gasten die zich eraan storen (bv. pfSense/FreeBSD blijft hangen op de USB-schijf).
+    #[serde(default = "yes")]
+    pub guest_station: bool,
     /// Uitwisselmap: bestanden die je op het VM-venster sleept komen daar
     /// terecht, en de VM ziet de map als gedeelde map "Uitwisselen".
     #[serde(default)]
@@ -413,11 +421,11 @@ mod tests {
         assert_eq!(serde_json::to_string(&NetMode::Yornet("yornet8".into())).unwrap(), r#"{"yornet":"yornet8"}"#);
         // Oude vm.json zonder nieuwe velden blijft laden.
         let mut v = serde_json::to_value(crate::templates::find("linux-x86").unwrap().instantiate("x")).unwrap();
-        for k in ["extra_nics", "usb_devices", "shares", "sound", "auto_resize", "encrypted", "unattended_pending", "exchange"] {
+        for k in ["extra_nics", "usb_devices", "shares", "sound", "auto_resize", "encrypted", "unattended_pending", "exchange", "guest_station", "cpu_compat"] {
             v.as_object_mut().unwrap().remove(k);
         }
         let vm: VmConfig = serde_json::from_value(v).unwrap();
-        assert!(vm.auto_resize && !vm.sound && vm.shares.is_empty());
+        assert!(vm.auto_resize && !vm.sound && vm.shares.is_empty() && vm.guest_station && !vm.cpu_compat);
     }
 
     #[test]

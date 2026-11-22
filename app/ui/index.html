@@ -219,6 +219,7 @@
           <label>Firmware <select id="s-fw"><option value="bios">BIOS</option><option value="uefi">UEFI</option><option value="uefi-sb">UEFI + Secure Boot</option></select></label>
         </div>
         <label class="check"><input type="checkbox" id="s-tpm"> Virtuele TPM 2.0</label>
+        <label class="check"><input type="checkbox" id="s-cpucompat"> Compatibele processor (voor gasten die crashen, bv. pfSense of andere FreeBSD; iets minder snel)</label>
       </div>
       <div class="tab hidden" data-tab="netwerk">
         <h3>Netwerkkaarten</h3>
@@ -261,6 +262,7 @@
       </div>
       <div class="tab hidden" data-tab="beeld">
         <label class="check big"><input type="checkbox" id="s-sound"> Geluid (luidsprekers en microfoon)</label>
+        <label class="check big"><input type="checkbox" id="s-station"> YorVM-station aankoppelen (USB-schijf met hulpbestanden en controle). Zet uit als de VM bij het opstarten vastloopt, bv. pfSense.</label>
         <label class="check big"><input type="checkbox" id="s-resize"> Schermresolutie automatisch aanpassen aan het venster</label>
         <label>Aantal schermen
           <select id="s-screens">
@@ -327,6 +329,9 @@
       </label>
       <input type="number" id="p-fps-custom" class="hidden" min="1" max="240" placeholder="Eigen fps (1 tot 240)">
       <label class="check"><input type="checkbox" id="p-compact"> Compacte weergave (minder witruimte)</label>
+
+      <h3>Importeren</h3>
+      <label class="check"><input type="checkbox" id="p-autotest" checked> Na het importeren meteen een teststart doen (ongeveer een minuut, op een wegwerpkopie)</label>
 
       <h3>Scripting (REST-API)</h3>
       <p class="muted small">Laat scripts op deze computer YorVM besturen: VM's starten, stoppen, pauzeren en snapshots maken. Alleen bereikbaar vanaf deze computer en alleen met het token hieronder.</p>
@@ -556,7 +561,7 @@
     <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
   </dialog>
 
-  <div id="busy" class="busy hidden"><div class="busy-box"><span class="spinner"></span><span id="busy-text">Bezig…</span></div></div>
+  <div id="busy" class="busy" popover="manual"></div>
   <div id="toast" class="toast hidden"></div>
   <script type="module" src="app.js"></script>
 </body>

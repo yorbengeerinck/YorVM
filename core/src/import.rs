@@ -20,7 +20,7 @@ use crate::disk::{self, ExportFormat};
 use crate::qemu::QemuLocator;
 use crate::store::Store;
 use crate::templates;
-use crate::vm::{DiskBus, NicModel, VmConfig};
+use crate::vm::{Arch, DiskBus, NicModel, VmConfig};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -282,6 +282,13 @@ pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -
     }
     vm.uefi = plan.uefi;
     vm.windows_guest = plan.family == GuestFamily::Windows;
+    // Onbekende gasten (pfSense, BSD, appliances): geen extra USB-schijf, die kan het opstarten blokkeren.
+    vm.guest_station = plan.family != GuestFamily::Other;
+    // Idem een voorzichtige processor en geen geluidskaart: FreeBSD (pfSense) crasht met "max".
+    vm.cpu_compat = plan.family == GuestFamily::Other && vm.arch == Arch::X86_64;
+    if plan.family == GuestFamily::Other {
+        vm.sound = false;
+    }
     // Veilig startprofiel: wat in de guest zeker werkt (zie `start_profile`).
     let (bus, nic) = plan.start_profile();
     vm.disk_bus = bus;

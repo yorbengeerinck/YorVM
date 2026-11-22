@@ -297,7 +297,7 @@ pub fn start_with(
     // Altijd, ook bij Linux-guests: daarop staan installeer-linux.sh (seamless,
     // schermindeling) en yorvm-check.sh, en bij WebDAV de gedeelde mappen (F57).
     // Windows-guest krijgt bovendien de virtio-win-cd.
-    let needs_tools = true;
+    let needs_tools = vm.guest_station;
     if needs_tools {
         let td = dir.join("guest-tools");
         crate::guest::write_tools_dir(&td, &share_urls)?;

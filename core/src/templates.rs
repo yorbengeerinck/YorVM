@@ -149,6 +149,8 @@ impl Template {
             auto_resize: true,
             encrypted: false,
             unattended_pending: false,
+            guest_station: true,
+            cpu_compat: false,
             exchange: false,
         }
     }

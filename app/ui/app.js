@@ -42,10 +42,33 @@ async function call(cmd, args, okMsg) {
 }
 
 /** Toon een "bezig"-venster tijdens lang werk (schijven omzetten e.d.). */
+// Voortgangsmeldingen staan in de top layer (popover): altijd bovenop dialogen en
+// zonder de rest van de app te blokkeren, zodat je door kunt werken terwijl iets bezig is.
+const busyTasks = new Set();
+function renderBusy() {
+  const d = $('busy');
+  d.replaceChildren(...[...busyTasks].map((t) => {
+    const box = document.createElement('div');
+    box.className = 'busy-box';
+    const sp = document.createElement('span');
+    sp.className = 'spinner';
+    const tx = document.createElement('span');
+    tx.textContent = t.text;
+    box.append(sp, tx);
+    return box;
+  }));
+  const open = d.matches(':popover-open');
+  if (!busyTasks.size) { if (open) d.hidePopover(); return; }
+  if (open) d.hidePopover(); // opnieuw tonen: komt weer bovenaan de top layer
+  d.showPopover();
+}
+const showModalOrig = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function () { showModalOrig.call(this); if (busyTasks.size) renderBusy(); };
 async function busy(text, promise) {
-  $('busy-text').textContent = text;
-  $('busy').classList.remove('hidden');
-  try { return await promise; } finally { $('busy').classList.add('hidden'); }
+  const t = { text };
+  busyTasks.add(t);
+  renderBusy();
+  try { return await promise; } finally { busyTasks.delete(t); renderBusy(); }
 }
 
 // Sluiten terwijl een VM draait: YorVM sluit pas als alle VM's gestopt zijn.
@@ -568,6 +591,8 @@ $('t-settings').onclick = async () => {
   $('pf-rows').replaceChildren(...v.port_forwards.map(pfRow));
   $('share-rows').replaceChildren(...v.shares.map(shareRow));
   $('s-sound').checked = v.sound;
+  $('s-station').checked = v.guest_station !== false;
+  $('s-cpucompat').checked = !!v.cpu_compat;
   $('s-resize').checked = v.auto_resize;
   $('s-screens').value = String(v.windows_guest ? 1 : (v.screens ?? 1));
   $('s-screens').disabled = !!v.windows_guest;
@@ -609,6 +634,8 @@ $('set-form').onsubmit = async (e) => {
     usb_devices: [...$('usb-rows').querySelectorAll('input:checked')].map((c) => JSON.parse(c.value)),
     pci_devices: [...$('pci-rows').querySelectorAll('input:checked')].map((c) => JSON.parse(c.value)),
     sound: $('s-sound').checked,
+    guest_station: $('s-station').checked,
+    cpu_compat: $('s-cpucompat').checked,
     auto_resize: $('s-resize').checked,
     screens: +$('s-screens').value,
     port_forwards: [...$('pf-rows').children].map((tr) => ({
@@ -662,7 +689,9 @@ $('clone-form').onsubmit = async (e) => {
 // ---------- Importeren ----------
 let importPath = null;
 const KIND_LABEL = { ova: 'OVA-pakket', ovf: 'OVF', virtualbox: 'VirtualBox-machine', vmware: 'VMware-machine', disk: 'Losse schijf' };
+let importing = false; // tijdens een import geen tweede import starten
 $('btn-import').onclick = async () => {
+  if (importing) return;
   if (!T.dialog?.open) { toast('Bestandskiezer niet beschikbaar', true); return; }
   const p = await T.dialog.open({
     filters: [
@@ -698,17 +727,31 @@ $('btn-import').onclick = async () => {
 };
 $('import-form').onsubmit = async (e) => {
   e.preventDefault();
+  if (importing) return;
+  // Het importscherm meteen sluiten: alleen de kleine voortgangsmelding blijft staan.
+  const name = $('i-name').value.trim();
+  importing = true;
+  $('i-go').disabled = true;
+  $('btn-import').disabled = true;
+  $('import-dialog').close();
+  let vm;
   try {
-    const vm = await busy('Importeren en schijf omzetten… (kan even duren bij grote schijven)',
-      invoke('import_vm', { path: importPath, name: $('i-name').value.trim() }));
-    $('import-dialog').close();
-    selected = vm.id;
-    toast(`"${vm.name}" geïmporteerd`);
-    refresh();
-    runTestStart(vm);
+    vm = await busy('Importeren en schijf omzetten… (kan even duren bij grote schijven)',
+      invoke('import_vm', { path: importPath, name }));
   } catch (err) {
+    toast(String(err), true);
     $('i-error').textContent = String(err);
+    $('import-dialog').showModal();
+    return;
+  } finally {
+    importing = false;
+    $('i-go').disabled = false;
+    $('btn-import').disabled = false;
   }
+  selected = vm.id;
+  toast(`"${vm.name}" geïmporteerd`);
+  refresh();
+  runTestStart(vm);
 };
 
 // ---------- Bestanden slepen naar de uitwisselmap ----------
@@ -728,9 +771,9 @@ if (T.event?.listen) {
 }
 
 // ---------- Voorkeuren: thema, layout, REST-API ----------
-const PREF_KEYS = ['theme', 'accent', 'side', 'compact', 'quality', 'fps'];
+const PREF_KEYS = ['theme', 'accent', 'side', 'compact', 'quality', 'fps', 'autotest'];
 function loadPrefs() {
-  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'sharp', fps: '0' };
+  const out = { theme: 'auto', accent: 'blue', side: 'normal', compact: false, quality: 'sharp', fps: '0', autotest: true };
   try { Object.assign(out, JSON.parse(localStorage.getItem('yorvm-prefs') || '{}')); } catch { /* geen opslag: standaard */ }
   if (!['fast', 'balanced', 'sharp'].includes(out.quality)) out.quality = 'sharp'; // bv. het verwijderde testprofiel 'raw'
   return out;
@@ -759,7 +802,7 @@ function showApi(a) {
 }
 $('btn-prefs').onclick = async () => {
   const p = loadPrefs();
-  $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact; $('p-quality').value = p.quality; setFpsControls(p.fps);
+  $('p-theme').value = p.theme; $('p-accent').value = p.accent; $('p-side').value = p.side; $('p-compact').checked = p.compact; $('p-quality').value = p.quality; setFpsControls(p.fps); $('p-autotest').checked = p.autotest !== false;
   $('p-error').textContent = '';
   try { showApi(await invoke('get_api')); } catch (err) { $('p-error').textContent = String(err); }
   try { showGateway(await invoke('get_gateway')); } catch (err) { $('p-error').textContent = String(err); }
@@ -777,10 +820,10 @@ function setFpsControls(f) {
   $('p-fps-custom').value = preset.includes(f) ? '' : f;
   $('p-fps-custom').classList.toggle('hidden', $('p-fps').value !== 'custom');
 }
-for (const id of ['p-theme', 'p-accent', 'p-side', 'p-compact', 'p-quality', 'p-fps', 'p-fps-custom']) {
+for (const id of ['p-theme', 'p-accent', 'p-side', 'p-compact', 'p-quality', 'p-fps', 'p-fps-custom', 'p-autotest']) {
   $(id).onchange = () => {
     $('p-fps-custom').classList.toggle('hidden', $('p-fps').value !== 'custom');
-    savePrefs({ theme: $('p-theme').value, accent: $('p-accent').value, side: $('p-side').value, compact: $('p-compact').checked, quality: $('p-quality').value, fps: fpsFromControls() });
+    savePrefs({ theme: $('p-theme').value, accent: $('p-accent').value, side: $('p-side').value, compact: $('p-compact').checked, quality: $('p-quality').value, fps: fpsFromControls(), autotest: $('p-autotest').checked });
     applyScreenQuality();
   };
 }
@@ -888,7 +931,8 @@ $('r-add').onclick = async () => {
 
 // ---------- Teststart na import ----------
 async function runTestStart(vm) {
-  if (!(await confirmBox(`"${vm.name}" is geïmporteerd. Nu een teststart doen (ongeveer een minuut)? De VM zelf blijft ongewijzigd.`))) return;
+  // Standaard aan; in Voorkeuren uit te zetten. De VM zelf blijft ongewijzigd.
+  if (loadPrefs().autotest === false) return;
   let r;
   try { r = await busy('Teststart… (de VM draait kort op een wegwerpkopie)', invoke('test_start_vm', { id: vm.id })); }
   catch (err) { toast(String(err), true); return; }
@@ -1006,7 +1050,7 @@ const seamless = { vm: null, timer: null, wins: new Map(), busy: false, known: n
 // andere oorzaak (Linux: alleen een X11-sessie meldt vensters, F60).
 function noWindowsMsg(vm) {
   if (vm && !vm.windows_guest) {
-    return 'Seamless en Venster lostrekken werken in Linux alleen in een X11-sessie. Meld je in de VM af en kies bij het inlogscherm via het tandwiel "Ubuntu on Xorg" (of een andere X11-sessie). Staat de hulpmodule er niet, draai dan installeer-linux.sh van het YorVM-station (zie docs/LINUX-GUEST.md) en daarna yorvm-check.sh.';
+    return 'Seamless en Venster lostrekken werken in Linux alleen in een X11-sessie. GNOME in Ubuntu 25.10 en nieuwer draait alleen op Wayland. Installeer in de VM een bureaublad met X11 (sudo apt install xfce4), herstart en kies bij het inlogscherm via het tandwiel "Xfce Session". Uitleg: docs/LINUX-GUEST.md.';
   }
   return 'YorVM krijgt geen vensters van de VM door. Voer in de VM "Controleer YorVM.cmd" uit om te zien wat ontbreekt.';
 }

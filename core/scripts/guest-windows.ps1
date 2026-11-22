@@ -311,6 +311,11 @@ function Run-Check {
   Add-Res 'Timer 1 ms (vloeiend beeld)' ([bool]$timer) $(if ($timer) { "proces $(@($timer)[0].ProcessId)" } else { 'draait niet' })
   $seam = $procs | Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Seamless*' }
   Add-Res 'Seamless-agent' ([bool]$seam) $(if ($seam) { "proces $(@($seam)[0].ProcessId)" } else { 'draait niet (meld je af en weer aan)' })
+  # De agent moet ook menu's en dialogen melden (F52) en genoeg vensters (F56).
+  $inst = Join-Path $dir 'yorvm-guest.ps1'
+  $txt = if (Test-Path $inst) { Get-Content $inst -Raw -ErrorAction SilentlyContinue } else { '' }
+  $nieuw = $txt -match 'GetAncestor' -and $txt -match 'items\.Count >= 256'
+  Add-Res 'Seamless-agent bijgewerkt (menu''s, dialogen)' $nieuw $(if ($nieuw) { 'ja' } else { 'oude agent: "YorVM drivers installeren.cmd" opnieuw uitvoeren als beheerder' })
   $logLines = @()
   foreach ($lp in @($log, (Join-Path $env:LOCALAPPDATA 'YorVM\yorvm-guest.log'))) {
     if (Test-Path $lp) { $logLines += @(Get-Content $lp -Tail 300 -ErrorAction SilentlyContinue) }

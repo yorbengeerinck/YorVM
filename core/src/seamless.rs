@@ -44,8 +44,8 @@ struct Line {
     w: Vec<GuestWindow>,
 }
 
-const MAX_WINDOWS: usize = 64;
-const MAX_LINE: usize = 64 * 1024;
+const MAX_WINDOWS: usize = 256;
+const MAX_LINE: usize = 256 * 1024;
 
 /// Een regel van de agent controleren en opschonen.
 pub fn parse_line(line: &str) -> Option<Vec<GuestWindow>> {
@@ -170,7 +170,7 @@ mod tests {
         assert_eq!(ws.len(), 1);
         assert_eq!(ws[0].title, "Kladblok");
         assert!(parse_line("kapot").is_none());
-        let many: Vec<String> = (0..200).map(|i| format!(r#"{{"id":{i},"x":0,"y":0,"w":10,"h":10}}"#)).collect();
+        let many: Vec<String> = (0..300).map(|i| format!(r#"{{"id":{i},"x":0,"y":0,"w":10,"h":10}}"#)).collect();
         assert_eq!(parse_line(&format!(r#"{{"w":[{}]}}"#, many.join(","))).unwrap().len(), MAX_WINDOWS);
     }
 

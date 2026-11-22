@@ -394,7 +394,13 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         && !accels.contains(&Accelerator::Tcg)
         && !(host.os == HostOs::Windows && vm.arch == Arch::X86_64);
     push("-cpu");
-    push(if cpu_host { "host" } else { "max" });
+    push(if vm.cpu_compat && vm.arch == Arch::X86_64 {
+        "Nehalem"
+    } else if cpu_host {
+        "host"
+    } else {
+        "max"
+    });
 
     push("-smp");
     push(&vm.cpus.to_string());
@@ -1105,6 +1111,17 @@ mod tests {
         assert!(a.contains("virtio-blk-pci"));
         assert!(a.contains("ide-cd,drive=cd0,bus=ide.1,id=yorvm-cd,bootindex=0"));
         assert!(a.contains("tcp:127.0.0.1:4444"));
+    }
+
+    #[test]
+    fn compat_cpu_uses_nehalem_on_x86_only() {
+        let host = HostInfo { os: HostOs::Windows, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Whpx) };
+        let mut vm = templates::find("linux-x86").unwrap().instantiate("Test");
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &opts()).join(" ");
+        assert!(a.contains("-cpu max"));
+        vm.cpu_compat = true;
+        let a = build_args(&vm, Path::new("d.qcow2"), &host, &opts()).join(" ");
+        assert!(a.contains("-cpu Nehalem") && !a.contains("-cpu max"));
     }
 
     #[test]

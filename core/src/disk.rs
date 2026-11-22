@@ -249,9 +249,10 @@ pub fn convert(loc: &QemuLocator, src: &Path, dst: &Path, fmt: ExportFormat) -> 
 /// ander formaat om bestanden van de computer in de kopie te trekken.
 pub fn convert_from(loc: &QemuLocator, src: &Path, src_format: &str, dst: &Path, fmt: ExportFormat) -> Result<()> {
     let mut a: Vec<std::ffi::OsString> = vec!["convert".into(), "-f".into(), src_format.into(), "-O".into(), fmt.qemu_name().into()];
-    if fmt == ExportFormat::Qcow2 {
-        a.push("-c".into());
-    }
+    // Snel omzetten: geen compressie (die is traag en maakt de VM niet sneller),
+    // 16 parallelle lees- en schrijfopdrachten en geen flush per blok. Het doel is een
+    // nieuw bestand dat bij een fout toch weggegooid wordt, dus dat is veilig.
+    a.extend(["-m".into(), "16".into(), "-t".into(), "unsafe".into()]);
     a.push(src.into());
     a.push(dst.into());
     run_os(loc, a).map(|_| ())
