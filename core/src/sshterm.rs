@@ -1,22 +1,21 @@
-//! "Terminal (SSH)": een terminal op de host met een SSH-sessie naar de VM.
+//! "Terminal (SSH)": a terminal on the host with an SSH session to the VM.
 //!
-//! Plakken, het toetsenbord van de host en een groot venster werken dan
-//! gewoon, ook in een VM zonder grafische omgeving (daar werkt het gedeelde
-//! klembord niet). De VM moet een SSH-server hebben (automatische installatie
-//! van YorVM zet die erbij) en een NAT-netwerkkaart; YorVM zet de port
-//! forwarding naar poort 22 zelf op.
+//! Pasting, the host keyboard and a large window then simply work, also in a VM
+//! without a graphical desktop (the shared clipboard does not work there). The VM
+//! needs an SSH server (an automatic installation of YorVM adds one) and a NAT
+//! network card; YorVM sets up the port forwarding to port 22 itself.
 //!
-//! Alle waarden die in de opdracht komen, worden vooraf gecontroleerd (cijfers,
-//! een gewone gebruikersnaam, een id van letters en cijfers): er kan dus niets
-//! extra in de opdrachtregel terechtkomen.
+//! All values that go into the command are checked beforehand (numbers,
+//! a normal user name, an id of letters and digits): so nothing extra can end up
+//! on the command line.
 
 use std::process::Command;
 
 use crate::host::HostOs;
 use crate::{Error, Result};
 
-/// Gewone Linux-gebruikersnaam: kleine letters, cijfers, `_` en `-`, niet met
-/// een cijfer of `-` beginnend, hooguit 32 tekens.
+/// Normal Linux user name: lowercase letters, digits, `_` and `-`, not starting
+/// with a digit or `-`, at most 32 characters.
 pub fn valid_user(u: &str) -> bool {
     let mut c = u.chars();
     matches!(c.next(), Some(f) if f.is_ascii_lowercase() || f == '_')
@@ -24,11 +23,11 @@ pub fn valid_user(u: &str) -> bool {
         && u.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
-/// Argumenten voor `ssh`. Per VM een eigen alias voor de host-sleutel: alle
-/// VM's zijn 127.0.0.1, dus anders zou elke VM de sleutel van een andere "zijn".
+/// Arguments for `ssh`. A separate alias per VM for the host key: all VMs are
+/// 127.0.0.1, otherwise every VM would take the key of another one.
 pub fn ssh_args(port: u16, user: &str, vm_id: &str) -> Result<Vec<String>> {
     if !valid_user(user) {
-        return Err(Error::Invalid("ongeldige gebruikersnaam (kleine letters, cijfers, _ en -)".into()));
+        return Err(Error::Invalid("invalid user name (lowercase letters, digits, _ and -)".into()));
     }
     let alias: String = vm_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
     Ok(vec![
@@ -47,7 +46,7 @@ fn on_path(program: &str) -> bool {
     std::env::split_paths(&paths).any(|d| d.join(program).is_file())
 }
 
-/// Opent een terminalvenster op de host met `ssh <args>`.
+/// Opens a terminal window on the host with `ssh <args>`.
 pub fn open(os: HostOs, args: &[String], title: &str) -> Result<()> {
     let title: String = title.chars().filter(|c| c.is_ascii_alphanumeric() || " -_.".contains(*c)).take(60).collect();
     let spawned = match os {
@@ -58,7 +57,7 @@ pub fn open(os: HostOs, args: &[String], title: &str) -> Result<()> {
             if let Some(wt) = wt {
                 Command::new(wt).args(["new-tab", "--title", &title, "ssh"]).args(args).spawn()
             } else {
-                // `start` opent een nieuw consolevenster met ssh erin.
+                // `start` opens a new console window with ssh in it.
                 crate::qemu::background_cmd("cmd").args(["/c", "start", &title, "ssh"]).args(args).spawn()
             }
         }
@@ -78,11 +77,11 @@ pub fn open(os: HostOs, args: &[String], title: &str) -> Result<()> {
             ];
             match candidates.iter().find(|(p, _)| on_path(p)) {
                 Some((p, flag)) => Command::new(p).args(*flag).arg("ssh").args(args).spawn(),
-                None => return Err(Error::Invalid("geen terminalprogramma gevonden (b.v. gnome-terminal of xterm)".into())),
+                None => return Err(Error::Invalid("no terminal program found (e.g. gnome-terminal or xterm)".into())),
             }
         }
     };
-    spawned.map(|_| ()).map_err(|e| Error::Invalid(format!("terminal openen mislukt: {e}")))
+    spawned.map(|_| ()).map_err(|e| Error::Invalid(format!("opening the terminal failed: {e}")))
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
-//! Detectie van het host-systeem en keuze van de hardware-accelerator.
+//! Detection of the host system and choice of the hardware accelerator.
 //!
-//! Dit is het hart van "één app, een eigen versie per platform": dezelfde code
-//! kiest op elk OS de native hypervisor-API van dat OS.
+//! This is the heart of "one app, a native version per platform": the same code
+//! picks the native hypervisor API of each OS.
 
 use serde::{Deserialize, Serialize};
 
@@ -43,7 +43,7 @@ pub enum Accelerator {
     Hvf,
     /// NetBSD
     Nvmm,
-    /// Pure software-emulatie (werkt overal, ook voor andere CPU-architecturen)
+    /// Pure software emulation (works everywhere, also for other CPU architectures)
     Tcg,
 }
 
@@ -63,7 +63,7 @@ impl Accelerator {
 pub struct HostInfo {
     pub os: HostOs,
     pub arch: Option<Arch>,
-    /// Native accelerator van dit OS, als die bruikbaar lijkt.
+    /// Native accelerator of this OS, if it looks usable.
     pub native_accel: Option<Accelerator>,
 }
 
@@ -75,8 +75,8 @@ impl HostInfo {
         HostInfo { os, arch, native_accel }
     }
 
-    /// Geordende lijst accelerators voor een guest. QEMU probeert meerdere
-    /// `-accel`-opties op volgorde, dus TCG staat altijd als vangnet achteraan.
+    /// Ordered list of accelerators for a guest. QEMU tries several
+    /// `-accel` options in order, so TCG is always at the end as the safety net.
     pub fn accelerators_for(&self, guest: Arch) -> Vec<Accelerator> {
         let mut list = Vec::new();
         if self.arch == Some(guest)
@@ -87,12 +87,12 @@ impl HostInfo {
         list
     }
 
-    /// Kan deze guest op volle snelheid draaien (zelfde architectuur + native accel)?
+    /// Can this guest run at full speed (same architecture + native accel)?
     pub fn is_native(&self, guest: Arch) -> bool {
         self.arch == Some(guest) && self.native_accel.is_some()
     }
 
-    /// Standaard weergave-backend per platform: zo voelt elke versie native aan.
+    /// Default display backend per platform: this way every version feels native.
     pub fn default_display(&self) -> &'static str {
         match self.os {
             HostOs::MacOs => "cocoa",
@@ -111,7 +111,7 @@ fn native_accel_for(os: HostOs) -> Option<Accelerator> {
                 None
             }
         }
-        // Of WHPX echt aan staat weten we pas als QEMU start; TCG vangt het op.
+        // Whether WHPX is really on only becomes clear when QEMU starts; TCG catches that.
         HostOs::Windows => Some(Accelerator::Whpx),
         HostOs::MacOs => Some(Accelerator::Hvf),
         HostOs::NetBsd => Some(Accelerator::Nvmm),
@@ -134,7 +134,7 @@ mod tests {
             host.accelerators_for(Arch::X86_64),
             vec![Accelerator::Kvm, Accelerator::Tcg]
         );
-        // Andere architectuur: alleen emulatie.
+        // Other architecture: emulation only.
         assert_eq!(host.accelerators_for(Arch::Aarch64), vec![Accelerator::Tcg]);
     }
 
