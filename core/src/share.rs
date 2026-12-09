@@ -160,7 +160,7 @@ async fn route(req: Request<hyper::body::Incoming>, handlers: &HashMap<String, D
             .body(Body::empty())
             .unwrap();
     }
-    // Windows toont de server ook onder "Netwerk" (\\10.0.2.2@poort). Wie die
+    // Windows also shows the server under "Network" (\10.0.2.2@port). Whoever
     // opens it gets an explanation instead of an error; the token and the folders stay secret.
     if t.is_empty() || t == HINT_FILE_URL {
         return root_hint(req.method(), t.is_empty());
@@ -261,7 +261,7 @@ mod tests {
         // Breaking out of the folder does not work
         let r = http(p, &format!("GET /{token}/werk/../../../../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
         assert!(!r.contains("root:"), "{r}");
-        // De wortel (Windows: Netwerk, \\10.0.2.2@poort) geeft een uitleg, geen mappen of token.
+        // The root (Windows: Network, \10.0.2.2@port) gives an explanation, no folders or token.
         let r = http(p, "PROPFIND / HTTP/1.1\r\nHost: x\r\nDepth: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         assert!(r.starts_with("HTTP/1.1 207") && r.contains("This PC") && !r.contains(&token) && !r.contains("work"), "{r}");
         let r = http(p, &format!("GET /{HINT_FILE_URL} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
