@@ -1,21 +1,21 @@
-//! Toegang op afstand: een kleine, eigen VPN voor YorVM.
+//! Remote access: a small own VPN for YorVM.
 //!
-//! De computer met de VM's draait een *gateway*: een TLS-poort met een eigen
-//! certificaat. Een andere YorVM koppelt zich één keer met een koppelcode
-//! (`yorvm://host:poort/token/vingerafdruk`) en opent daarna *tunnels*: een
-//! lokale poort op 127.0.0.1 die versleuteld doorloopt naar de API of naar een
-//! VM-scherm op de gateway. De rest van de app merkt geen verschil met lokaal.
+//! The computer that runs the VMs runs a *gateway*: a TLS port with its own
+//! certificate. Another YorVM pairs once with a pairing code
+//! (`yorvm://host:port/token/fingerprint`) and then opens *tunnels*: a
+//! local port on 127.0.0.1 that runs encrypted to the API or to a
+//! VM screen on the gateway. The rest of the app notices no difference with local.
 //!
 //! Veiligheid:
-//! - Alles gaat over TLS 1.2/1.3. De client vertrouwt alleen het certificaat met
-//!   de vingerafdruk uit de koppelcode (vastgepind), dus geen CA nodig en geen
+//! - Everything goes over TLS 1.2/1.3. The client only trusts the certificate with
+//!   the fingerprint from the pairing code (pinned), so no CA is needed and no
 //!   man-in-the-middle mogelijk.
-//! - Na de handdruk stuurt de client `YORVM1 <token> <doel>`. Het token (128 bit)
-//!   wordt zonder tijdverschil vergeleken; een fout kost een seconde en sluit.
-//! - Doelen zijn alleen `api` of `vnc:<poort>` van een VM die nu draait. Er kan
-//!   dus niets anders op de gateway bereikt worden.
-//! - Standaard uit. Bereik via internet: zet de poort open in je router of
-//!   gebruik je eigen VPN; de tunnel zelf blijft versleuteld.
+//! - After the handshake the client sends `YORVM1 <token> <target>`. The token (128 bit)
+//!   is compared without timing differences; an error costs a second and closes.
+//! - Targets are only `api` or `vnc:<port>` of a VM that runs now. Nothing else
+//!   can therefore be reached on the gateway.
+//! - Off by default. Reach over the internet: open the port in your router or
+//!   use your own VPN; the tunnel itself stays encrypted.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -28,12 +28,12 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::{Error, Result};
 
-/// Instellingen van de gateway (bewaard in `remote.json`).
+/// Settings of the gateway (kept in `remote.json`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GatewayConfig {
     pub enabled: bool,
-    /// Adres om op te luisteren: "0.0.0.0" (alle netwerken) of een eigen IP
-    /// (b.v. dat van je eigen VPN).
+    /// Address to listen on: "0.0.0.0" (all networks) or an own IP
+    /// (e.g. that of your own VPN).
     pub bind: String,
     pub port: u16,
     pub cert_pem: String,
@@ -45,7 +45,7 @@ impl GatewayConfig {
         root.join("remote.json")
     }
 
-    /// Laden, of een nieuw certificaat maken bij de eerste keer.
+    /// Load, or make a new certificate the first time.
     pub fn load(root: &Path) -> Result<Self> {
         if let Ok(s) = std::fs::read_to_string(Self::path(root)) && let Ok(c) = serde_json::from_str::<GatewayConfig>(&s) {
             return Ok(c);
@@ -68,7 +68,7 @@ impl GatewayConfig {
         Ok(())
     }
 
-    /// Nieuw certificaat (b.v. als een gekoppelde computer niet meer mag).
+    /// New certificate (e.g. if a paired computer may no longer connect).
     pub fn rotate_certificate(&mut self) -> Result<()> {
         let (c, k) = new_certificate()?;
         self.cert_pem = c;
@@ -93,13 +93,13 @@ fn pem_cert_der(pem: &str) -> Result<Vec<u8>> {
     Ok(c.as_ref().to_vec())
 }
 
-/// SHA-256 van het certificaat, in hex.
+/// SHA-256 of the certificate, in hex.
 pub fn fingerprint(der: &[u8]) -> String {
     let d = ring::digest::digest(&ring::digest::SHA256, der);
     d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Een gekoppelde externe computer (aan de clientkant).
+/// A paired remote computer (on the client side).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteHost {
     pub name: String,
@@ -110,9 +110,9 @@ pub struct RemoteHost {
 }
 
 impl RemoteHost {
-    /// `yorvm://host:poort/token/vingerafdruk`
+    /// `yorvm://host:port/token/fingerprint`
     pub fn parse(code: &str, name: &str) -> Result<RemoteHost> {
-        let bad = || Error::Invalid("koppelcode klopt niet (verwacht yorvm://host:poort/token/vingerafdruk)".into());
+        let bad = || Error::Invalid("pairing code is wrong (expected yorvm://host:port/token/fingerprint)".into());
         let rest = code.trim().strip_prefix("yorvm://").ok_or_else(bad)?;
         let mut parts = rest.split('/');
         let hp = parts.next().ok_or_else(bad)?;
@@ -140,13 +140,13 @@ impl RemoteHost {
     }
 }
 
-/// Koppelcode voor deze computer.
+/// Pairing code for this computer.
 pub fn pairing_code(host: &str, port: u16, token: &str, fingerprint: &str) -> String {
     RemoteHost { name: String::new(), host: host.into(), port, token: token.into(), fingerprint: fingerprint.into() }.code()
 }
 
-/// Waarschijnlijk IP-adres van deze computer in het lokale netwerk (er wordt
-/// niets verstuurd: een UDP-socket kiest alleen de route).
+/// Probable IP address of this computer in the local network (nothing is
+/// sent: a UDP socket only picks the route).
 pub fn local_ip() -> Option<String> {
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.0.2.1:9").ok()?;
@@ -170,7 +170,7 @@ pub fn save_remotes(root: &Path, list: &[RemoteHost]) -> Result<()> {
     Ok(())
 }
 
-/// Wat een tunnel mag bereiken.
+/// What a tunnel may reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Api,
@@ -192,8 +192,8 @@ impl Target {
     }
 }
 
-/// Wat de gateway moet weten van de app: het token, de API-poort en of een
-/// VNC-websocketpoort van een draaiende VM is.
+/// What the gateway must know from the app: the token, the API port and whether a
+/// VNC websocket port of a running VM exists.
 pub trait GatewayBackend: Send + Sync + 'static {
     fn token(&self) -> Option<String>;
     fn api_port(&self) -> Option<u16>;
@@ -204,7 +204,7 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Draaiende gateway. Stopt bij `drop`.
+/// Running gateway. Stops on `drop`.
 pub struct Gateway {
     port: u16,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -284,7 +284,7 @@ async fn serve(acceptor: tokio_rustls::TlsAcceptor, sock: TcpStream, backend: Ar
         loop {
             let mut b = [0u8; 1];
             if tokio::io::AsyncReadExt::read(&mut tls, &mut b).await? == 0 || buf.len() > 256 {
-                return Err(std::io::Error::other("geen kop"));
+                return Err(std::io::Error::other("no header"));
             }
             if b[0] == b'\n' {
                 break;
@@ -312,12 +312,12 @@ async fn serve(acceptor: tokio_rustls::TlsAcceptor, sock: TcpStream, backend: Ar
         _ => None,
     };
     let Some(port) = port else {
-        let _ = tls.get_mut().write_all(b"ERR doel niet beschikbaar\n").await;
+        let _ = tls.get_mut().write_all(b"ERR target not available\n").await;
         return Ok(());
     };
     let mut local = TcpStream::connect(("127.0.0.1", port)).await?;
     let _ = local.set_nodelay(true);
-    // Bij de API ook de poort teruggeven: de API controleert de Host-kop.
+    // Also return the port for the API: the API checks the Host header.
     let ok = if target == Some(Target::Api) { format!("OK {port}\n") } else { "OK\n".to_string() };
     tls.get_mut().write_all(ok.as_bytes()).await?;
     let mut tls = tls.into_inner();
@@ -325,7 +325,7 @@ async fn serve(acceptor: tokio_rustls::TlsAcceptor, sock: TcpStream, backend: Ar
     Ok(())
 }
 
-/// Controleert het certificaat van de gateway tegen de vastgepinde vingerafdruk.
+/// Checks the certificate of the gateway against the pinned fingerprint.
 #[derive(Debug)]
 struct Pinned {
     fingerprint: String,
@@ -344,7 +344,7 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
         if same(&fingerprint(end_entity.as_ref()), &self.fingerprint) {
             Ok(rustls::client::danger::ServerCertVerified::assertion())
         } else {
-            Err(rustls::Error::General("certificaat van de externe computer klopt niet met de koppelcode".into()))
+            Err(rustls::Error::General("certificate of the remote computer does not match the pairing code".into()))
         }
     }
     fn verify_tls12_signature(
@@ -400,14 +400,14 @@ async fn connect_remote_port(
     tokio::time::timeout(Duration::from_secs(10), reader.read_line(&mut answer)).await??;
     let answer = answer.trim();
     let Some(rest) = answer.strip_prefix("OK") else {
-        let msg = answer.strip_prefix("ERR ").unwrap_or("geen antwoord").to_string();
+        let msg = answer.strip_prefix("ERR ").unwrap_or("no answer").to_string();
         return Err(std::io::Error::other(msg));
     };
     Ok((reader.into_inner(), rest.trim().parse().ok()))
 }
 
-/// Een aanvraag aan de REST-API van de externe computer, over de gateway.
-/// Geeft de HTTP-status en het JSON-antwoord terug.
+/// A request to the REST API of the remote computer, via the gateway.
+/// Returns the HTTP status and the JSON answer.
 pub fn api_request(remote: &RemoteHost, method: &str, path: &str, body: &[u8]) -> Result<(u16, serde_json::Value)> {
     use tokio::io::AsyncReadExt;
     if !path.starts_with("/v1/") || path.contains(['\r', '\n', ' ']) || !["GET", "POST", "DELETE"].contains(&method) {
@@ -417,7 +417,7 @@ pub fn api_request(remote: &RemoteHost, method: &str, path: &str, body: &[u8]) -
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {
         let (mut s, port) = connect_remote_port(remote, &Target::Api, cfg).await?;
-        let port = port.ok_or_else(|| std::io::Error::other("API staat uit op de externe computer"))?;
+        let port = port.ok_or_else(|| std::io::Error::other("API is off on the remote computer"))?;
         let head = format!(
             "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             remote.token,
@@ -429,8 +429,8 @@ pub fn api_request(remote: &RemoteHost, method: &str, path: &str, body: &[u8]) -
         tokio::time::timeout(Duration::from_secs(120), (&mut s).take(4 * 1024 * 1024).read_to_end(&mut buf)).await??;
         let text = String::from_utf8_lossy(&buf);
         let (headers, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
-        let status: u16 = headers.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or_else(|| std::io::Error::other("geen HTTP-antwoord"))?;
-        // Chunked antwoorden (hyper doet dat soms): de stukken samenvoegen.
+        let status: u16 = headers.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or_else(|| std::io::Error::other("no HTTP answer"))?;
+        // Chunked answers (hyper sometimes does that): join the pieces.
         let body = if headers.to_ascii_lowercase().contains("transfer-encoding: chunked") { dechunk(body) } else { body.to_string() };
         let json = serde_json::from_str(&body).unwrap_or(serde_json::Value::Null);
         Ok::<_, std::io::Error>((status, json))
@@ -452,8 +452,8 @@ fn dechunk(s: &str) -> String {
     out
 }
 
-/// Een tunnel: lokale poort op 127.0.0.1 die doorloopt naar `target` op de
-/// externe computer. Stopt bij `drop`.
+/// A tunnel: local port on 127.0.0.1 that runs through to `target` on the
+/// remote computer. Stops on `drop`.
 pub struct Tunnel {
     port: u16,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -461,8 +461,8 @@ pub struct Tunnel {
 }
 
 impl Tunnel {
-    /// Opent de tunnel en controleert meteen of de verbinding werkt (zodat een
-    /// verkeerde koppelcode direct een duidelijke fout geeft).
+    /// Opens the tunnel and checks straight away whether the connection works (so that a
+    /// wrong pairing code gives a clear error straight away).
     pub fn open(remote: &RemoteHost, target: Target) -> Result<Tunnel> {
         let cfg = client_config(&remote.fingerprint)?;
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
@@ -555,9 +555,9 @@ mod tests {
         }
     }
 
-    /// Echte gateway en tunnel over TLS: data komt heen en terug, een verkeerd
-    /// token of een verkeerde vingerafdruk wordt geweigerd, en een niet
-    /// toegestane poort is niet bereikbaar.
+    /// Real gateway and tunnel over TLS: data goes back and forth, a wrong
+    /// token or a wrong fingerprint is refused, and a port that is not
+    /// allowed is not reachable.
     #[test]
     fn gateway_and_tunnel_end_to_end() {
         // Lokale "API": echo-server.
@@ -594,6 +594,6 @@ mod tests {
         assert!(Tunnel::open(&wrong_token, Target::Api).is_err());
         let wrong_fp = RemoteHost { fingerprint: "0".repeat(64), ..remote.clone() };
         assert!(Tunnel::open(&wrong_fp, Target::Api).is_err());
-        assert!(Tunnel::open(&remote, Target::Vnc(api)).is_err(), "willekeurige poort mag niet");
+        assert!(Tunnel::open(&remote, Target::Vnc(api)).is_err(), "arbitrary port must not be allowed");
     }
 }
