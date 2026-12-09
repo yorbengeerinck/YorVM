@@ -1,17 +1,17 @@
-# Bouwt YorVM voor elk platform: één codebase, per OS een eigen native installer.
+# Builds YorVM for every platform: one codebase, a native installer per OS.
 #   Windows -> .msi + .exe (NSIS), voor x64 en ARM64
 #   macOS   -> .dmg (Apple Silicon en Intel apart)
 #   Linux   -> .deb + .AppImage + .rpm, voor x64 en ARM64
-# Officiële releases worden NIET hier gemaakt maar in release.yml (zonder cache).
+# Official releases are NOT made here but in release.yml (without cache).
 #
 # Snelheid:
-# - Bij een pull request draaien alleen de snelle tests (test-core); de zware
-#   builds voor alle platformen draaien pas na de merge op main.
-# - Een push met alleen documentatie (.md) slaat de builds over.
+# - A pull request only runs the fast tests (test-core); the heavy
+#   builds for all platforms only run after the merge to main.
+# - A push with only documentation (.md) skips the builds.
 #
 # Beveiliging:
-# - Elke action is vastgepind op een exacte commit (SHA); Dependabot werkt die bij.
-# - Het GITHUB_TOKEN krijgt standaard alleen leesrechten.
+# - Every action is pinned to an exact commit (SHA); Dependabot updates them.
+# - The GITHUB_TOKEN only gets read rights by default.
 
 name: build
 
@@ -19,15 +19,15 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "LICENSE"]
-  # Geen paths-ignore bij pull_request: test-core is een verplichte check en
-  # moet altijd draaien, anders blijft een PR geblokkeerd.
+  # No paths-ignore for pull_request: test-core is a required check and
+  # must always run, otherwise a PR stays blocked.
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Een nieuwere push annuleert een nog lopende build van dezelfde branch.
+# A newer push cancels a build still running for the same branch.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -35,7 +35,7 @@ concurrency:
 jobs:
   test-core:
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # liever snel falen dan een uur hangen
+    timeout-minutes: 20 # fail fast rather than hang for an hour
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,9 +44,9 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # OVMF + swtpm zodat ook de Windows 11-tests (TPM, Secure Boot) echt draaien.
-      # --no-install-recommends: ~100 i.p.v. ~940 pakketten (geen Ceph, PipeWire,
-      # SDL, GTK...), en opnieuw proberen bij een haperende mirror.
+      # OVMF + swtpm so that the Windows 11 tests (TPM, Secure Boot) really run too.
+      # --no-install-recommends: ~100 instead of ~940 packages (no Ceph, PipeWire,
+      # SDL, GTK...), and retry on a flaky mirror.
       - name: QEMU installeren
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
@@ -57,7 +57,7 @@ jobs:
 
   build:
     needs: test-core
-    # Zware platformbuilds niet bij pull requests (zie bovenaan).
+    # Heavy platform builds not on pull requests (see the top).
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
@@ -69,7 +69,7 @@ jobs:
             args: "--target aarch64-apple-darwin"
           - os: macos-15-intel        # Intel (macos-13 is sinds dec. 2025 uitgefaseerd)
             args: "--target x86_64-apple-darwin"
-          - os: ubuntu-22.04          # oudere glibc = draait op meer Linux-distributies
+          - os: ubuntu-22.04          # older glibc = runs on more Linux distributions
             args: ""
           - os: windows-11-arm        # Snapdragon-laptops: native via WHPX (QEMU 11+)
             args: ""

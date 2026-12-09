@@ -31,7 +31,7 @@ impl HostOs {
     }
 }
 
-/// Hardware-accelerators die QEMU kent.
+/// Hardware accelerators that QEMU knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Accelerator {

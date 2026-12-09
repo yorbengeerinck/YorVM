@@ -12,7 +12,7 @@
 //! - YorNet (switch + router)
 //! - shared folders (WebDAV server, real HTTP request)
 //! - encrypted disk (LUKS: correct and wrong password)
-//! - geluid, 9p-mappen, USB-weg
+//! - sound, 9p folders, USB passthrough
 //! - the checks of "Set up computer"
 
 use std::time::{Duration, Instant};
@@ -68,7 +68,7 @@ impl Report {
     /// Leesbaar rapport (platte tekst).
     pub fn text(&self) -> String {
         let mut s = String::new();
-        s.push_str("YorVM-zelftest\n==============\n\n");
+        s.push_str("YorVM-selftest\n==============\n\n");
         s.push_str(&format!("YorVM: {}\nSysteem: {} ({})\n\n", self.app_version, self.os, self.arch));
         for i in &self.items {
             s.push_str(&format!("[{}] {} ({} ms)\n", i.status.label(), i.title, i.ms));
@@ -101,7 +101,7 @@ fn first_line(out: &std::process::Output) -> String {
 pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn Fn(&str)) -> Report {
     let arch = host.arch.unwrap_or(Arch::X86_64);
     let mut items = Vec::new();
-    let tmp = std::env::temp_dir().join(format!("yorvm-zelftest-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("yorvm-selftest-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     let _ = std::fs::create_dir_all(&tmp);
 
@@ -118,7 +118,7 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
         _ => (Status::Fail, "QEMU not found: VMs cannot start.".into()),
     }));
 
-    // 2. Versnellers in deze build
+    // 2. Accelerators in this build
     progress("Versnellers");
     let t0 = Instant::now();
     let native = host.native_accel;
@@ -145,8 +145,8 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     let t0 = Instant::now();
     items.push(item("yornet", "YorNet (own networks)", t0, if qemu_ok { yornet_test(loc, host, &tmp) } else { (Status::Skip, "no QEMU".into()) }));
 
-    // 4b. Golf 3 en 4: meerdere schermen, seamless-kanaal, SSH-doorgang
-    progress("Schermen, seamless en SSH");
+    // 4b. Phases 3 and 4: several screens, seamless channel, SSH forwarding
+    progress("Screens, seamless and SSH");
     let t0 = Instant::now();
     if qemu_ok {
         let (screens, seamless, ssh) = phase34_test(loc, host, arch, &tmp);
@@ -161,26 +161,26 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     let t0 = Instant::now();
     items.push(item("ssh-client", "Terminal (SSH): ssh on this computer", t0, ssh_client_status()));
 
-    // 5. Gedeelde mappen
-    progress("Gedeelde mappen");
+    // 5. Shared folders
+    progress("Shared folders");
     let t0 = Instant::now();
-    items.push(item("shares", "Gedeelde mappen (WebDAV)", t0, share_test(&tmp)));
+    items.push(item("shares", "Shared folders (WebDAV)", t0, share_test(&tmp)));
 
-    // 6. Versleuteling
+    // 6. Encryption
     progress("Encrypted disk");
     let t0 = Instant::now();
     items.push(item("crypt", "Encrypted VMs (LUKS)", t0, if qemu_ok { crypt_test(loc, &tmp) } else { (Status::Skip, "no QEMU".into()) }));
 
     // 7. Apparaten in de build
-    progress("Geluid, USB, mappen");
+    progress("Sound, USB, folders");
     let t0 = Instant::now();
-    items.push(item("sound", "Geluid", t0, match crate::devices::audio_backend(loc, host, arch) {
+    items.push(item("sound", "Sound", t0, match crate::devices::audio_backend(loc, host, arch) {
         Some(b) => (Status::Ok, format!("backend {b}")),
         None if qemu_ok => (Status::Warn, "no sound backend in this QEMU build".into()),
         None => (Status::Skip, "no QEMU".into()),
     }));
     let t0 = Instant::now();
-    items.push(item("usb", "USB-doorgifte", t0, usb_status(loc, host, arch)));
+    items.push(item("usb", "USB passthrough", t0, usb_status(loc, host, arch)));
     let t0 = Instant::now();
     items.push(item("virtfs", "Fast shared folders for Linux (9p)", t0, if crate::devices::supports_virtfs(loc, host, arch) {
         (Status::Ok, "beschikbaar".into())
@@ -189,7 +189,7 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     }));
     let t0 = Instant::now();
     let b = crate::devices::bridges(host);
-    items.push(item("bridges", "Bridged netwerk: netwerkkaarten", t0, if b.options.is_empty() {
+    items.push(item("bridges", "Bridged network: network cards", t0, if b.options.is_empty() {
         (Status::Warn, format!("no suitable network card found. {}", b.help))
     } else {
         (Status::Ok, b.options.iter().map(|o| format!("{} ({})", o.label, if o.ready { "ready" } else { "will be set up on first use" })).collect::<Vec<_>>().join("\n"))
@@ -217,7 +217,7 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
 pub fn save_to_desktop(report: &Report) -> crate::Result<std::path::PathBuf> {
     let dir = dirs::desktop_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir);
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let path = dir.join(format!("YorVM-zelftest-{}.txt", stamp(secs)));
+    let path = dir.join(format!("YorVM-selftest-{}.txt", stamp(secs)));
     std::fs::write(&path, report.text())?;
     Ok(path)
 }
@@ -261,7 +261,7 @@ fn boot_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Pa
     let Some(t) = crate::templates::find(key) else {
         return ((Status::Fail, format!("template {key} is missing")), (Status::Skip, String::new()));
     };
-    let mut vm = t.instantiate("Zelftest");
+    let mut vm = t.instantiate("Selftest");
     vm.memory_mb = 512;
     vm.cpus = 1;
     vm.disk_gb = 1;
@@ -330,7 +330,7 @@ fn phase34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path:
     let Ok(store) = crate::store::Store::at(tmp.join("vms34")) else { return fail("temporary folder cannot be created".into()) };
     let key = if arch == Arch::Aarch64 { "linux-arm" } else { "linux-x86" };
     let Some(t) = crate::templates::find(key) else { return fail(format!("template {key} is missing")) };
-    let mut vm = t.instantiate("Zelftest-schermen");
+    let mut vm = t.instantiate("Selftest-screens");
     vm.memory_mb = 256;
     vm.cpus = 1;
     vm.disk_gb = 1;
@@ -350,7 +350,7 @@ fn phase34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path:
         Some(v) if v.extra_ws_ports.len() == 1 && listening(v.ws_port) && listening(v.extra_ws_ports[0]) => {
             (Status::Ok, format!("screen 1 and 2 each have their own connection (ports {} and {})", v.ws_port, v.extra_ws_ports[0]))
         }
-        Some(v) => (Status::Fail, format!("verwacht 1 extra scherm, kreeg {:?}\n{}", v.extra_ws_ports, crate::qemu::log_tail(&r.log, 6))),
+        Some(v) => (Status::Fail, format!("expected 1 extra screen, got {:?}\n{}", v.extra_ws_ports, crate::qemu::log_tail(&r.log, 6))),
         None => (Status::Fail, "no image in the app".into()),
     };
     let tree = q.as_mut().and_then(|q| q.hmp("info qtree").ok()).unwrap_or_default();
@@ -425,19 +425,19 @@ fn share_test(tmp: &std::path::Path) -> (Status, String) {
 
 fn crypt_test(loc: &QemuLocator, tmp: &std::path::Path) -> (Status, String) {
     let disk = tmp.join("geheim.qcow2");
-    let Ok(key) = crate::disk::KeyFile::new(tmp, "juist-wachtwoord") else {
+    let Ok(key) = crate::disk::KeyFile::new(tmp, "correct-password") else {
         return (Status::Fail, "key file cannot be created".into());
     };
     if let Err(e) = crate::disk::create_encrypted(loc, &disk, 1, &key) {
         return (Status::Fail, format!("creating failed: {e}"));
     }
     if let Err(e) = crate::disk::verify_key(loc, &disk, &key) {
-        return (Status::Fail, format!("juist wachtwoord geweigerd: {e}"));
+        return (Status::Fail, format!("correct password refused: {e}"));
     }
-    let Ok(wrong) = crate::disk::KeyFile::new(tmp, "fout") else { return (Status::Fail, "sleutel".into()) };
+    let Ok(wrong) = crate::disk::KeyFile::new(tmp, "wrong") else { return (Status::Fail, "key".into()) };
     match crate::disk::verify_key(loc, &disk, &wrong) {
         Err(_) => (Status::Ok, "creating, opening and refusing a wrong password work".into()),
-        Ok(()) => (Status::Fail, "fout wachtwoord werd aanvaard".into()),
+        Ok(()) => (Status::Fail, "wrong password was accepted".into()),
     }
 }
 

@@ -1,31 +1,31 @@
-# Beveiligings- en licentiebeleid voor alle Rust-afhankelijkheden.
-# Draait in CI bij elke push, elke pull request en elke dag (security.yml).
+# Security and license policy for all Rust dependencies.
+# Runs in CI on every push, every pull request and every day (security.yml).
 
 [graph]
 all-features = true
 
 [advisories]
 # Elke bekende kwetsbaarheid (RUSTSEC) laat de build falen.
-# Uitzonderingen alleen met reden en alleen als we ze niet zelf kunnen oplossen.
+# Exceptions only with a reason, and only when we cannot solve them ourselves.
 unused-ignored-advisory = "allow"
 ignore = [
-  # proc-macro-error is niet meer onderhouden (geen kwetsbaarheid). Komt binnen via
-  # de GTK3-bindings die Tauri op Linux gebruikt; verdwijnt zodra Tauri overstapt op GTK4.
-  { id = "RUSTSEC-2024-0370", reason = "transitief via Tauri/GTK3 op Linux, geen fix beschikbaar" },
-  # glib 0.18: unsound VariantStrIter. YorVM gebruikt dat type nergens; zelfde GTK3-keten.
-  { id = "RUSTSEC-2024-0429", reason = "transitief via Tauri/GTK3 op Linux, API niet gebruikt" },
-  # zbus/zvariant: onderhoudsmelding, geen kwetsbaarheid. Komt via tauri-plugin-single-instance (D-Bus); geen fix beschikbaar.
-  { id = "RUSTSEC-2026-0370", reason = "zvariant: transitief via tauri-plugin-single-instance, geen veilige upgrade" },
-  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: transitief via tauri-plugin-single-instance, geen veilige upgrade" },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names: transitief via tauri-plugin-single-instance, geen veilige upgrade" },
-  # chrono: onderhoudsmelding, geen kwetsbaarheid. Komt via dav-server (WebDAV voor gedeelde mappen); geen veilige upgrade.
-  { id = "RUSTSEC-2026-0543", reason = "chrono: transitief via dav-server (WebDAV), geen veilige upgrade" },
+  # proc-macro-error is no longer maintained (not a vulnerability). Comes in via
+  # the GTK3 bindings that Tauri uses on Linux; disappears once Tauri moves to GTK4.
+  { id = "RUSTSEC-2024-0370", reason = "transitive via Tauri/GTK3 on Linux, no fix available" },
+  # glib 0.18: unsound VariantStrIter. YorVM does not use that type anywhere; same GTK3 chain.
+  { id = "RUSTSEC-2024-0429", reason = "transitive via Tauri/GTK3 on Linux, API not used" },
+  # zbus/zvariant: maintenance advisory, not a vulnerability. Comes via tauri-plugin-single-instance (D-Bus); no fix available.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant: transitive via tauri-plugin-single-instance, no safe upgrade" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: transitive via tauri-plugin-single-instance, no safe upgrade" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names: transitive via tauri-plugin-single-instance, no safe upgrade" },
+  # chrono: maintenance advisory, not a vulnerability. Comes via dav-server (WebDAV for shared folders); no safe upgrade.
+  { id = "RUSTSEC-2026-0543", reason = "chrono: transitive via dav-server (WebDAV), no safe upgrade" },
 ]
 unmaintained = "all"
 yanked = "deny"
 
 [licenses]
-# Alleen licenties die verenigbaar zijn met GPL-3.0-or-later.
+# Only licenses that are compatible with GPL-3.0-or-later.
 allow = [
   "MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception",
   "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "BSL-1.0",
@@ -42,6 +42,6 @@ wildcards = "deny"
 allow-wildcard-paths = true
 
 [sources]
-# Alleen crates.io; geen code uit onbekende git-repo's of registries.
+# Only crates.io; no code from unknown git repositories or registries.
 unknown-registry = "deny"
 unknown-git = "deny"

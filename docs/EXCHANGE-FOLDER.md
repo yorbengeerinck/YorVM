@@ -8,13 +8,13 @@ What it is called in YorVM, where it is and how you find it. Proven on 12 Novemb
 | Where | Name |
 |---|---|
 | Setting of the VM | "Drag and drop files: exchange folder", tab "Display & sound" |
-| Folder on the laptop | `uitwisselen` (on-disk name, kept for existing VMs), in the folder of the VM |
+| Folder on the laptop | `exchange` (renamed from `exchange` by v0.1.1 VMs on first start), in the folder of the VM |
 | In the VM | shared folder "Exchange", as a network drive under "This PC" |
 | In the card of a running VM | "Shared folders in the VM", line "Exchange" |
 | In the code | `VmConfig.exchange`, module `exchange` (`core/src/exchange.rs`) |
 
 On Windows the folder on the laptop is here:
-`C:\Users\<you>\AppData\Roaming\YorVM\vms\<vm-id>\uitwisselen`
+`C:\Users\<you>\AppData\Roaming\YorVM\vms\<vm-id>\exchange`
 
 ## Using it
 
@@ -25,7 +25,7 @@ On Windows the folder on the laptop is here:
    The files are copied (the original stays).
 3. In the VM: open "This PC". The station "Exchange (\\10.0.2.2@port...)" is
    there, with the files in it. Files you create or change there also appear
-   straight away in the `uitwisselen` folder on the laptop.
+   straight away in the `exchange` folder on the laptop.
 
 ## If the station is not there
 
@@ -55,7 +55,7 @@ Windows only mounts the shared folders at sign-in. If the station is not there
 
 ## Proof (12 Nov. 2026)
 
-- Dragging from laptop to VM: the file appeared in `uitwisselen` on the laptop.
+- Dragging from laptop to VM: the file appeared in `exchange` on the laptop.
 - Opened in Notepad in the VM (`test1.txt`), typed text there and saved: on the
   laptop the same `test1.txt` had 2 bytes (other direction).
-- Created `terug.txt` in the VM: it appeared straight away in `uitwisselen` on the laptop.
+- Created `terug.txt` in the VM: it appeared straight away in `exchange` on the laptop.

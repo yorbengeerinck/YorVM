@@ -61,7 +61,7 @@ pub struct YorNet {
     pub id: String,
     pub name: String,
     pub kind: YorNetKind,
-    /// Netwerkadres, b.v. 10.77.8.0
+    /// Network address, e.g. 10.77.8.0
     pub subnet: Ipv4Addr,
     /// Prefix length (16 to 28), e.g. 24 for 255.255.255.0
     pub prefix: u8,
@@ -243,7 +243,7 @@ impl YorNetStore {
                 let sub = Ipv4Addr::new(10, 77, *n, 0);
                 !nets.iter().any(|x| x.id == id || x.contains(sub))
             })
-            .ok_or_else(|| Error::Invalid("maximaal 20 netwerken".into()))?;
+            .ok_or_else(|| Error::Invalid("at most 20 networks".into()))?;
         let label = match kind { YorNetKind::Nat => "NAT", YorNetKind::HostOnly => "host-only", YorNetKind::Segment => "segment" };
         let net = YorNet {
             id: format!("yornet{n}"),
@@ -365,7 +365,7 @@ impl Switch {
 impl Drop for Switch {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        let _ = TcpStream::connect(("127.0.0.1", self.port)); // accept() wakker maken
+        let _ = TcpStream::connect(("127.0.0.1", self.port)); // wake up accept()
         for (_, p) in self.state.lock().unwrap().ports.drain() {
             let _ = p.lock().unwrap().shutdown(Shutdown::Both);
         }

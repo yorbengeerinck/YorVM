@@ -1,7 +1,7 @@
-# Beveiligingscontrole van alle afhankelijkheden.
-# Draait bij elke push en pull request, én elke dag: een kwetsbaarheid die
-# morgen bekend wordt in een bibliotheek die we vandaag gebruiken, wordt zo
-# binnen 24 uur gemeld, ook als er niemand aan de code werkt.
+# Security check of all dependencies.
+# Runs on every push and pull request, and every day: a vulnerability that
+# becomes known tomorrow in a library we use today is reported this way
+# within 24 hours, even when nobody is working on the code.
 
 name: security
 
@@ -52,5 +52,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Statische analyse van de GitHub-workflows zelf (o.a. injectie, te ruime rechten)
+      # Static analysis of the GitHub workflows themselves (e.g. injection, excessive rights)
       - run: pipx run zizmor --offline --min-severity medium .github/workflows

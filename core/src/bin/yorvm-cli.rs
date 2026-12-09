@@ -6,9 +6,9 @@
 //!   yorvm-cli list
 //!   yorvm-cli args <id>            (show the QEMU command)
 //!   yorvm-cli start <id> [--iso] [--headless]
-//!   yorvm-cli snapshot <id> <create|apply|delete|list> [naam]
+//!   yorvm-cli snapshot <id> <create|apply|delete|list> [name]
 //!   yorvm-cli delete <id>
-//!   yorvm-cli nets                 (YorNet-netwerken)
+//!   yorvm-cli nets                 (YorNet networks)
 //!   yorvm-cli usb                  (aangesloten USB-apparaten)
 //!   yorvm-cli switch               (loose virtual switch; prints the port)
 //!   yorvm-cli selftest             (self-test of this computer; report on stdout)
@@ -20,7 +20,7 @@ use yorvm_core::{host::HostInfo, launch, qemu, store::Store, templates, Result};
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("fout: {e}");
+        eprintln!("error: {e}");
         std::process::exit(1);
     }
 }

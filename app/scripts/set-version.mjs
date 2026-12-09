@@ -1,15 +1,15 @@
-// Zet het versienummer van YorVM op één plek gelijk overal.
+// Sets the version number of YorVM to the same value everywhere in one go.
 // Gebruik:  node scripts/set-version.mjs v0.1.1   (of 0.1.1)
-// De release-workflow roept dit automatisch aan met de naam van de tag.
+// The release workflow calls this automatically with the name of the tag.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const raw = (process.argv[2] ?? '').trim();
 const version = raw.replace(/^v/, '');
-// Alleen geldige semver (b.v. 1.2.3 of 1.2.3-beta.1); al het andere weigeren.
+// Only valid semver (e.g. 1.2.3 or 1.2.3-beta.1); refuse anything else.
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
-  console.error(`Ongeldige versie "${raw}". Gebruik een tag zoals v0.1.1.`);
+  console.error(`Invalid version "${raw}". Use a tag such as v0.1.1.`);
   process.exit(1);
 }
 
@@ -24,10 +24,10 @@ function json(file) {
 
 function cargo(file) {
   const text = readFileSync(file, 'utf8');
-  // Alleen de eerste `version = "..."` (die van [package]), niet die van afhankelijkheden.
+  // Only the first `version = "..."` (the one of [package]), not that of dependencies.
   const updated = text.replace(/^version = ".*"$/m, `version = "${version}"`);
   if (updated === text && !text.includes(`version = "${version}"`)) {
-    console.error(`Geen versieregel gevonden in ${file}`);
+    console.error(`No version line found in ${file}`);
     process.exit(1);
   }
   writeFileSync(file, updated);

@@ -1,23 +1,23 @@
-YorVM: TPM voor QEMU op Windows-hosts.
+YorVM: TPM for QEMU on Windows hosts.
 
-QEMU kon op Windows geen TPM gebruiken: de build zet TPM daar uit, en de
-emulator-backend geeft het commandokanaal door als bestandsdescriptor over
-een Unix-socket (CMD_SET_DATAFD, SCM_RIGHTS), wat Windows niet kent.
+QEMU could not use a TPM on Windows: the build turns TPM off there, and the
+emulator backend passes the command channel as a file descriptor over a Unix
+socket (CMD_SET_DATAFD, SCM_RIGHTS), which Windows does not know.
 
-Deze patch voegt aan `-tpmdev emulator` de optie `data-addr=host:port` toe:
-QEMU verbindt dan zelf met het commandokanaal van de software-TPM via een
-gewone socket. Het controlekanaal kan elke stream-chardev zijn (ook TCP).
-Zonder `data-addr` verandert er niets (POSIX, swtpm zoals voorheen).
+This patch adds the option `data-addr=host:port` to `-tpmdev emulator`: QEMU
+then connects itself to the command channel of the software TPM over an
+ordinary socket. The control channel can be any stream chardev (also TCP).
+Without `data-addr` nothing changes (POSIX, swtpm as before).
 
-- meson.build: TPM niet meer uitsluiten op Windows (passthrough blijft via
-  Kconfig alleen Linux).
-- tpm_emulator.c: data-addr, versieproef via het QIOChannel, SET_DATAFD
-  alleen vereist zonder data-addr; op Windows is data-addr verplicht.
-- qapi/tpm.json, qemu-options.hx: optie beschreven.
-- tests/qtest/tpm-util.c: testhulp ook bouwbaar op Windows (de TPM-tests
-  worden daar nu mee gecompileerd; TerminateProcess in plaats van kill).
+- meson.build: no longer exclude TPM on Windows (passthrough stays limited to
+  Linux via Kconfig).
+- tpm_emulator.c: data-addr, version check via the QIOChannel, SET_DATAFD only
+  required without data-addr; on Windows data-addr is mandatory.
+- qapi/tpm.json, qemu-options.hx: option described.
+- tests/qtest/tpm-util.c: test helper also buildable on Windows (the TPM tests
+  are now compiled there too; TerminateProcess instead of kill).
 
-Getest (Linux, QEMU master 11.1.50 en past op 11.1.3) met yorvm-tpm en
+Tested (Linux, QEMU master 11.1.50, and applies to 11.1.3) with yorvm-tpm and
 OVMF: TPM2_Startup, PCR_Extend, snapshot-save/-load (state blobs).
 
 diff --git a/backends/tpm/tpm_emulator.c b/backends/tpm/tpm_emulator.c

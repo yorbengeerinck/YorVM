@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Nodig om Hypervisor.framework (hvf) te gebruiken. Ook de gebundelde
-         qemu-system-* binaries moeten met dit entitlement gesigneerd worden. -->
+    <!-- Needed to use Hypervisor.framework (hvf). The bundled
+         qemu-system-* binaries must be signed with this entitlement. -->
     <key>com.apple.security.hypervisor</key>
     <true/>
 </dict>

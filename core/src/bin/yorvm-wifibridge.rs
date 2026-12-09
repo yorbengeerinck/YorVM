@@ -1,4 +1,4 @@
-//! yorvm-wifibridge: bridged netwerk via wifi (Linux).
+//! yorvm-wifibridge: bridged network via Wi-Fi (Linux).
 //!
 //!   yorvm-wifibridge --iface wlan0 --switch 127.0.0.1:PORT
 //!   yorvm-wifibridge --version
@@ -51,7 +51,7 @@ fn run(iface: &str, switch: &str) -> std::io::Result<()> {
     std::thread::spawn(move || {
         let mut buf = vec![0u8; 65_536];
         while let Ok(n) = raw2.recv(&mut buf) {
-            let Some(n) = n else { continue }; // eigen (uitgaande) frames
+            let Some(n) = n else { continue }; // our own (outgoing) frames
             let f = &mut buf[..n];
             let ok = nat2.lock().unwrap().incoming(f);
             if std::env::var_os("YORVM_DEBUG").is_some() {

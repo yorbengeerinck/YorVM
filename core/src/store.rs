@@ -509,7 +509,7 @@ mod tests {
         assert!(vm.encrypted && crate::disk::info(&loc, &store.disk_path(&vm.id)).unwrap().encrypted);
         // Without or with a wrong password: refused.
         assert!(store.offline_snapshot(&vm.id, "create", "s1", &loc).is_err());
-        let e = store.offline_snapshot_with_password(&vm.id, "create", "s1", &loc, Some("fout")).unwrap_err();
+        let e = store.offline_snapshot_with_password(&vm.id, "create", "s1", &loc, Some("wrong")).unwrap_err();
         assert!(e.to_string().contains("wrong password"), "{e}");
         store.offline_snapshot_with_password(&vm.id, "create", "s1", &loc, Some("Correct paard 1")).unwrap();
         assert_eq!(store.list_snapshots(&vm.id, &loc).unwrap(), vec!["s1"]);
@@ -522,9 +522,9 @@ mod tests {
         store.offline_snapshot_with_password(&vm.id, "delete", "s1", &loc, Some("Correct paard 1")).unwrap();
         let plain = store.set_encryption(&vm.id, false, "Correct paard 1", &loc).unwrap();
         assert!(!plain.encrypted && !crate::disk::info(&loc, &store.disk_path(&vm.id)).unwrap().encrypted);
-        let again = store.set_encryption(&vm.id, true, "nieuw wachtwoord", &loc).unwrap();
+        let again = store.set_encryption(&vm.id, true, "new password", &loc).unwrap();
         assert!(again.encrypted);
-        store.offline_snapshot_with_password(&vm.id, "create", "s2", &loc, Some("nieuw wachtwoord")).unwrap();
+        store.offline_snapshot_with_password(&vm.id, "create", "s2", &loc, Some("new password")).unwrap();
         // No key files left behind.
         let leftovers: Vec<_> = fs::read_dir(store.vm_dir(&vm.id)).unwrap().flatten()
             .filter(|e| e.file_name().to_string_lossy().starts_with(".key-")).collect();

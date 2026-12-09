@@ -1,6 +1,6 @@
-//! yorvm-tpm via de echte startcode van YorVM (launch::start): banner lezen,
+//! yorvm-tpm via the real start code of YorVM (launch::start): read the banner,
 //! QEMU-argumenten, TPM-staat in de VM-map. Zelfde weg als op Windows, maar
-//! hier via de Unix-socket (de TCP-weg zit in qemu.rs).
+//! here via the Unix socket (the TCP path is in qemu.rs).
 
 use yorvm_core::host::HostInfo;
 use yorvm_core::launch::{self, DisplayMode, TpmMode};
@@ -11,7 +11,7 @@ use yorvm_core::vm::Arch;
 #[test]
 fn vm_starts_with_yorvm_tpm() {
     let bin = std::path::PathBuf::from(env!("CARGO_BIN_EXE_yorvm-tpm"));
-    // yorvm-tpm vindbaar maken en afdwingen (anders kiest Linux swtpm).
+    // Make yorvm-tpm findable and force it (otherwise Linux picks swtpm).
     unsafe {
         std::env::set_var("YORVM_QEMU_DIR", bin.parent().unwrap());
         std::env::set_var("YORVM_TPM", "yorvm");

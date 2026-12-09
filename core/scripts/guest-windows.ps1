@@ -299,7 +299,7 @@ function Run-Check {
   $rs = Get-ResolutionService
   Add-Res 'Resolution follows YorVM (service)' ($rs -and $rs.Status -eq 'Running') $(if ($rs) { "$($rs.Name): $($rs.Status)" } else { 'service missing: run "Install YorVM drivers.cmd" again as administrator' })
   $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-  foreach ($t in 'YorVM timer', 'YorVM timer (gebruiker)', 'YorVM gedeelde mappen', 'YorVM seamless', 'YorVM seamless relay') {
+  foreach ($t in 'YorVM timer', 'YorVM timer (user)', 'YorVM shared folders', 'YorVM seamless', 'YorVM seamless relay') {
     $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
     if ($task) { Add-Res "Task: $t" $true $task.State }
     elseif ($t -in 'YorVM timer', 'YorVM seamless relay' -and -not $admin) { Add-Res "Task: $t" $null 'SYSTEM task: only visible as administrator' }
@@ -340,11 +340,11 @@ function Run-Check {
   $vc = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1
   Add-Res 'Screen resolution' $null "$($vc.CurrentHorizontalResolution)x$($vc.CurrentVerticalResolution)"
   $res | Format-Table -AutoSize -Wrap | Out-Host
-  $fout = @($res | Where-Object { $_.Result -eq "FAIL" }).Count
-  "Result: $($res.Count - $fout) of $($res.Count) OK, $fout failed." | Out-Host
+  $failed = @($res | Where-Object { $_.Result -eq "FAIL" }).Count
+  "Result: $($res.Count - $failed) of $($res.Count) OK, $failed failed." | Out-Host
   try {
-    $rapport = Join-Path ([Environment]::GetFolderPath('Desktop')) 'YorVM-check.txt'
-    ("YorVM-check $(Get-Date -Format s)", ($res | Format-Table -AutoSize -Wrap | Out-String)) | Set-Content -Path $rapport -Encoding UTF8
+    $report = Join-Path ([Environment]::GetFolderPath('Desktop')) 'YorVM-check.txt'
+    ("YorVM-check $(Get-Date -Format s)", ($res | Format-Table -AutoSize -Wrap | Out-String)) | Set-Content -Path $report -Encoding UTF8
     "Report: $rapport" | Out-Host
   } catch { }
 }
@@ -365,22 +365,25 @@ if ($Setup) {
   # Allow large files via WebDAV (default max. 50 MB)
   reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f | Out-Null
   Set-Service WebClient -StartupType Automatic -ErrorAction SilentlyContinue
+  # Remove the tasks of earlier versions (Dutch names) so they do not run twice.
+  Unregister-ScheduledTask -TaskName 'YorVM gedeelde mappen' -Confirm:$false -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -Confirm:$false -ErrorAction SilentlyContinue
   $ps = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`""
   $a = Hidden-Action "$ps -Drivers"
   Register-ScheduledTask -TaskName 'YorVM drivers' -Action $a -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
   # As the user itself (not as administrator): otherwise Explorer does not show the drives.
   $a2 = Hidden-Action "$ps -Shares"
   $pr = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
-  Register-ScheduledTask -TaskName 'YorVM gedeelde mappen' -Action $a2 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Force | Out-Null
+  Register-ScheduledTask -TaskName 'YorVM shared folders' -Action $a2 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Force | Out-Null
   if (Install-Drivers) { Unregister-ScheduledTask -TaskName 'YorVM drivers' -Confirm:$false -ErrorAction SilentlyContinue }
-  Start-ScheduledTask -TaskName 'YorVM gedeelde mappen' -ErrorAction SilentlyContinue
+  Start-ScheduledTask -TaskName 'YorVM shared folders' -ErrorAction SilentlyContinue
   # Timer: at startup (SYSTEM) and at sign-in (user), without a time limit.
   $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
   $a3 = Hidden-Action "$ps -Timer"
   Register-ScheduledTask -TaskName 'YorVM timer' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Settings $set -Force | Out-Null
-  Register-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
+  Register-ScheduledTask -TaskName 'YorVM timer (user)' -Action $a3 -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $pr -Settings $set -Force | Out-Null
   Start-ScheduledTask -TaskName 'YorVM timer' -ErrorAction SilentlyContinue
-  Start-ScheduledTask -TaskName 'YorVM timer (gebruiker)' -ErrorAction SilentlyContinue
+  Start-ScheduledTask -TaskName 'YorVM timer (user)' -ErrorAction SilentlyContinue
   # Seamless: stop an earlier version of the agent or relay, otherwise the
   # old code keeps running until the next sign-in.
   foreach ($old in 'YorVM seamless', 'YorVM seamless relay') { Stop-ScheduledTask -TaskName $old -ErrorAction SilentlyContinue }

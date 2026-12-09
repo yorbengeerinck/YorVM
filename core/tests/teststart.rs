@@ -31,7 +31,7 @@ fn test_start_runs_on_a_throwaway_copy() {
     // Empty disk: SeaBIOS reports "No bootable device", but the VM runs and shows an image.
     assert_ne!(r.verdict, Verdict::Fail, "{r:?}");
     assert_ne!(r.screen, Screen::Unknown, "schermafdruk mislukte: {r:?}");
-    // De geïmporteerde schijf is niet aangeraakt.
+    // The imported disk was not touched.
     assert_eq!(std::fs::read(&disk).unwrap(), before);
     // And the VM itself no longer runs.
     assert!(store.get(&vm.id).is_ok());

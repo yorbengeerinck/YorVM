@@ -93,7 +93,7 @@ fn windows_guest_gets_no_ssh_port() {
 #[test]
 fn in_app_two_screens_and_seamless_channel() {
     let Some((loc, _dir, store)) = setup() else { return };
-    let mut vm = small("Schermen");
+    let mut vm = small("Screens");
     vm.screens = 2;
     let vm = store.create(vm, &loc).unwrap();
     let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, false, DisplayMode::InApp).unwrap();

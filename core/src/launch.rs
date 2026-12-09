@@ -48,7 +48,7 @@ pub enum DisplayMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TpmMode {
-    /// Geen TPM gevraagd.
+    /// No TPM requested.
     None,
     /// Echte virtuele TPM 2.0 via swtpm.
     Emulated,
@@ -526,9 +526,9 @@ fn attempt(
             std::thread::sleep(Duration::from_millis(100)); // log laten wegschrijven
             kill(&mut swtpm_child);
             if std::fs::read_to_string(&log).unwrap_or_default().contains("Invalid password") {
-                return Err(Error::Invalid("verkeerd wachtwoord".into()));
+                return Err(Error::Invalid("wrong password".into()));
             }
-            return Err(Error::Qemu(format!("QEMU stopte meteen ({status}): {}", qemu::log_tail(&log, 5).trim())));
+            return Err(Error::Qemu(format!("QEMU stopped at once ({status}): {}", qemu::log_tail(&log, 5).trim())));
         }
         match Qmp::connect(opts.qmp_port) {
             Ok(q) => break q,
@@ -660,8 +660,8 @@ mod smm_tests {
         assert!(!smm_supported(&win, Arch::X86_64));
         // ARM guest on an x64 PC runs under TCG: no problem.
         assert!(smm_supported(&win, Arch::Aarch64));
-        let geen = HostInfo { native_accel: None, ..win.clone() };
-        assert!(smm_supported(&geen, Arch::X86_64));
+        let none = HostInfo { native_accel: None, ..win.clone() };
+        assert!(smm_supported(&none, Arch::X86_64));
         let linux = HostInfo { os: HostOs::Linux, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Kvm) };
         assert!(smm_supported(&linux, Arch::X86_64));
     }

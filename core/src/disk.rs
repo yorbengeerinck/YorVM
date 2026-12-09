@@ -332,7 +332,7 @@ pub fn check_with_key(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, rep
     let message = match (ok, corruptions + leaks + errors) {
         (true, 0) => "Disk is OK.".to_string(),
         (true, _) => format!("{fixed} probleem/problemen hersteld."),
-        (false, _) if repair => format!("Niet alles kon hersteld worden: {corruptions} beschadigd, {errors} fouten."),
+        (false, _) if repair => format!("Not everything could be repaired: {corruptions} damaged, {errors} errors."),
         (false, _) => format!("{corruptions} beschadigd, {leaks} lekken, {errors} fouten. Herstel aanbevolen."),
     };
     Ok(CheckReport { ok, corruptions, leaks, errors, repaired: repair && fixed > 0, message })

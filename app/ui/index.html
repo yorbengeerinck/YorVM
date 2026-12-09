@@ -191,10 +191,10 @@
       <div class="tabs" id="set-tabs">
         <button type="button" data-tab="algemeen" class="active">General</button>
         <button type="button" data-tab="hardware">Hardware</button>
-        <button type="button" data-tab="netwerk">Network</button>
+        <button type="button" data-tab="network">Network</button>
         <button type="button" data-tab="usb">USB</button>
         <button type="button" data-tab="pci">PCI</button>
-        <button type="button" data-tab="mappen">Shared folders</button>
+        <button type="button" data-tab="folders">Shared folders</button>
         <button type="button" data-tab="beeld">Display &amp; sound</button>
         <button type="button" data-tab="geavanceerd">Advanced</button>
       </div>
@@ -221,7 +221,7 @@
         <label class="check"><input type="checkbox" id="s-tpm"> Virtual TPM 2.0</label>
         <label class="check"><input type="checkbox" id="s-cpucompat"> Compatible processor (for guests that crash, e.g. pfSense or other FreeBSD; slightly slower)</label>
       </div>
-      <div class="tab hidden" data-tab="netwerk">
+      <div class="tab hidden" data-tab="network">
         <h3>Network cards</h3>
         <p class="muted small">Each card connects to NAT, a YorNet (your own network, see the YorNet editor) or bridged to your computer's network.</p>
         <table class="pf-table">
@@ -252,7 +252,7 @@
           <div id="pci-bind-text" class="pre share-box"></div>
         </details>
       </div>
-      <div class="tab hidden" data-tab="mappen">
+      <div class="tab hidden" data-tab="folders">
         <p class="muted small">Folders from this computer that the VM can see. After starting, YorVM shows how to open them in the VM.</p>
         <table class="pf-table">
           <thead><tr><th>Name in the VM</th><th>Folder on this computer</th><th>Read-only</th><th></th></tr></thead>

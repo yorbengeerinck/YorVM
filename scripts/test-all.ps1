@@ -131,9 +131,9 @@ else {
 
 Add-Res 'Check in the VM' $null 'Windows: "Check YorVM.cmd", Linux: sh yorvm-check.sh (YorVM station)'
 
-$fout = @($res | Where-Object { $_.Result -eq 'FAIL' }).Count
+$failed = @($res | Where-Object { $_.Result -eq 'FAIL' }).Count
 Write-Host ''
-Write-Host "Result: $(@($res | Where-Object { $_.Result -eq 'OK' }).Count) OK, $fout failed, $(@($res | Where-Object { $_.Result -eq 'SKIPPED' }).Count) skipped."
+Write-Host "Result: $(@($res | Where-Object { $_.Result -eq 'OK' }).Count) OK, $failed failed, $(@($res | Where-Object { $_.Result -eq 'SKIPPED' }).Count) skipped."
 $rapport = Join-Path $root 'diagnose\test-all.txt'
 ("YorVM test-all $(Get-Date -Format s)", ($res | Format-Table -AutoSize -Wrap | Out-String)) | Set-Content -Path $rapport -Encoding UTF8
 Write-Host "Report: $rapport"

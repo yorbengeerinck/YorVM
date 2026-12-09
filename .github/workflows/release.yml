@@ -1,19 +1,19 @@
-# Officiële release van YorVM. Start alleen bij een versietag (b.v. v0.2.0).
-# Bouwt voor elk platform: één codebase, per OS een eigen native installer.
+# Official release of YorVM. Starts only on a version tag (e.g. v0.2.0).
+# Builds for every platform: one codebase, a native installer per OS.
 #   Windows -> .msi + .exe (NSIS), voor x64 en ARM64
 #   macOS   -> .dmg (Apple Silicon en Intel apart)
 #   Linux   -> .deb + .AppImage + .rpm, voor x64 en ARM64
-# De installers komen eerst in een concept-release (draft). Pas als ALLE builds
-# geslaagd zijn, publiceert de job "publish" die automatisch, met de tekst uit
-# .github/release-notes/<tag>.md als die bestaat. Faalt er één build, dan blijft
-# het een draft en verschijnt er niets half.
+# The installers first go into a draft release. Only when ALL builds
+# succeeded does the "publish" job publish it automatically, with the text from
+# .github/release-notes/<tag>.md if that exists. If one build fails, it stays
+# a draft and nothing half-finished appears.
 #
-# Bewust ZONDER cache: een cache kan gevuld zijn door een pull request en zo
-# gemanipuleerde code in een officiële installer smokkelen (cache poisoning).
+# Deliberately WITHOUT cache: a cache can be filled by a pull request and so
+# smuggle tampered code into an official installer (cache poisoning).
 #
 # Beveiliging:
-# - Elke action is vastgepind op een exacte commit (SHA); Dependabot werkt die bij.
-# - Het GITHUB_TOKEN krijgt standaard alleen leesrechten.
+# - Every action is pinned to an exact commit (SHA); Dependabot updates them.
+# - The GITHUB_TOKEN only gets read rights by default.
 
 name: release
 
@@ -31,7 +31,7 @@ concurrency:
 jobs:
   test-core:
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # liever snel falen dan een uur hangen
+    timeout-minutes: 20 # fail fast rather than hang for an hour
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,9 +39,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           components: clippy
-      # OVMF + swtpm zodat ook de Windows 11-tests (TPM, Secure Boot) echt draaien.
-      # --no-install-recommends: ~100 i.p.v. ~940 pakketten (geen Ceph, PipeWire,
-      # SDL, GTK...), en opnieuw proberen bij een haperende mirror.
+      # OVMF + swtpm so that the Windows 11 tests (TPM, Secure Boot) really run too.
+      # --no-install-recommends: ~100 instead of ~940 packages (no Ceph, PipeWire,
+      # SDL, GTK...), and retry on a flaky mirror.
       - name: QEMU installeren
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
@@ -53,7 +53,7 @@ jobs:
   build:
     needs: test-core
     permissions:
-      contents: write # nodig om de (concept-)release aan te maken
+      contents: write # needed to create the (draft) release
     strategy:
       fail-fast: false
       matrix:
@@ -64,7 +64,7 @@ jobs:
             args: "--target aarch64-apple-darwin"
           - os: macos-15-intel        # Intel (macos-13 is sinds dec. 2025 uitgefaseerd)
             args: "--target x86_64-apple-darwin"
-          - os: ubuntu-22.04          # oudere glibc = draait op meer Linux-distributies
+          - os: ubuntu-22.04          # older glibc = runs on more Linux distributions
             args: ""
           - os: windows-11-arm        # Snapdragon-laptops: native via WHPX (QEMU 11+)
             args: ""
@@ -149,7 +149,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      contents: write # nodig om de draft te publiceren
+      contents: write # needed to publish the draft
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

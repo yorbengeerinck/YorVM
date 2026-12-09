@@ -1,8 +1,8 @@
-// Geen extra consolevenster op Windows in release-builds.
+// No extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! YorVM desktop-app: een dunne Tauri-schil rond yorvm-core.
-//! Elke functie hieronder is een "command" die de UI (ui/app.js) aanroept.
+//! YorVM desktop app: a thin Tauri shell around yorvm-core.
+//! Every function below is a "command" that the UI (ui/app.js) calls.
 
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex};
@@ -54,7 +54,7 @@ struct QmpSlot {
 }
 
 /// Borrowed QMP connection; goes back to the pool when released
-/// (tenzij ze stuk is).
+/// (unless it is broken).
 struct QmpLease<'a> {
     state: &'a AppState,
     id: String,
@@ -302,7 +302,7 @@ struct VmView {
     #[serde(flatten)]
     config: VmConfig,
     running: bool,
-    /// Staat stil (gepauzeerd, slaapstand, schijffout ...): knop Hervatten.
+    /// Standing still (paused, sleep mode, disk error ...): Resume button.
     paused: bool,
     /// Toestand volgens QEMU (running, paused, suspended, io-error ...).
     state: Option<String>,
@@ -534,7 +534,7 @@ async fn list_snapshots(app: tauri::AppHandle, id: String) -> Result<Vec<String>
     .await
 }
 
-/// Snapshots als boom (met ouder en "je bent hier").
+/// Snapshots as a tree (with parent and "you are here").
 #[tauri::command]
 async fn snapshot_tree(app: tauri::AppHandle, id: String) -> Result<Vec<yorvm_core::store::SnapNode>, String> {
     blocking(app, move |s| {
@@ -570,7 +570,7 @@ fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Opti
                     if !target_has_memory {
                         return Err(format!("\"{name}\" has no working memory and can only be restored when the VM is off. Turn the VM off and restore afterwards."));
                     }
-                    // Vangnet: eerst de huidige toestand bewaren
+                    // Safety net: first keep the current state
                     let safety = yorvm_core::store::safety_snapshot_name();
                     q.save_snapshot_live(&safety).map_err(err)?;
                     s.store.snapshot_event(id, "create", &safety);
@@ -612,7 +612,7 @@ fn ensure_stopped(s: &AppState, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Voer zwaar werk (schijven omzetten) uit buiten de UI-thread.
+/// Run heavy work (converting disks) outside the UI thread.
 async fn blocking<T: Send + 'static>(
     app: tauri::AppHandle,
     f: impl FnOnce(&AppState) -> Result<T, String> + Send + 'static,
@@ -646,7 +646,7 @@ async fn clone_vm(app: tauri::AppHandle, id: String, name: String, linked: bool,
     .await
 }
 
-/// Schijf versleutelen of ontsleutelen.
+/// Encrypt or decrypt a disk.
 #[tauri::command]
 async fn set_encryption(app: tauri::AppHandle, id: String, encrypt: bool, password: String) -> Result<VmConfig, String> {
     blocking(app, move |s| {
@@ -748,7 +748,7 @@ async fn check_disk(app: tauri::AppHandle, id: String, repair: bool, password: O
     .await
 }
 
-// ---------- YorNet (eigen virtuele netwerken) ----------
+// ---------- YorNet (own virtual networks) ----------
 
 #[derive(Serialize)]
 struct YorNetView {
@@ -854,7 +854,7 @@ fn guest_tools_status(s: State<AppState>) -> yorvm_core::guest::DownloadStatus {
     s.guest_dl.status(s.store.root())
 }
 
-// ---------- Systeemcontrole: alles wat de host nodig heeft ----------
+// ---------- System check: everything the host needs ----------
 
 #[tauri::command]
 async fn host_checks(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup::Check>, String> {
@@ -938,7 +938,7 @@ async fn host_usb(app: tauri::AppHandle) -> Result<UsbView, String> {
 }
 
 /// Give a USB device to a running VM now (or take it back).
-/// Windows: via UsbDk + usbredirect (x64) of usbipd-win + de eigen USB/IP-brug
+/// Windows: via UsbDk + usbredirect (x64) or usbipd-win + our own USB/IP bridge
 /// (ARM64); the device is lent and comes back by itself afterwards.
 /// Elders via QEMU's usb-host.
 #[tauri::command]
@@ -1137,7 +1137,7 @@ fn apply_api(app: &tauri::AppHandle) -> Result<(), String> {
     let s = app.state::<AppState>();
     let c = yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?;
     let mut slot = s.api.lock().unwrap();
-    *slot = None; // stopt een draaiende server
+    *slot = None; // stops a running server
     if c.enabled {
         let srv = yorvm_core::restapi::ApiServer::start(c.port, c.token, std::sync::Arc::new(AppApi(app.clone()))).map_err(err)?;
         *slot = Some(srv);
@@ -1150,7 +1150,7 @@ async fn get_api(app: tauri::AppHandle) -> Result<ApiView, String> {
     blocking(app, |s| api_view(s)).await
 }
 
-/// `enabled` zet de API aan of uit; `rotate` maakt een nieuw token.
+/// `enabled` switches the API on or off; `rotate` makes a new token.
 #[tauri::command]
 async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<ApiView, String> {
     let handle = app.clone();
@@ -1361,7 +1361,7 @@ async fn open_ssh(app: tauri::AppHandle, id: String, user: String) -> Result<u16
     use yorvm_core::vm::{NetMode, Protocol};
     blocking(app, move |s| {
         if !yorvm_core::sshterm::valid_user(&user) {
-            return Err("ongeldige gebruikersnaam (kleine letters, cijfers, _ en -)".into());
+            return Err("invalid user name (lowercase letters, digits, _ and -)".into());
         }
         let vm = s.store.get(&id).map_err(err)?;
         s.reap();
@@ -1475,7 +1475,7 @@ async fn get_gateway(app: tauri::AppHandle) -> Result<GatewayView, String> {
     blocking(app, |s| gateway_view(s)).await
 }
 
-/// Toegang op afstand aan/uit. Vraagt de REST-API (zelfde token). `rotate`
+/// Remote access on/off. Asks the REST API (same token). `rotate`
 /// makes a new certificate: old pairing codes then no longer work.
 #[tauri::command]
 async fn set_gateway(app: tauri::AppHandle, enabled: bool, bind: String, port: u16, rotate: bool) -> Result<GatewayView, String> {
@@ -1532,7 +1532,7 @@ async fn remote_add(app: tauri::AppHandle, code: String, name: String) -> Result
         let r = yorvm_core::remote::RemoteHost::parse(&code, &name).map_err(err)?;
         let (status, body) = yorvm_core::remote::api_request(&r, "GET", "/v1/vms", b"").map_err(err)?;
         if status != 200 {
-            return Err(format!("de externe computer antwoordt met fout {status}: {}", body["error"].as_str().unwrap_or("")));
+            return Err(format!("the remote computer answered with error {status}: {}", body["error"].as_str().unwrap_or("")));
         }
         let mut list = yorvm_core::remote::load_remotes(s.store.root());
         list.retain(|x| x.name != r.name);
@@ -1644,7 +1644,7 @@ fn window_state_path(app: &tauri::AppHandle) -> std::path::PathBuf {
     app.state::<AppState>().store.root().join("window.json")
 }
 
-/// Vorige grootte herstellen en pas dan tonen: zo ziet de webview meteen de
+/// Restore the previous size first, then show: so the webview sees the
 /// right size (maximising afterwards sometimes left an empty strip at the top).
 fn restore_window(app: &tauri::AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
@@ -1774,7 +1774,7 @@ fn main() {
         // onzichtbare QEMU-processen achterblijven.
         if let tauri::RunEvent::Exit = event {
             let s = handle.state::<AppState>();
-            // Nooit eindeloos wachten: anders blijft YorVM onzichtbaar draaien en
+            // Never wait forever: otherwise YorVM keeps running invisibly and
             // the app no longer opens (a second start only brings the
             // old, invisible process to the front).
             let vms: Vec<_> = s.running.lock().unwrap().drain().collect();

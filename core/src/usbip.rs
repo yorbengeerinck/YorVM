@@ -12,7 +12,7 @@
 //!
 //! Protocollen:
 //! - USB/IP v1.1.1: <https://docs.kernel.org/usb/usbip_protocol.html>
-//!   (alles big-endian).
+//!   (everything big-endian).
 //! - usbredir 0.7 (`usbredirproto.h`, little-endian, gepakte structs).
 
 use std::collections::{HashMap, HashSet};
@@ -1319,7 +1319,7 @@ pub struct UsbipdEntry {
     pub vendor_id: u16,
     pub product_id: u16,
     pub description: String,
-    /// Gedeeld (`usbipd bind`).
+    /// Shared (`usbipd bind`).
     pub shared: bool,
     /// Now lent to a client.
     pub attached: bool,

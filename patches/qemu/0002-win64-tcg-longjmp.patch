@@ -1,21 +1,21 @@
-YorVM: TCG op Windows x64 zonder de longjmp van Windows.
+YorVM: TCG on Windows x64 without the longjmp of Windows.
 
-Op Windows 11 build 26300 crasht elke QEMU (ook het officiele MSYS2-pakket)
-met 0xC0000409 zodra TCG code uitvoert. gdb toont de noodstop (int 0x29)
-in ucrtbase!longjmp op de thread "CPU 0/TCG": de C-runtime van Windows
-weigert de sprong uit door TCG gegenereerde code, ook met _setjmp(env, NULL).
+On Windows 11 build 26300 every QEMU (also the official MSYS2 package) crashes
+with 0xC0000409 as soon as TCG runs code. gdb shows the emergency stop (int
+0x29) in ucrtbase!longjmp on the thread "CPU 0/TCG": the C runtime of Windows
+refuses the jump out of TCG-generated code, also with _setjmp(env, NULL).
 
-Op Windows ARM gebruikt QEMU daarom al __mingw_setjmp/__mingw_longjmp;
-mingw-w64 heeft die alleen voor ARM. Deze patch geeft x64 een eigen kleine
-setjmp/longjmp in assembly (util/oslib-win32.c) die nooit de stack afwikkelt
-en niets controleert. Bewaard worden de callee-saved registers van de
-Windows-x64-ABI (rbx, rbp, rdi, rsi, r12-r15, xmm6-xmm15), stackpointer,
-terugkeeradres, MXCSR en het x87-controlewoord. longjmp(env, 0) geeft 1,
-alle andere waarden (ook -2 en -3 uit tcg.c en tb-maint.c) blijven gelijk.
+On Windows ARM QEMU therefore already uses __mingw_setjmp/__mingw_longjmp;
+mingw-w64 has those only for ARM. This patch gives x64 its own small
+setjmp/longjmp in assembly (util/oslib-win32.c) that never unwinds the stack
+and checks nothing. Preserved are the callee-saved registers of the Windows
+x64 ABI (rbx, rbp, rdi, rsi, r12-r15, xmm6-xmm15), stack pointer, return
+address, MXCSR and the x87 control word. longjmp(env, 0) gives 1, all other
+values (also -2 and -3 from tcg.c and tb-maint.c) stay the same.
 
-Getest met mingw-w64 + Wine: sprongen met 1, -2, -3, 0 en 7 uit uitvoerbaar
-geheugen zonder unwind-info, en een miljoen sprongen na elkaar. Past op
-QEMU 11.1.3; Windows ARM (__aarch64__) en andere systemen veranderen niet.
+Tested with mingw-w64 + Wine: jumps with 1, -2, -3, 0 and 7 out of executable
+memory without unwind info, and a million jumps in a row. Applies to QEMU
+11.1.3; Windows ARM (__aarch64__) and other systems do not change.
 
 diff --git a/include/system/os-win32.h b/include/system/os-win32.h
 index 22d72ba..ce2e76b 100644

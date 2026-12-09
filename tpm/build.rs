@@ -1,4 +1,4 @@
-//! libtpms koppelen. Op Linux/macOS via pkg-config; op Windows (MSYS2) of
+//! Links libtpms. On Linux/macOS via pkg-config; on Windows (MSYS2) or
 //! elders via LIBTPMS_LIB_DIR (map met libtpms.a/.dll.a/.so). Met
 //! LIBTPMS_STATIC=1 links libtpms statically.
 fn main() {

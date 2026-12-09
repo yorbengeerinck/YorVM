@@ -1,6 +1,6 @@
 # Dependabot opent automatisch pull requests met updates.
-# - Beveiligingsupdates: meteen (los van dit schema), zodra GitHub een kwetsbaarheid kent.
-# - Gewone updates: elke week, gegroepeerd zodat het niet overweldigend wordt.
+# - Security updates: immediately (outside this schedule), as soon as GitHub knows a vulnerability.
+# - Regular updates: weekly, grouped so that they do not overwhelm.
 # Elke PR doorloopt build.yml en security.yml: groen = veilig om te mergen.
 
 version: 2

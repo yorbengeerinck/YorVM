@@ -251,10 +251,10 @@ pub struct VmConfig {
     /// PCI devices (VFIO) that are given to the VM at start. Only Linux host.
     #[serde(default)]
     pub pci_devices: Vec<crate::pci::PciDevice>,
-    /// Gedeelde mappen.
+    /// Shared folders.
     #[serde(default)]
     pub shares: Vec<SharedFolder>,
-    /// Geluidskaart (uitvoer en microfoon).
+    /// Sound card (output and microphone).
     #[serde(default)]
     pub sound: bool,
     /// Let the screen resolution of the VM scale with the window.
@@ -314,7 +314,7 @@ impl VmConfig {
             return Err("number of CPUs must be between 1 and 256".into());
         }
         if self.memory_mb < 128 {
-            return Err("minstens 128 MB geheugen nodig".into());
+            return Err("at least 128 MB of memory needed".into());
         }
         if self.disk_gb == 0 {
             return Err("disk must be at least 1 GB".into());
@@ -335,7 +335,7 @@ impl VmConfig {
             return Err("port forwarding works on card 1 with NAT; with a YorNet you set it up on the network itself".into());
         }
         if self.extra_nics.len() > 7 {
-            return Err("maximaal 8 netwerkkaarten".into());
+            return Err("at most 8 network cards".into());
         }
         for n in self.nics() {
             match n {
@@ -361,7 +361,7 @@ impl VmConfig {
             }
         }
         if self.extra_args.iter().any(|a| a == "-qmp" || a == "-vnc") {
-            return Err("-qmp en -vnc worden door YorVM zelf beheerd".into());
+            return Err("-qmp and -vnc are managed by YorVM itself".into());
         }
         if self.arch != Arch::X86_64 && self.disk_bus == DiskBus::Sata {
             return Err("SATA is only available for x86_64; use virtio".into());

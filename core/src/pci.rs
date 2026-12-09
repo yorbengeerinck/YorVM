@@ -71,9 +71,9 @@ fn vendor_name(v: u16) -> &'static str {
 
 fn class_name(class: u32) -> &'static str {
     match class >> 8 {
-        0x0300 | 0x0302 | 0x0380 => "Grafische kaart",
-        0x0403 | 0x0401 => "Geluid",
-        0x0200 => "Netwerkkaart",
+        0x0300 | 0x0302 | 0x0380 => "Graphics card",
+        0x0403 | 0x0401 => "Sound",
+        0x0200 => "Network card",
         0x0280 => "Wifi",
         0x0108 => "NVMe disk",
         0x0106 => "SATA-controller",
@@ -175,9 +175,9 @@ pub fn bind_commands(address: &str) -> String {
 }
 
 /// Explanation of PCI passthrough.
-pub const HELP: &str = "PCI-doorgifte geeft een echt apparaat (b.v. een tweede grafische kaart) rechtstreeks aan de VM. \
-Je computer kan het apparaat dan niet meer gebruiken zolang de VM draait. Geef nooit de grafische kaart door waarop je eigen scherm draait. \
-Nodig: Linux als host, KVM, IOMMU aan in het BIOS/UEFI en op de kernelregel, en het apparaat (met de hele IOMMU-groep) gekoppeld aan vfio-pci.";
+pub const HELP: &str = "PCI passthrough gives a real device (e.g. a second graphics card) directly to the VM. \
+Your computer cannot use the device while the VM runs. Never pass on the graphics card that drives your own screen. \
+Needs: Linux as host, KVM, IOMMU enabled in the BIOS/UEFI and on the kernel line, and the device (with its whole IOMMU group) bound to vfio-pci.";
 
 /// Check the chosen devices just before starting.
 pub fn check(root: &Path, wanted: &[PciDevice]) -> Result<(), String> {
@@ -190,7 +190,7 @@ pub fn check(root: &Path, wanted: &[PciDevice]) -> Result<(), String> {
     let host = scan(root);
     for w in wanted {
         if !valid_address(&w.address) {
-            return Err(format!("PCI-doorgifte: ongeldig adres {:?}", w.address));
+            return Err(format!("PCI passthrough: invalid address {:?}", w.address));
         }
         match host.iter().find(|h| h.address == w.address) {
             None => return Err(format!("PCI passthrough: device {} does not exist on this computer.", w.address)),
@@ -259,7 +259,7 @@ mod tests {
         let all = scan(&t);
         assert_eq!(all.len(), 3);
         let gpu = &all[0];
-        assert_eq!(gpu.name, "Grafische kaart NVIDIA");
+        assert_eq!(gpu.name, "Graphics card NVIDIA");
         assert_eq!(gpu.group_members, vec!["0000:01:00.1"]);
         assert!(!gpu.ready, "audio in the same group is not yet unbound");
         assert!(all[1].problem.as_deref().unwrap().contains("snd_hda_intel"));

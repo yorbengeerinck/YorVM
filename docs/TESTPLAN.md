@@ -26,7 +26,7 @@ Note: did a yellow bar "Still to set up" appear at the top? If so, click
 
 1. Click **Self-test** on the left.
 2. Wait until the list is ready (about half a minute).
-3. A file `YorVM-zelftest-<date>.txt` is now on your desktop.
+3. A file `YorVM-selftest-<date>.txt` is now on your desktop.
    **Send that file on.** That is the most important part of the whole test.
 
 What you see: OK = works, ! = works with a limit, FAIL = does not work.
@@ -113,7 +113,7 @@ And with **YorNet**: put two VMs on YorNet8. Can they ping each other?
 
 Send on:
 
-1. the file `YorVM-zelftest-...txt` from the desktop;
+1. the file `YorVM-selftest-...txt` from the desktop;
 2. this test plan with the column "Worked?" filled in (yes / no / remark);
 3. for an error: a screenshot of the error message (usually at the bottom right
    of YorVM).

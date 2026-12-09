@@ -90,7 +90,7 @@ impl Qmp {
                 return Ok(r.clone());
             }
             if let Some(e) = resp.get("error") {
-                return Err(Error::Qmp(e["desc"].as_str().unwrap_or("onbekende fout").into()));
+                return Err(Error::Qmp(e["desc"].as_str().unwrap_or("unknown error").into()));
             }
             // otherwise: an asynchronous event, ignore
         }

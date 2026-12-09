@@ -6,7 +6,7 @@
 //! TPM command channel run over an ordinary socket (`data-addr=`), and
 //! levert dit programma als TPM erbij.
 //!
-//! Het TPM zelf is **libtpms** (dezelfde kern als in swtpm). Dit programma
+//! The TPM itself is **libtpms** (the same core as in swtpm). This program
 //! speaks the control protocol of swtpm (`tpm_ioctl.h`, big-endian) on a
 //! control channel, and runs TPM commands on a data channel.
 //!
@@ -14,9 +14,9 @@
 //!   yorvm-tpm --state DIR [--ctrl tcp:127.0.0.1:0] [--server tcp:127.0.0.1:0]
 //!   yorvm-tpm --state DIR --ctrl unix:/pad/ctrl.sock   (POSIX: data via CMD_SET_DATAFD)
 //!
-//! Bij de start schrijft het één regel op stdout:
+//! At start it writes one line to stdout:
 //!   YORVM-TPM ctrl=<poort> data=<poort>
-//! Elk kanaal neemt precies één verbinding aan (van QEMU) en sluit daarna
+//! Each channel accepts exactly one connection (from QEMU) and then closes
 //! the listening port. The program stops as soon as QEMU closes the control channel
 //! of CMD_SHUTDOWN stuurt.
 
@@ -173,7 +173,7 @@ extern "C" fn cb_storedata(data: *const c_uchar, length: u32, _n: u32, name: *co
     let name = unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned();
     let Some(p) = blob_path(&name) else { return TPM_FAIL };
     let bytes = unsafe { std::slice::from_raw_parts(data, length as usize) };
-    debug(|| format!("bewaard {name} ({length} bytes)"));
+    debug(|| format!("saved {name} ({length} bytes)"));
     match write_atomic(&p, bytes) {
         Ok(()) => TPM_SUCCESS,
         Err(_) => TPM_FAIL,
@@ -401,7 +401,7 @@ fn u32_at(b: &[u8], i: usize) -> u32 {
     u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
 
-/// Het controlekanaal bedienen. Geeft terug als QEMU klaar is.
+/// Serve the control channel. Returns when QEMU is done.
 fn serve_ctrl(c: &mut impl Ctrl) -> std::io::Result<()> {
     loop {
         let (cmd, fd) = c.read_cmd()?;

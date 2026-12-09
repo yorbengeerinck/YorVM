@@ -91,7 +91,7 @@ while :; do
         l=${ext%%,*}; r=${ext#*,}; t=${r#*,}; b=${t#*,}; r=${r%%,*}; t=${t%%,*}
         x=$((x - l)); y=$((y - t)); w=$((w + l + r)); h=$((h + t + b))
       fi
-      # xprop toont " en \ zelf al geescaped: eerst terugzetten, dan voor JSON escapen.
+      # xprop already shows " and \ escaped: first undo that, then escape for JSON.
       title=$(xprop -id "$id" _NET_WM_NAME 2>/dev/null | sed -n 's/^[^"]*"\(.*\)"$/\1/p' | sed 's/\\"/"/g; s/\\\\/\\/g')
       item=$(printf '{"id":%d,"x":%d,"y":%d,"w":%d,"h":%d,"t":"%s"}' "$id" "$x" "$y" "$w" "$h" "$(esc "$title")")
       out="$item${out:+,$out}"

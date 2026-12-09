@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use crate::{Error, Result};
 
 /// Where QEMU is. Order: env var `YORVM_QEMU_DIR`, the one bundled with the app
-/// meegebundelde QEMU, daarna gangbare installatiepaden en PATH.
+/// bundled QEMU, then common install paths and PATH.
 #[derive(Debug, Clone)]
 pub struct QemuLocator {
     pub search_dirs: Vec<PathBuf>,
@@ -27,7 +27,7 @@ impl Default for QemuLocator {
         }
         if let Ok(exe) = std::env::current_exe()
             && let Some(parent) = exe.parent() {
-                // Windows: naast YorVM.exe. macOS: YorVM.app/Contents/Resources/qemu
+                // Windows: next to YorVM.exe. macOS: YorVM.app/Contents/Resources/qemu
                 for cand in [parent.join("qemu"), parent.join("../Resources/qemu")] {
                     if cand.join("share").is_dir() && bundled.is_none() {
                         bundled = Some(cand.clone());
@@ -149,7 +149,7 @@ impl QemuLocator {
     }
 
     /// Find a matching (code, vars) pair. With `secure`, first firmware with
-    /// vooraf ingeschreven Microsoft-sleutels (Secure Boot meteen actief).
+    /// pre-enrolled Microsoft keys (Secure Boot active straight away).
     pub fn uefi(&self, arch: Arch, secure: bool) -> Option<Firmware> {
         let pairs: &[(&str, &str)] = match (arch, secure) {
             (Arch::X86_64, true) => &[
@@ -271,7 +271,7 @@ pub struct LaunchOptions {
     pub yornet_ports: HashMap<String, u16>,
     /// Audio backend of the host (e.g. "pa", "coreaudio", "dsound"); `None` = no sound.
     pub audio: Option<String>,
-    /// Gedeelde mappen via virtio-9p (Linux/macOS-host).
+    /// Shared folders via virtio-9p (Linux/macOS host).
     pub virtfs: bool,
     /// USB passthrough available in this QEMU build.
     pub usb_host: bool,
@@ -434,7 +434,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
     if let Some(iso) = &vm.iso {
         push("-drive");
         push(&format!("file={},media=cdrom,if=none,id=cd0,readonly=on", qesc(iso)));
-        // Met -kernel (automatische Linux-installatie) neemt QEMU zelf
+        // With -kernel (automatic Linux installation) QEMU itself takes
         // bootindex 0 for the kernel; the CD must then not claim it too.
         let idx = if opts.boot_from_iso && opts.direct_kernel.is_none() { 0 } else { 2 };
         if vm.arch == Arch::X86_64 {
@@ -637,7 +637,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
         push(&format!("usb-storage,drive=yorvmtools,bus={usb_bus},removable=on"));
     }
 
-    // Geluid (uitvoer + microfoon). x86: Intel HDA (driver zit in Windows en
+    // Sound (output + microphone). x86: Intel HDA (the driver is in Windows and
     // Linux); ARM/RISC-V: USB audio, because Windows on ARM has no HDA driver.
     if let (true, Some(backend)) = (vm.sound, &opts.audio) {
         push("-audiodev");
@@ -988,7 +988,7 @@ pub fn spawn_swtpm(swtpm: &Path, state_dir: &Path) -> Result<(Child, PathBuf)> {
     let start = Instant::now();
     while !sock.exists() {
         if let Ok(Some(st)) = child.try_wait() {
-            return Err(Error::Qemu(format!("swtpm stopte meteen ({st})")));
+            return Err(Error::Qemu(format!("swtpm stopped at once ({st})")));
         }
         if start.elapsed() > Duration::from_secs(5) {
             let _ = child.kill();
@@ -1023,7 +1023,7 @@ pub fn free_vnc_display_except(taken: &[u16]) -> Result<u16> {
         .ok_or_else(|| Error::Qemu("no free VNC port".into()))
 }
 
-/// Willekeurig VNC-wachtwoord (VNC gebruikt max. 8 tekens).
+/// Random VNC password (VNC uses at most 8 characters).
 pub fn random_password() -> String {
     use std::collections::hash_map::RandomState;
     use std::hash::{BuildHasher, Hasher};
@@ -1053,7 +1053,7 @@ mod tests {
     fn tpm_banner_and_windows_tcp_args() {
         assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=40875 data=36095\n"), Some(TpmEndpoint::Tcp { ctrl: 40875, data: 36095 }));
         assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=/vm/tpm/yorvm-tpm.sock"), Some(TpmEndpoint::Unix("/vm/tpm/yorvm-tpm.sock".into())));
-        assert_eq!(parse_tpm_banner("iets anders"), None);
+        assert_eq!(parse_tpm_banner("something else"), None);
         assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=12"), None, "TCP without data port");
     }
     use super::*;
@@ -1268,9 +1268,9 @@ mod tests {
     fn usb_sound_shares_encryption_and_kernel() {
         use crate::vm::{SharedFolder, UsbDevice};
         let host = HostInfo::detect();
-        let mut vm = templates::find("linux-x86").unwrap().instantiate("Alles");
+        let mut vm = templates::find("linux-x86").unwrap().instantiate("Everything");
         vm.usb_devices = vec![UsbDevice { vendor_id: 0x046d, product_id: 0xc52b, name: "Logitech".into() }];
-        vm.shares = vec![SharedFolder { name: "docs".into(), path: "/home/jij/Mijn, docs".into(), read_only: true }];
+        vm.shares = vec![SharedFolder { name: "docs".into(), path: "/home/you/My, docs".into(), read_only: true }];
         let mut o = opts();
         o.usb_host = true;
         o.audio = Some("pa".into());
@@ -1280,7 +1280,7 @@ mod tests {
         let a = build_args(&vm, Path::new("/vm/d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("usb-host,vendorid=0x046d,productid=0xc52b,id=usb-046d-c52b,bus=xhci.0"));
         assert!(a.contains("-audiodev pa,id=snd0 -device intel-hda,id=yorvm-hda -device hda-duplex,audiodev=snd0"));
-        assert!(a.contains("local,path=/home/jij/Mijn,, docs,mount_tag=docs,security_model=none,id=share0,readonly=on"));
+        assert!(a.contains("local,path=/home/you/My,, docs,mount_tag=docs,security_model=none,id=share0,readonly=on"));
         assert!(a.contains("-object secret,id=yorvm-key,format=raw,file=/vm/key -drive file=/vm/d.qcow2,format=qcow2,if=none,id=disk0,encrypt.key-secret=yorvm-key"));
         assert!(a.contains("-kernel /vm/vmlinuz -initrd /vm/initrd -append autoinstall"));
         // -kernel takes bootindex 0: the installation CD must then not claim it too (F37).

@@ -1,5 +1,5 @@
 //! Real end-to-end tests with QEMU. Skipped when QEMU (or OVMF/swtpm)
-//! niet geïnstalleerd is. Draaien: cargo test --test qemu_smoke -- --nocapture
+//! not installed. Run: cargo test --test qemu_smoke -- --nocapture
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -48,7 +48,7 @@ fn create_start_snapshot_stop() {
     let live = accel != "tcg";
     if live {
         let with_memory = q.save_snapshot_live("live-1").unwrap();
-        eprintln!("live snapshot met geheugen: {with_memory}");
+        eprintln!("live snapshot with memory: {with_memory}");
     }
     q.pause().unwrap();
     assert_eq!(q.status().unwrap(), "paused");
@@ -174,7 +174,7 @@ fn falls_back_to_tcg_when_native_accel_is_refused() {
     r.qemu.wait().unwrap();
 }
 
-/// "Starten vanaf ISO" = één keer: na een reboot moet de geïnstalleerde schijf
+/// "Start from ISO" = once: after a reboot the installed disk must
 /// come before the ISO, otherwise the installer starts again every time.
 #[test]
 fn iso_boots_only_once_then_disk_after_reboot() {

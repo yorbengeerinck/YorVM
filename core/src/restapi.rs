@@ -247,7 +247,7 @@ async fn serve(req: Request<hyper::body::Incoming>, backend: Arc<dyn ApiBackend>
     let result = tokio::task::spawn_blocking(move || handle(backend.as_ref(), &method, &path, &body)).await;
     match result {
         Ok((code, v)) => reply(code, v),
-        Err(_) => reply(500, json!({ "error": "interne fout" })),
+        Err(_) => reply(500, json!({ "error": "internal error" })),
     }
 }
 
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(ok(None, None, Some(&auth)).unwrap_err().0, 403);
         assert_eq!(ok(Some("127.0.0.1:47890"), Some("https://evil.example"), Some(&auth)).unwrap_err().0, 403);
         assert_eq!(ok(Some("127.0.0.1:47890"), None, None).unwrap_err().0, 401);
-        assert_eq!(ok(Some("127.0.0.1:47890"), None, Some("Bearer fout")).unwrap_err().0, 401);
+        assert_eq!(ok(Some("127.0.0.1:47890"), None, Some("Bearer wrong")).unwrap_err().0, 401);
         assert_eq!(ok(Some("127.0.0.1:47890"), None, Some(t)).unwrap_err().0, 401);
     }
 

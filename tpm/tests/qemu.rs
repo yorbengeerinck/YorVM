@@ -5,7 +5,7 @@
 //! - Unix-socket + CMD_SET_DATAFD: werkt met elke QEMU (Linux/macOS).
 //! - TCP + `data-addr`: the Windows path, with the QEMU build of YorVM
 //!   (`patches/qemu`). Set `YORVM_QEMU_TPM` to the path of such a
-//!   qemu-system-x86_64 om die test te draaien.
+//!   qemu-system-x86_64 to run that test.
 //!
 //! Skipped when QEMU or OVMF is missing.
 
@@ -67,7 +67,7 @@ fn boot_and_check(qemu: &Path, tpm_args: Vec<String>, dir: &Path, log: &Path) {
     let mut seen = String::new();
     while t0.elapsed() < Duration::from_secs(90) {
         seen = std::fs::read_to_string(log).unwrap_or_default();
-        // 0x182 = TPM2_PCR_Extend, geslaagd
+        // 0x182 = TPM2_PCR_Extend, succeeded
         if seen.contains("commando 0x00000182 -> rc 0x00000000") && seen.contains("commando 0x00000144 -> rc 0x00000000") {
             break;
         }
@@ -83,7 +83,7 @@ fn boot_and_check(qemu: &Path, tpm_args: Vec<String>, dir: &Path, log: &Path) {
     let _ = q.wait();
     assert!(seen.contains("commando 0x00000144 -> rc 0x00000000"), "TPM2_Startup door de firmware:\n{seen}");
     assert!(seen.contains("commando 0x00000182 -> rc 0x00000000"), "PCR_Extend (metingen):\n{seen}");
-    assert!(dir.join("state/tpm2-permall.bin").exists(), "TPM-staat bewaard");
+    assert!(dir.join("state/tpm2-permall.bin").exists(), "TPM state saved");
 }
 
 #[test]

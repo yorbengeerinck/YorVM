@@ -11,14 +11,21 @@ use crate::{Error, Result};
 
 pub const SHARE_NAME: &str = "Exchange";
 /// Name the folder had before it was renamed to English; migrated on the next start.
+// Names used by v0.1.1 (Dutch). Migrated on the next start, so existing VMs keep working.
 const OLD_SHARE_NAME: &str = "Uitwisselen";
+const OLD_DIR_NAME: &str = "uitwisselen";
 /// Limits against dragging a whole disk by accident.
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 16;
 
-/// Folder of the exchange folder inside the VM folder.
+/// Folder of the exchange folder inside the VM folder. Renames the v0.1.1 folder on first use.
 pub fn dir_for(vm_dir: &Path) -> PathBuf {
-    vm_dir.join("uitwisselen")
+    let dir = vm_dir.join("exchange");
+    let old = vm_dir.join(OLD_DIR_NAME);
+    if old.is_dir() && !dir.exists() {
+        let _ = fs::rename(&old, &dir);
+    }
+    dir
 }
 
 /// The VM with the exchange folder as an extra shared folder (the folder is created).
@@ -26,7 +33,7 @@ pub fn with_exchange_share(vm: &VmConfig, vm_dir: &Path) -> Result<VmConfig> {
     let dir = dir_for(vm_dir);
     fs::create_dir_all(&dir)?;
     let mut out = vm.clone();
-    // VMs made before the rename still have the old share name: rename it in place.
+    // VMs made with v0.1.1 still have the old share name: rename it in place.
     for s in out.shares.iter_mut().filter(|s| s.name.eq_ignore_ascii_case(OLD_SHARE_NAME)) {
         s.name = SHARE_NAME.into();
     }

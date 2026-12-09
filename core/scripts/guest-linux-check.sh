@@ -2,10 +2,10 @@
 # YorVM check inside a Linux VM: is everything of YorVM in there and does it work?
 # Run as the logged-in user:  sh /media/$USER/YORVMTOOLS/yorvm-check.sh
 # Every new feature adds a check here.
-ok=0; fout=0
+ok=0; failed=0
 res() { # $1 result (OK/FAIL/SKIPPED) $2 test $3 info
   printf '%-13s %-40s %s\n' "$1" "$2" "$3"
-  case "$1" in OK) ok=$((ok + 1)) ;; FAIL) fout=$((fout + 1)) ;; esac
+  case "$1" in OK) ok=$((ok + 1)) ;; FAIL) failed=$((failed + 1)) ;; esac
 }
 has() { command -v "$1" >/dev/null 2>&1; }
 
@@ -45,4 +45,4 @@ done
 if pgrep -x sshd >/dev/null 2>&1; then res OK "SSH server (Terminal (SSH) in YorVM)" "running"
 else res FAIL "SSH server (Terminal (SSH) in YorVM)" "sudo apt install openssh-server"; fi
 pgrep -x qemu-ga >/dev/null 2>&1 && res OK "QEMU guest agent" "running" || res SKIPPED "QEMU guest agent" "not active"
-echo "Result: $ok OK, $fout failed."
+echo "Result: $ok OK, $failed failed."

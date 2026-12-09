@@ -1,16 +1,16 @@
-YorVM: libtpms 0.10.2 bouwen met MinGW (Windows x64 en ARM64).
+YorVM: build libtpms 0.10.2 with MinGW (Windows x64 and ARM64).
 
-- dprintf()/vdprintf(), index() en strndup() bestaan niet in MinGW: kleine
-  vervangers (alleen voor debuglogs en profielnamen).
-- Geen endian.h of netinet/in.h op Windows; Windows is altijd little endian.
-- OpenSSL op 64-bit Windows (LLP64) definieert SIXTY_FOUR_BIT in plaats van
-  SIXTY_FOUR_BIT_LONG: RADIX_BITS is dan ook 64.
-- simulator_sysheaders.h: MinGW-tak (alleen errno.h nodig).
-- GetDigestNameByHashAlg() wordt ook door de SSKDF-code gebruikt, die aan kan
-  staan terwijl de RSA-functies van OpenSSL uit staan.
+- dprintf()/vdprintf(), index() and strndup() do not exist in MinGW: small
+  replacements (only for debug logs and profile names).
+- No endian.h or netinet/in.h on Windows; Windows is always little endian.
+- OpenSSL on 64-bit Windows (LLP64) defines SIXTY_FOUR_BIT instead of
+  SIXTY_FOUR_BIT_LONG: RADIX_BITS is then also 64.
+- simulator_sysheaders.h: MinGW branch (only errno.h needed).
+- GetDigestNameByHashAlg() is also used by the SSKDF code, which can be on
+  while the RSA functions of OpenSSL are off.
 
-Getest: kruisgecompileerd met x86_64-w64-mingw32 (OpenSSL 3.5.4, TRE als
-regex) en onder Wine uitgevoerd: MainInit, TPM2_Startup, GetRandom, PCR_Read.
+Tested: cross-compiled with x86_64-w64-mingw32 (OpenSSL 3.5.4, TRE as regex)
+and run under Wine: MainInit, TPM2_Startup, GetRandom, PCR_Read.
 
 diff --git a/include/libtpms/tpm_types.h b/include/libtpms/tpm_types.h
 index 56c5782..9b821ee 100644

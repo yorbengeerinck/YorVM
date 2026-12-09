@@ -325,7 +325,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
             let runs = ip && crate::usbip::usbipd_running();
             out.push(Check {
                 key: "usb",
-                title: "USB-doorgifte".into(),
+                title: "USB passthrough".into(),
                 ok: dk || runs,
                 detail: match (dk, ip, runs) {
                     (true, _, _) => "Ready (UsbDk): devices are lent and come back by themselves.".into(),
@@ -339,7 +339,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
             let tap = tapinstall().exists();
             out.push(Check {
                 key: "tap",
-                title: "Bridged netwerk (TAP-driver)".into(),
+                title: "Bridged network (TAP driver)".into(),
                 ok: tap,
                 detail: if tap { "Installed.".into() } else { "Not installed yet.".into() },
                 auto: !tap && bundled(r"drivers\tap-windows.exe").is_some(),
@@ -368,10 +368,10 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 needs_reboot: false,
             });
             let usb = linux_usb_ok();
-            out.push(Check { key: "usb", title: "USB-doorgifte".into(), ok: usb, detail: if usb { "Allowed.".into() } else { "No access to USB devices yet.".into() }, auto: !usb, needs_reboot: false });
+            out.push(Check { key: "usb", title: "USB passthrough".into(), ok: usb, detail: if usb { "Allowed.".into() } else { "No access to USB devices yet.".into() }, auto: !usb, needs_reboot: false });
             let conf = std::fs::read_to_string("/etc/qemu/bridge.conf").unwrap_or_default();
             let br = conf.lines().any(|l| l.trim() == "allow all");
-            out.push(Check { key: "bridge", title: "Bridged netwerk".into(), ok: br, detail: if br { "Allowed.".into() } else { "QEMU may not attach VMs to a bridge yet.".into() }, auto: !br, needs_reboot: false });
+            out.push(Check { key: "bridge", title: "Bridged network".into(), ok: br, detail: if br { "Allowed.".into() } else { "QEMU may not attach VMs to a bridge yet.".into() }, auto: !br, needs_reboot: false });
             let has_wifi = std::fs::read_dir("/sys/class/net")
                 .map(|rd| rd.flatten().any(|e| is_wifi(&e.file_name().to_string_lossy())))
                 .unwrap_or(false);
@@ -379,7 +379,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 let wb = wifibridge_ready();
                 out.push(Check {
                     key: "wifibridge",
-                    title: "Bridged netwerk via wifi".into(),
+                    title: "Bridged network via Wi-Fi".into(),
                     ok: wb,
                     detail: if wb { "Ready.".into() } else { "Helper not set up yet.".into() },
                     auto: !wb && (wifibridge_source().is_some() || Path::new("/usr/bin/yorvm-wifibridge").exists()),
@@ -401,7 +401,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
             let vmnet = vmnet_binary(loc).is_some();
             out.push(Check {
                 key: "vmnet",
-                title: "Bridged netwerk (socket_vmnet)".into(),
+                title: "Bridged network (socket_vmnet)".into(),
                 ok: vmnet,
                 detail: if vmnet { "Ready: YorVM starts the service per network card as soon as you choose bridged.".into() } else { "socket_vmnet is missing in this build.".into() },
                 auto: false,

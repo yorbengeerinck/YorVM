@@ -1,6 +1,6 @@
 //! End-to-end tests of phase 2 with real QEMU processes: YorNet (switch +
-//! router + DHCP), versleutelde VM's, gedeelde mappen, USB-doorgifte,
-//! geluid, meerdere netwerkkaarten en automatische installatie.
+//! router + DHCP), encrypted VMs, shared folders, USB passthrough,
+//! sound, several network cards and automatic installation.
 //! Skipped when QEMU is not installed.
 
 use std::io::{Read, Write};
@@ -88,13 +88,13 @@ fn yornet_two_vms_get_dhcp_addresses_through_switch_and_router() {
 fn encrypted_vm_starts_only_with_the_right_password() {
     let Some((loc, _dir, store)) = setup() else { return };
     let host = HostInfo::detect();
-    let vm = store.create_with_password(small("Kluis"), &loc, Some("juist")).unwrap();
+    let vm = store.create_with_password(small("Vault"), &loc, Some("correct")).unwrap();
     let err = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).err().unwrap();
-    assert!(err.to_string().contains("wachtwoord nodig"), "{err}");
-    let bad = StartContext { password: Some("fout"), nets: None };
+    assert!(err.to_string().contains("password needed"), "{err}");
+    let bad = StartContext { password: Some("wrong"), nets: None };
     let err = launch::start_with(&store, &loc, &host, &vm, false, DisplayMode::Headless, bad).err().unwrap();
-    assert!(err.to_string().contains("verkeerd wachtwoord"), "{err}");
-    let good = StartContext { password: Some("juist"), nets: None };
+    assert!(err.to_string().contains("wrong password"), "{err}");
+    let good = StartContext { password: Some("correct"), nets: None };
     let mut r = launch::start_with(&store, &loc, &host, &vm, false, DisplayMode::Headless, good).unwrap();
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     let blocks = q.execute("query-block", None).unwrap().to_string();
@@ -111,10 +111,10 @@ fn encrypted_vm_starts_only_with_the_right_password() {
 fn shares_usb_sound_and_extra_nics_are_attached() {
     let Some((loc, dir, store)) = setup() else { return };
     let host = HostInfo::detect();
-    let shared = dir.path().join("gedeeld");
+    let shared = dir.path().join("shared");
     std::fs::create_dir_all(&shared).unwrap();
     std::fs::write(shared.join("lees-mij.txt"), "from the host").unwrap();
-    let mut vm = small("Alles");
+    let mut vm = small("Everything");
     vm.shares = vec![SharedFolder { name: "docs".into(), path: shared.clone(), read_only: false }];
     vm.usb_devices = vec![UsbDevice { vendor_id: 0x1234, product_id: 0x5678, name: "test".into() }];
     vm.extra_nics = vec![NetMode::None, NetMode::Nat];
@@ -130,7 +130,7 @@ fn shares_usb_sound_and_extra_nics_are_attached() {
     // Shared folder: 9p mount (Linux/macOS host) and WebDAV address for every guest.
     let sv = &r.info.shares[0];
     assert!(sv.mount_9p.as_deref().unwrap_or("").contains("mount -t 9p") || cfg!(windows));
-    let url = sv.webdav_url.clone().expect("NAT-kaart => WebDAV-adres");
+    let url = sv.webdav_url.clone().expect("NAT card => WebDAV address");
     assert!(url.starts_with("http://10.0.2.2:"), "{url}");
     // Reachable from the host on 127.0.0.1 (the guest sees that as 10.0.2.2).
     let path_and_port = url.trim_start_matches("http://10.0.2.2:");
@@ -153,7 +153,7 @@ fn qemu_accepts_sound_arguments() {
     let Some((loc, _dir, store)) = setup() else { return };
     let host = HostInfo::detect();
     for tpl in ["linux-x86", "linux-arm"] {
-        let mut vm = templates::find(tpl).unwrap().instantiate(&format!("Geluid {tpl}"));
+        let mut vm = templates::find(tpl).unwrap().instantiate(&format!("Sound {tpl}"));
         vm.memory_mb = 256;
         vm.disk_gb = 1;
         if loc.system(vm.arch).is_err() {
@@ -197,7 +197,7 @@ fn unattended_media_only_on_first_install_boot() {
         eprintln!("no ISO maker, test skipped");
         return;
     };
-    // Nep-Windows-ISO: genoeg om herkend te worden.
+    // Fake Windows ISO: enough to be recognised.
     let src = dir.path().join("iso");
     std::fs::create_dir_all(src.join("sources")).unwrap();
     std::fs::write(src.join("sources/boot.wim"), b"wim").unwrap();

@@ -249,13 +249,13 @@ fn qemu_enumerates_keyboard_through_usbip_bridge() {
     assert!(events.iter().any(|e| e == "GET_DESCRIPTOR 0x0100"), "{events:?}");
     assert!(events.iter().any(|e| e.starts_with("SET_PROTOCOL")), "boot-protocol gezet: {events:?}");
 
-    // QEMU kent het apparaat met de juiste snelheid.
+    // QEMU knows the device at the right speed.
     let mut q = yorvm_core::qmp::Qmp::connect(qmp_port).unwrap();
     let usb = q.hmp("info usb").unwrap();
     assert!(usb.contains("12 Mb/s"), "full speed: {usb}");
     drop(q);
 
-    // Loskoppelen: de server ziet de verbinding sluiten (apparaat terug naar de host).
+    // Detach: the server sees the connection close (device back to the host).
     bridge.stop();
     let t1 = Instant::now();
     while !log.lock().unwrap().closed && t1.elapsed() < Duration::from_secs(5) {
@@ -273,7 +273,7 @@ fn which(bin: &str) -> Result<std::path::PathBuf, ()> {
 }
 
 // ---------------------------------------------------------------------------
-// USB-stick (mass storage, bulk-only + SCSI) met een opstartbare sector
+// USB stick (mass storage, bulk-only + SCSI) with a bootable sector
 // ---------------------------------------------------------------------------
 
 const STICK_DEVICE: [u8; 18] = [18, 1, 0x00, 0x02, 0, 0, 0, 64, 0xc0, 0x16, 0xdc, 0x05, 0x00, 0x01, 1, 2, 0, 1];
@@ -285,7 +285,7 @@ const STICK_CONFIG: [u8; 32] = [
 ];
 const SECTORS: u32 = 2048;
 
-/// Bootsector: schrijft YORVM-USB-OK naar COM1 en stopt.
+/// Boot sector: writes YORVM-USB-OK to COM1 and stops.
 fn boot_sector() -> Vec<u8> {
     let mut b = vec![
         0x31, 0xc0, 0x8e, 0xd8, 0xfc, 0xbe, 0x17, 0x7c, 0xac, 0x84, 0xc0, 0x74, 0x06, 0xba, 0xf8, 0x03, 0xee, 0xeb,
@@ -476,6 +476,6 @@ fn qemu_boots_from_usb_stick_through_usbip_bridge() {
     bridge.stop();
     let _ = child.kill();
     let _ = child.wait();
-    assert!(out.contains("YORVM-USB-OK"), "firmware startte van de stick via de brug: {events:?} / {out}");
+    assert!(out.contains("YORVM-USB-OK"), "firmware booted from the stick via the bridge: {events:?} / {out}");
     assert!(events.iter().any(|e| e == "READ 0+1"), "{events:?}");
 }

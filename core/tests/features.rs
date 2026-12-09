@@ -133,7 +133,7 @@ fn linked_clone_isolation_and_base_cleanup() {
     assert!(has_pattern(&store.disk_path(&child.id), 0x22, "0"));
     assert!(has_pattern(&store.disk_path(&parent.id), 0x11, "0"));
 
-    // Origineel verwijderen: kloon blijft werken, basis blijft bestaan
+    // Delete the original: clone keeps working, base stays
     store.delete_and_gc(&parent.id, &loc).unwrap();
     assert!(pc[1].exists());
     assert!(disk::check(&loc, &store.disk_path(&child.id), false).unwrap().ok);
@@ -193,7 +193,7 @@ fn export_roundtrip_settings_resize_check_and_safe_restore() {
 fn port_forward_is_reachable_and_clipboard_channel_present() {
     let Some((loc, _dir, store)) = setup() else { return };
     let host_port = yorvm_core::qemu::free_port().unwrap();
-    let mut vm = templates::find("linux-x86").unwrap().instantiate("Netwerk");
+    let mut vm = templates::find("linux-x86").unwrap().instantiate("Network");
     vm.memory_mb = 256;
     vm.port_forwards = vec![PortForward { protocol: Protocol::Tcp, host_port, guest_port: 22, expose_to_lan: false }];
     let vm = store.create(vm, &loc).unwrap();
@@ -209,8 +209,8 @@ fn port_forward_is_reachable_and_clipboard_channel_present() {
     // On the Linux CI (also with /dev/kvm) QEMU closes the QMP connection on a live snapshot: skip then.
     // shortcut: only test live snapshot on Windows (WHPX), upgrade when the CI gets a working QEMU.
     let live_ok = cfg!(windows);
-    if live_ok && q.save_snapshot_live("met-klembord").unwrap() {
-        q.load_snapshot("met-klembord").unwrap();
+    if live_ok && q.save_snapshot_live("with-clipboard").unwrap() {
+        q.load_snapshot("with-clipboard").unwrap();
     }
     let chardevs = q.execute("query-chardev", None).unwrap().to_string();
     assert!(chardevs.contains("vdagent"), "clipboard must be connected again");

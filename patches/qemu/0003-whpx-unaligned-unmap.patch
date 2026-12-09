@@ -1,18 +1,18 @@
-YorVM: WHPX met een TPM (tpm-tis/tpm-crb) laat QEMU niet meer crashen.
+YorVM: WHPX with a TPM (tpm-tis/tpm-crb) no longer crashes QEMU.
 
-Met -accel whpx en -device tpm-tis stopt QEMU meteen met
-"WHPX: failed to unmap GPA range" en abort() (0xC0000409). Oorzaak: het
-PPI-geheugen van de TPM (Physical Presence Interface, 0xFED45000) is maar
-0x400 bytes, kleiner dan een pagina. whpx_set_phys_mem kan het dus niet als
-RAM koppelen en roept dan WHvUnmapGpaRange aan op een bereik dat nooit
-gekoppeld was; Windows weigert dat en QEMU breekt af.
+With -accel whpx and -device tpm-tis QEMU stops at once with "WHPX: failed to
+unmap GPA range" and abort() (0xC0000409). Cause: the PPI memory of the TPM
+(Physical Presence Interface, 0xFED45000) is only 0x400 bytes, smaller than a
+page. whpx_set_phys_mem therefore cannot map it as RAM and then calls
+WHvUnmapGpaRange on a range that was never mapped; Windows refuses that and
+QEMU aborts.
 
-Een niet-uitgelijnde sectie wordt nooit gekoppeld, dus er valt ook niets te
-ontkoppelen: gewoon terugkeren. Toegangen tot dat bereik gaan dan, net als
-bij KVM, via de emulatie van QEMU. Geldt voor WHPX op x64 en ARM64.
+A non-aligned section is never mapped, so there is nothing to unmap: simply
+return. Accesses to that range then go, as with KVM, via the emulation of QEMU.
+Applies to WHPX on x64 and ARM64.
 
-Gevonden met de Zelftest van YorVM op Windows 11 (WHPX actief): zonder TPM
-startte de VM met WHPX, met tpm-tis viel hij terug op TCG.
+Found with the self-test of YorVM on Windows 11 (WHPX active): without a TPM
+the VM started with WHPX; with tpm-tis it fell back to TCG.
 
 diff --git a/accel/whpx/whpx-common.c b/accel/whpx/whpx-common.c
 index 247e12d..3c697f2 100644

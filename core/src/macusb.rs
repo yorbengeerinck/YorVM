@@ -71,7 +71,7 @@ pub fn prepare(disk: &str) -> Result<()> {
     if !disk.starts_with("disk") || !disk[4..].chars().all(|c| c.is_ascii_digit()) {
         return Err(Error::Invalid(format!("invalid disk {disk}")));
     }
-    let user = std::env::var("USER").map_err(|_| Error::Invalid("gebruikersnaam onbekend".into()))?;
+    let user = std::env::var("USER").map_err(|_| Error::Invalid("user name unknown".into()))?;
     crate::hostsetup::run_script_elevated(crate::host::HostOs::MacOs, "yorvm-usbdisk.sh", PREPARE, &[disk.to_string(), user])
 }
 

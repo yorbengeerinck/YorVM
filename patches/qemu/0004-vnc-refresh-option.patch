@@ -1,22 +1,23 @@
-YorVM: optie refresh=N voor -vnc, zodat de VNC-server elk tempo kan volgen.
+YorVM: option refresh=N for -vnc, so that the VNC server can follow any pace.
 
-Gemeten met -trace virtio_gpu_cmd_res_flush en vnc_job_nrects (Windows 11
-gast, virtio-vga, noVNC via websocket op localhost): de gast biedt gemiddeld
-38 beelden per seconde aan, de VNC-server verstuurt er gemiddeld 27 en nooit
-meer dan 33. Twee oorzaken in ui/vnc.c:
+Measured with -trace virtio_gpu_cmd_res_flush and vnc_job_nrects (Windows 11
+guest, virtio-vga, noVNC via websocket on localhost): the guest offers 38
+images per second on average, the VNC server sends 27 on average and never
+more than 33. Two causes in ui/vnc.c:
 
-- De server kijkt elke 30 ms of er nieuw beeld is: hard plafond van 33 fps.
-- Na een tik zonder nieuw beeld of zonder open verzoek van de client gaat
-  het interval naar 80 ms en daarna via 40 terug naar 30 ms. Dat kost twee
-  beelden per keer en kwam ongeveer een keer per seconde voor.
+- The server checks every 30 ms whether there is a new image: hard ceiling of
+  33 fps.
+- After a tick without a new image or without an open request from the client
+  the interval goes to 80 ms and then back to 30 ms via 40. That costs two
+  images each time and occurred about once per second.
 
-Deze patch voegt `refresh=N` (milliseconden) toe aan -vnc. Met de optie
-kijkt de server elke N ms, gaat hij na een beeld meteen terug naar N, en
-loopt het interval bij stilstand geleidelijk op (+1/8 per lege tik). Het
-tempo wordt dan bepaald door de gast en door de verzoeken van de client,
-niet meer door een vast getal. Zonder de optie verandert er niets.
+This patch adds `refresh=N` (milliseconds) to -vnc. With the option the server
+checks every N ms, goes back to N right after an image, and the interval
+gradually increases when idle (+1/8 per empty tick). The pace is then
+determined by the guest and the requests of the client, no longer by a fixed
+number. Without the option nothing changes.
 
-Past op QEMU 11.1.3. Nog niet gebouwd of gemeten.
+Applies to QEMU 11.1.3. Not yet built or measured.
 
 diff --git a/qemu-options.hx b/qemu-options.hx
 index 34970ff..49a807c 100644

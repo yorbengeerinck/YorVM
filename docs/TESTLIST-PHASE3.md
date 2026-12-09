@@ -91,14 +91,14 @@ net use * "http://10.0.2.2:PORT/TOKEN/Exchange" /persistent:yes
    Expected: a dotted frame while dragging, then a short message at the bottom.
 5. Check on the laptop that the file is there:
 ```
-Get-Content C:\Users\yorbe\AppData\Roaming\YorVM\vms\golf2-test\uitwisselen\sleep-test.txt
+Get-Content C:\Users\yorbe\AppData\Roaming\YorVM\vms\golf2-test\exchange\sleep-test.txt
 ```
    Expected: `hello from Windows`.
 6. In the VM: open the "Exchange" drive (This PC or Network). Expected:
    `sleep-test.txt` is there. Create a file `back.txt` there yourself.
 7. On the laptop:
 ```
-Get-ChildItem C:\Users\yorbe\AppData\Roaming\YorVM\vms\golf2-test\uitwisselen
+Get-ChildItem C:\Users\yorbe\AppData\Roaming\YorVM\vms\golf2-test\exchange
 ```
    Expected: `back.txt` is in the list (the other way round).
 

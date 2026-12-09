@@ -247,7 +247,7 @@ mod tests {
         // Lezen met token
         let r = http(p, &format!("GET /{token}/werk/hallo.txt HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
         assert!(r.starts_with("HTTP/1.1 200") && r.ends_with("dag VM"), "{r}");
-        // Zonder (of met fout) token: niets
+        // Without a token (or with a wrong one): nothing
         let r = http(p, "GET /00000000000000000000000000000000/werk/hallo.txt HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
         assert!(r.starts_with("HTTP/1.1 404"), "{r}");
         // Schrijven in de gewone map
@@ -268,7 +268,7 @@ mod tests {
         assert!(r.starts_with("HTTP/1.1 200") && r.contains("This PC"), "{r}");
         let r = http(p, "PUT /nieuw.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc");
         assert!(r.starts_with("HTTP/1.1 404"), "writing to the root is not possible: {r}");
-        // PROPFIND (mappenlijst) werkt
+        // PROPFIND (folder listing) works
         let r = http(p, &format!("PROPFIND /{token}/werk/ HTTP/1.1\r\nHost: x\r\nDepth: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
         assert!(r.starts_with("HTTP/1.1 207") && r.contains("hallo.txt"), "{r}");
         drop(srv);
