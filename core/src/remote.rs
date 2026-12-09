@@ -47,10 +47,8 @@ impl GatewayConfig {
 
     /// Laden, of een nieuw certificaat maken bij de eerste keer.
     pub fn load(root: &Path) -> Result<Self> {
-        if let Ok(s) = std::fs::read_to_string(Self::path(root)) {
-            if let Ok(c) = serde_json::from_str::<GatewayConfig>(&s) {
-                return Ok(c);
-            }
+        if let Ok(s) = std::fs::read_to_string(Self::path(root)) && let Ok(c) = serde_json::from_str::<GatewayConfig>(&s) {
+            return Ok(c);
         }
         let (cert_pem, key_pem) = new_certificate()?;
         let c = GatewayConfig { enabled: false, bind: "0.0.0.0".into(), port: 47891, cert_pem, key_pem };
@@ -219,6 +217,8 @@ impl Gateway {
         use rustls::pki_types::{CertificateDer, PrivateKeyDer};
         let cert = CertificateDer::from_pem_slice(cfg.cert_pem.as_bytes()).map_err(|e| Error::Invalid(format!("certificaat: {e}")))?;
         let key = PrivateKeyDer::from_pem_slice(cfg.key_pem.as_bytes()).map_err(|e| Error::Invalid(format!("sleutel: {e}")))?;
+        // shortcut: rustls 0.23.48 deprecates the ring provider (no post-quantum); moving to aws-lc-rs adds a dependency, needs approval first.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let tls = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -369,6 +369,8 @@ impl rustls::client::danger::ServerCertVerifier for Pinned {
 }
 
 fn client_config(fp: &str) -> Result<Arc<rustls::ClientConfig>> {
+    // shortcut: rustls 0.23.48 deprecates the ring provider (no post-quantum); moving to aws-lc-rs adds a dependency, needs approval first.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let cfg = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()

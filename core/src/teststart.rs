@@ -112,7 +112,7 @@ pub fn analyze_ppm(data: &[u8]) -> Screen {
         return Screen::Unknown;
     }
     let (mut dark, mut blue) = (0usize, 0usize);
-    for p in pixels.chunks_exact(3) {
+    for p in pixels.as_chunks::<3>().0 {
         let (r, g, b) = (p[0] as i32, p[1] as i32, p[2] as i32);
         if r < 24 && g < 24 && b < 24 {
             dark += 1;

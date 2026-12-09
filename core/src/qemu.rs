@@ -832,7 +832,7 @@ mod winjob {
     pub fn assign(child: &std::process::Child) {
         if let Some(h) = job() {
             unsafe {
-                AssignProcessToJobObject(h as *mut c_void, child.as_raw_handle() as *mut c_void);
+                AssignProcessToJobObject(h as *mut c_void, child.as_raw_handle());
             }
         }
     }

@@ -70,12 +70,8 @@ impl ApiConfig {
     /// Leest de instellingen; maakt ze (uitgeschakeld, met een nieuw token) als ze ontbreken.
     pub fn load(root: &Path) -> Result<Self> {
         let f = root.join("api.json");
-        if let Ok(s) = std::fs::read_to_string(&f) {
-            if let Ok(c) = serde_json::from_str::<ApiConfig>(&s) {
-                if c.token.len() == 32 && c.port >= 1024 {
-                    return Ok(c);
-                }
-            }
+        if let Ok(s) = std::fs::read_to_string(&f) && let Ok(c) = serde_json::from_str::<ApiConfig>(&s) && c.token.len() == 32 && c.port >= 1024 {
+            return Ok(c);
         }
         let c = ApiConfig { enabled: false, port: DEFAULT_PORT, token: crate::share::new_token() };
         c.save(root)?;

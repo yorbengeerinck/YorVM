@@ -132,10 +132,8 @@ impl Watcher {
     pub fn send(&self, msg: &str) {
         let mut g = self.out.lock().unwrap();
         g.1 = Some(msg.to_string());
-        if let Some(w) = g.0.as_mut() {
-            if std::io::Write::write_all(w, format!("{msg}\n").as_bytes()).is_err() {
-                g.0 = None;
-            }
+        if let Some(w) = g.0.as_mut() && std::io::Write::write_all(w, format!("{msg}\n").as_bytes()).is_err() {
+            g.0 = None;
         }
     }
 

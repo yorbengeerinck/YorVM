@@ -443,10 +443,8 @@ pub fn validate_disk(loc: &QemuLocator, plan: &ImportPlan, src: &Path) -> Result
     // Schijfketen: elk deel moet in de bronmap of de map van de schijf staan.
     let mut roots: Vec<PathBuf> = Vec::new();
     for d in [plan.source_dir.as_path(), src.parent().unwrap_or(Path::new("."))] {
-        if let Ok(c) = fs::canonicalize(d) {
-            if !roots.contains(&c) {
-                roots.push(c);
-            }
+        if let Ok(c) = fs::canonicalize(d) && !roots.contains(&c) {
+            roots.push(c);
         }
     }
     let mut cur = fixed.clone();
@@ -949,7 +947,7 @@ mod tests {
         h
     }
     fn pad(v: &mut Vec<u8>) {
-        while v.len() % 512 != 0 {
+        while !v.len().is_multiple_of(512) {
             v.push(0);
         }
     }
@@ -1071,7 +1069,7 @@ mod tests {
         assert_eq!(p.disks, vec![d.path().join("disk1.vmdk")]);
     }
 
-    fn status<'a>(p: &'a ImportPlan, area: &str) -> CompatStatus {
+    fn status(p: &ImportPlan, area: &str) -> CompatStatus {
         p.report.iter().find(|i| i.area == area).unwrap_or_else(|| panic!("{area} ontbreekt")).status
     }
 

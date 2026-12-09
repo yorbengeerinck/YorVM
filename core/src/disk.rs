@@ -361,5 +361,5 @@ pub fn is_blank(path: &Path) -> bool {
         return false;
     }
     // Een L1-item wijst naar een L2-tabel; zonder L2-tabellen geen data.
-    l1.chunks_exact(8).all(|e| be64(e) & 0x00ff_ffff_ffff_fe00 == 0)
+    l1.as_chunks::<8>().0.iter().all(|e| be64(e) & 0x00ff_ffff_ffff_fe00 == 0)
 }

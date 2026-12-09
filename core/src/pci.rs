@@ -137,13 +137,11 @@ pub fn scan(root: &Path) -> Vec<HostPciDevice> {
                     "Gekoppeld aan {}, niet aan vfio-pci. Koppel het eerst om (zie hieronder).",
                     driver.as_deref().unwrap_or("geen driver")
                 ))
-            } else if let Some(m) = group_members
-                .iter()
-                .find(|m| !is_bridge(class_of(m)) && driver_of(m).as_deref().is_some_and(|d| d != "vfio-pci"))
-            {
-                Some(format!("Apparaat {m} zit in dezelfde IOMMU-groep en is nog niet aan vfio-pci gekoppeld."))
             } else {
-                None
+                group_members
+                    .iter()
+                    .find(|m| !is_bridge(class_of(m)) && driver_of(m).as_deref().is_some_and(|d| d != "vfio-pci"))
+                    .map(|m| format!("Apparaat {m} zit in dezelfde IOMMU-groep en is nog niet aan vfio-pci gekoppeld."))
             };
             HostPciDevice {
                 address: a.clone(),
