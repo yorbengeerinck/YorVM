@@ -1,5 +1,5 @@
 //! Minimale QMP-client (QEMU Machine Protocol) over TCP.
-//! Gebruikt voor live snapshots, netjes afsluiten, pauzeren en status.
+//! Used for live snapshots, clean shutdown, pausing and status.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -19,30 +19,30 @@ impl Qmp {
     pub fn connect(port: u16) -> Result<Self> {
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3))?;
-        // De begroeting kan wachten tot een andere client (b.v. de opstart-
-        // toetsen) klaar is: QEMU bedient er maar een tegelijk.
+        // The greeting can wait until another client (e.g. the start-up
+        // keys) is done: QEMU serves only one at a time.
         stream.set_read_timeout(Some(Duration::from_secs(60)))?;
         let writer = stream.try_clone()?;
         let mut qmp = Qmp { reader: BufReader::new(stream), writer, broken: false };
         // Begroeting lezen, dan capabilities onderhandelen.
         let greeting = qmp.read_message()?;
         if greeting.get("QMP").is_none() {
-            return Err(Error::Qmp("geen QMP-begroeting ontvangen".into()));
+            return Err(Error::Qmp("no QMP greeting received".into()));
         }
         qmp.execute("qmp_capabilities", None)?;
         qmp.reader.get_ref().set_read_timeout(Some(Duration::from_secs(30)))?;
         Ok(qmp)
     }
 
-    /// True zodra de verbinding niet meer te vertrouwen is (I/O-fout, time-out of
-    /// gesloten). Zo'n verbinding mag niet hergebruikt worden.
+    /// True as soon as the connection can no longer be trusted (I/O error, timeout or
+    /// closed). Such a connection may not be reused.
     pub fn is_broken(&self) -> bool {
         self.broken
     }
 
     fn read_message(&mut self) -> Result<Value> {
         let r = self.read_message_inner();
-        if matches!(r, Err(Error::Io(_)) | Err(Error::Json(_))) || matches!(&r, Err(Error::Qmp(m)) if m == "verbinding gesloten") {
+        if matches!(r, Err(Error::Io(_)) | Err(Error::Json(_))) || matches!(&r, Err(Error::Qmp(m)) if m == "connection closed") {
             self.broken = true;
         }
         r
@@ -53,7 +53,7 @@ impl Qmp {
         loop {
             line.clear();
             if self.reader.read_line(&mut line)? == 0 {
-                return Err(Error::Qmp("verbinding gesloten".into()));
+                return Err(Error::Qmp("connection closed".into()));
             }
             if !line.trim().is_empty() {
                 return Ok(serde_json::from_str(&line)?);
@@ -61,7 +61,7 @@ impl Qmp {
         }
     }
 
-    /// Wacht op het volgende asynchrone event (b.v. SHUTDOWN). Blokkeert.
+    /// Wait for the next asynchronous event (e.g. SHUTDOWN). Blocks.
     pub fn next_event(&mut self) -> Result<Value> {
         self.reader.get_ref().set_read_timeout(None)?;
         loop {
@@ -72,7 +72,7 @@ impl Qmp {
         }
     }
 
-    /// Voer een QMP-commando uit en geef `return` terug. Events worden overgeslagen.
+    /// Run a QMP command and return its `return`. Events are skipped.
     pub fn execute(&mut self, cmd: &str, args: Option<Value>) -> Result<Value> {
         let mut msg = json!({ "execute": cmd });
         if let Some(a) = args {
@@ -92,15 +92,15 @@ impl Qmp {
             if let Some(e) = resp.get("error") {
                 return Err(Error::Qmp(e["desc"].as_str().unwrap_or("onbekende fout").into()));
             }
-            // anders: een asynchroon event, negeren
+            // otherwise: an asynchronous event, ignore
         }
     }
 
-    /// HMP-commando via QMP (voor savevm/loadvm, die geen stabiele QMP-variant hebben).
+    /// HMP command via QMP (for savevm/loadvm, which have no stable QMP variant).
     pub fn hmp(&mut self, command_line: &str) -> Result<String> {
         let r = self.execute("human-monitor-command", Some(json!({ "command-line": command_line })))?;
         let out = r.as_str().unwrap_or_default().trim().to_string();
-        // HMP meldt fouten als tekst in plaats van via een QMP-error.
+        // HMP reports errors as text instead of via a QMP error.
         if out.to_lowercase().starts_with("error") {
             return Err(Error::Qmp(out));
         }
@@ -112,11 +112,11 @@ impl Qmp {
         self.hmp_around_vdagent(&format!("savevm {name}"))
     }
 
-    /// Snapshot terwijl de VM draait. Met werkgeheugen (savevm) waar de
-    /// hypervisor dat toelaat; kan dat niet (WHPX op Windows kent geen
-    /// geheugenbewaking voor migratie, dus ook geen savevm), dan een snapshot
-    /// van alleen de schijf, zoals een stroomonderbreking op dat moment.
-    /// Geeft `true` als het werkgeheugen meekwam.
+    /// Snapshot while the VM runs. With working memory (savevm) where the
+    /// hypervisor allows it; if that is not possible (WHPX on Windows has no
+    /// memory tracking for migration, so no savevm either), then a snapshot
+    /// of the disk only, like a power cut at that moment.
+    /// Returns `true` if the working memory came along.
     pub fn save_snapshot_live(&mut self, name: &str) -> Result<bool> {
         match self.save_snapshot(name) {
             Ok(()) => Ok(true),
@@ -128,9 +128,9 @@ impl Qmp {
         }
     }
 
-    /// Snapshot verwijderen terwijl de VM draait. Met UEFI weigert `delvm`
-    /// ("Device 'pflash1' is writable but does not support snapshots"), net als
-    /// bij WHPX; dan alleen de schijfsnapshot verwijderen (F61).
+    /// Delete a snapshot while the VM runs. With UEFI `delvm` refuses
+    /// ("Device 'pflash1' is writable but does not support snapshots"), as does
+    /// with WHPX; then only delete the disk snapshot (F61).
     pub fn delete_snapshot_live(&mut self, name: &str) -> Result<()> {
         check_name(name)?;
         match self.hmp(&format!("delvm {name}")) {
@@ -146,7 +146,7 @@ impl Qmp {
     pub fn load_snapshot(&mut self, name: &str) -> Result<()> {
         check_name(name)?;
         self.hmp_around_vdagent(&format!("loadvm {name}"))?;
-        // Terugzetten loopt asynchroon af; wacht tot de VM weer normaal draait.
+        // Restoring finishes asynchronously; wait until the VM runs normally again.
         for _ in 0..250 {
             if self.status()? != "restore-vm" {
                 break;
@@ -157,15 +157,15 @@ impl Qmp {
     }
 
     /// QEMU's klembordkanaal (qemu-vdagent) blokkeert savevm/loadvm. Het kanaal
-    /// wordt daarom vooraf heel even losgekoppeld en daarna (ook bij een fout)
-    /// weer aangesloten. De guest merkt alleen dat het klembord kort wegvalt.
+    /// is therefore briefly detached beforehand and then (also on an error)
+    /// attached again. The guest only notices that the clipboard briefly drops out.
     fn hmp_around_vdagent(&mut self, cmd: &str) -> Result<()> {
         let was_running = self.status()? == "running";
         let has_vdagent = self.execute("query-chardev", None)?.as_array()
             .is_some_and(|a| a.iter().any(|c| c["label"] == "vdagent"));
         if has_vdagent {
             self.execute("device_del", Some(json!({ "id": "yorvm-vdport" })))?;
-            // device_del is asynchroon: wachten tot het kanaal vrij is.
+            // device_del is asynchronous: wait until the channel is free.
             let mut removed = false;
             for _ in 0..100 {
                 if self.execute("chardev-remove", Some(json!({ "id": "vdagent" }))).is_ok() {
@@ -175,7 +175,7 @@ impl Qmp {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
             if !removed {
-                return Err(Error::Qmp("klembordkanaal kon niet tijdelijk losgekoppeld worden".into()));
+                return Err(Error::Qmp("clipboard channel could not be detached temporarily".into()));
             }
         }
         let result = self.hmp(cmd).map(|_| ());
@@ -203,15 +203,15 @@ impl Qmp {
     }
 
     pub fn quit(&mut self) -> Result<()> {
-        // QEMU sluit de verbinding meteen; een fout daarna is verwacht.
+        // QEMU closes the connection right away; an error after that is expected.
         let _ = self.execute("quit", None);
         Ok(())
     }
 
-    /// Zet de ISO achteraan in de opstartvolgorde. QEMU past dat pas toe bij de
-    /// volgende (re)boot, dus de lopende start gaat nog wel vanaf de ISO.
-    /// Zo start een installatie na de eerste reboot vanaf de geïnstalleerde schijf
-    /// in plaats van opnieuw de installer.
+    /// Put the ISO at the end of the boot order. QEMU only applies that at the
+    /// next (re)boot, so the running start still boots from the ISO.
+    /// That way an installation starts from the installed disk after the first reboot
+    /// instead of the installer again.
     pub fn boot_iso_only_once(&mut self) -> Result<()> {
         self.execute(
             "qom-set",
@@ -220,7 +220,7 @@ impl Qmp {
         .map(|_| ())
     }
 
-    /// Druk een toets in de VM (QEMU-qcode, b.v. "ret").
+    /// Press a key in the VM (QEMU code, e.g. "ret").
     pub fn send_key(&mut self, qcode: &str) -> Result<()> {
         self.execute("send-key", Some(json!({ "keys": [{ "type": "qcode", "data": qcode }] })))
             .map(|_| ())
@@ -231,14 +231,14 @@ impl Qmp {
             .map(|_| ())
     }
 
-    /// Wachtwoord van een extra VNC-server (`-vnc ...,id=<display>`).
+    /// Password of an extra VNC server (`-vnc ...,id=<display>`).
     pub fn set_vnc_password_for(&mut self, display: &str, password: &str) -> Result<()> {
         self.execute("set_password", Some(json!({ "protocol": "vnc", "password": password, "display": display })))
             .map(|_| ())
     }
 
-    /// Herstart de VM. Met `-action reboot=shutdown` sluit QEMU daarbij meteen
-    /// af, dus een verbroken verbinding is hier verwacht en geen fout.
+    /// Restart the VM. With `-action reboot=shutdown` QEMU shuts down straight away
+    /// with it, so a broken connection is expected here and not an error.
     pub fn reset(&mut self) -> Result<()> {
         match self.execute("system_reset", None) {
             Ok(_) | Err(Error::Io(_)) => Ok(()),
@@ -251,9 +251,9 @@ impl Qmp {
         self.execute("stop", None).map(|_| ())
     }
 
-    /// Hervatten, ook uit de slaapstand van de guest (Windows of Linux die zelf
-    /// in slaap viel: dan helpt `cont` niet, alleen `system_wakeup`). Wacht tot
-    /// de VM echt draait en geeft anders de toestand terug als fout.
+    /// Resume, also from the sleep of the guest (Windows or Linux that itself
+    /// fell asleep: then `cont` does not help, only `system_wakeup`). Wait until
+    /// the VM really runs and otherwise returns the state as an error.
     pub fn resume(&mut self) -> Result<()> {
         let st = self.status()?;
         match st.as_str() {
@@ -267,7 +267,7 @@ impl Qmp {
         }
         for _ in 0..75 {
             if self.status()? == "running" {
-                // Scherm van de guest wakker maken (anders blijft "Display output is not active").
+                // Wake the screen of the guest (otherwise "Display output is not active" stays).
                 let _ = self.execute("input-send-event", Some(json!({ "events": [
                     { "type": "rel", "data": { "axis": "x", "value": 1 } },
                     { "type": "rel", "data": { "axis": "x", "value": -1 } }
@@ -278,23 +278,23 @@ impl Qmp {
         }
         let now = self.status()?;
         Err(Error::Qmp(match now.as_str() {
-            "io-error" => "de VM staat stil door een schijffout (schijf vol?). Maak ruimte vrij en probeer opnieuw".into(),
-            "guest-panicked" => "het systeem in de VM is vastgelopen; herstart de VM".into(),
-            other => format!("de VM hervat niet (toestand: {other})"),
+            "io-error" => "the VM is stalled by a disk error (disk full?). Free up space and try again".into(),
+            "guest-panicked" => "the system in the VM has frozen; restart the VM".into(),
+            other => format!("the VM does not resume (state: {other})"),
         }))
     }
 }
 
-/// Snapshotnamen gaan als tekst naar HMP; alleen veilige tekens toelaten.
+/// Snapshot names go as text to HMP; only allow safe characters.
 pub fn check_name(name: &str) -> Result<()> {
     let ok = !name.is_empty()
         && name.len() <= 64
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.');
-    if ok { Ok(()) } else { Err(Error::Invalid("snapshotnaam: alleen letters, cijfers, - _ .".into())) }
+    if ok { Ok(()) } else { Err(Error::Invalid("snapshot name: only letters, digits, - _ .".into())) }
 }
 
-/// QEMU weigert de toestand van de VM te bewaren (migratie geblokkeerd),
-/// b.v. met WHPX: "State blocked due to missing dirty memory tracking support".
+/// QEMU refuses to save the state of the VM (migration blocked),
+/// e.g. with WHPX: "State blocked due to missing dirty memory tracking support".
 pub fn is_state_blocked(e: &Error) -> bool {
     let m = e.to_string().to_lowercase();
     m.contains("state blocked") || m.contains("does not support snapshots") || m.contains("dirty memory tracking") || m.contains("migration is disabled") || m.contains("blocked by")
@@ -306,7 +306,7 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
-    /// Nep-QEMU die het QMP-protocol nabootst.
+    /// Fake QEMU that imitates the QMP protocol.
     #[test]
     fn talks_qmp() {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -320,7 +320,7 @@ mod tests {
             let mut saw_savevm = false;
             loop {
                 line.clear();
-                // Windows meldt een gesloten verbinding soms als reset in plaats van EOF.
+                // Windows sometimes reports a closed connection as a reset instead of EOF.
                 if r.read_line(&mut line).unwrap_or(0) == 0 {
                     break;
                 }
@@ -333,23 +333,23 @@ mod tests {
                     }
                     "query-chardev" => writeln!(w, r#"{{"return": []}}"#).unwrap(),
                     "human-monitor-command" => {
-                        assert_eq!(v["arguments"]["command-line"], "savevm voor-update");
+                        assert_eq!(v["arguments"]["command-line"], "savevm before-update");
                         saw_savevm = true;
                         writeln!(w, r#"{{"return": ""}}"#).unwrap();
                     }
-                    other => panic!("onverwacht {other}"),
+                    other => panic!("unexpected {other}"),
                 }
             }
             assert!(saw_savevm);
         });
         let mut q = Qmp::connect(port).unwrap();
         assert_eq!(q.status().unwrap(), "running");
-        q.save_snapshot("voor-update").unwrap();
+        q.save_snapshot("before-update").unwrap();
         drop(q);
         srv.join().unwrap();
     }
 
-    /// Waar savevm geblokkeerd is (WHPX), wordt het een snapshot van alleen de schijf.
+    /// Where savevm is blocked (WHPX), it becomes a snapshot of the disk only.
     #[test]
     fn live_snapshot_falls_back_to_disk_only_when_state_is_blocked() {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -378,13 +378,13 @@ mod tests {
                         disk_only = true;
                         writeln!(w, r#"{{"return": {{}}}}"#).unwrap();
                     }
-                    other => panic!("onverwacht {other}"),
+                    other => panic!("unexpected {other}"),
                 }
             }
             assert!(disk_only);
         });
         let mut q = Qmp::connect(port).unwrap();
-        assert!(!q.save_snapshot_live("s1").unwrap(), "zonder werkgeheugen");
+        assert!(!q.save_snapshot_live("s1").unwrap(), "without working memory");
         drop(q);
         srv.join().unwrap();
         assert!(is_state_blocked(&Error::Qmp("Error: State blocked due to missing dirty memory tracking support".into())));
@@ -392,7 +392,7 @@ mod tests {
         assert!(!is_state_blocked(&Error::Qmp("Error: Device 'disk0' not found".into())));
     }
 
-    /// Hervatten kiest cont of system_wakeup en wacht tot de VM echt draait.
+    /// Resume chooses cont or system_wakeup and waits until the VM really runs.
     #[test]
     fn resume_wakes_a_sleeping_guest_and_waits_for_running() {
         for (start, expect_cmd) in [("paused", "cont"), ("suspended", "system_wakeup")] {
@@ -421,10 +421,10 @@ mod tests {
                             state = "running".into();
                             writeln!(w, r#"{{"return": {{}}}}"#).unwrap();
                         }
-                        other => panic!("onverwacht {other} bij {start}"),
+                        other => panic!("unexpected {other} at {start}"),
                     }
                 }
-                assert!(seen, "{expect_cmd} niet gestuurd");
+                assert!(seen, "{expect_cmd} not sent");
             });
             let mut q = Qmp::connect(port).unwrap();
             q.resume().unwrap();
@@ -440,7 +440,7 @@ mod tests {
         assert!(check_name("").is_err());
     }
 
-    /// Verwijderen bij UEFI/WHPX: delvm weigert, dan de schijfsnapshot verwijderen.
+    /// Delete with UEFI/WHPX: delvm refuses, then delete the disk snapshot.
     #[test]
     fn delete_snapshot_falls_back_to_disk() {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -467,7 +467,7 @@ mod tests {
                         deleted = true;
                         writeln!(w, r#"{{"return": {{}}}}"#).unwrap();
                     }
-                    other => panic!("onverwacht {other}"),
+                    other => panic!("unexpected {other}"),
                 }
             }
             assert!(deleted);
