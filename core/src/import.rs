@@ -1,14 +1,14 @@
-//! VM's importeren uit VirtualBox, VMware en andere hypervisors.
+//! Import VMs from VirtualBox, VMware and other hypervisors.
 //!
-//! Ondersteund:
-//! - `.ova` / `.ovf`  (export van VirtualBox, VMware, Proxmox, ...)
+//! Supported:
+//! - `.ova` / `.ovf`  (export from VirtualBox, VMware, Proxmox, ...)
 //! - `.vbox`          (VirtualBox-machine)
 //! - `.vmx`           (VMware Workstation/Fusion-machine)
 //! - losse schijven:  `.vdi`, `.vmdk`, `.vhd`, `.vhdx`, `.qcow2`, `.img`, `.raw`
 //!
-//! Instellingen (naam, CPU's, geheugen, UEFI, type besturingssysteem) worden
-//! uit het configuratiebestand gelezen; de schijf wordt naar qcow2 omgezet.
-//! Het origineel wordt nooit aangepast.
+//! Settings (name, CPUs, memory, UEFI, operating system type) are read
+//! from the configuration file; the disk is converted to qcow2.
+//! The original is never changed.
 
 use std::fs;
 use std::io::Read;
@@ -41,21 +41,21 @@ pub enum GuestFamily {
     Other,
 }
 
-/// Hoe goed een onderdeel van de bron in YorVM past.
+/// How well a part of the source fits into YorVM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CompatStatus {
-    /// Draait zoals het was.
+    /// Runs as it was.
     Native,
-    /// YorVM past het automatisch aan; de VM start gewoon.
+    /// YorVM adjusts it automatically; the VM simply starts.
     Adapted,
-    /// Werkt alleen onder een voorwaarde, of verliest iets (staat in de reden).
+    /// Only works under a condition, or loses something (see the reason).
     Conditional,
-    /// Kan niet worden meegenomen; staat in de reden hoe het wel kan.
+    /// Cannot be taken along; the reason says how it could.
     Unsupported,
 }
 
-/// Een regel van het compatibiliteitsrapport.
+/// A line of the compatibility report.
 #[derive(Debug, Clone, Serialize)]
 pub struct CompatItem {
     pub area: &'static str,
@@ -63,26 +63,26 @@ pub struct CompatItem {
     pub detail: String,
 }
 
-/// Soort schijfcontroller in de bron.
+/// Kind of disk controller in the source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ControllerKind {
     Ide,
     Sata,
-    /// LSI Logic, BusLogic, PVSCSI, SAS: de guest verwacht een SCSI-kaart.
+    /// LSI Logic, BusLogic, PVSCSI, SAS: the guest expects a SCSI card.
     Scsi,
     Nvme,
     Virtio,
     Unknown,
 }
 
-/// Soort netwerkkaart in de bron.
+/// Kind of network card in the source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum NicKind {
     E1000,
     Virtio,
-    /// PCnet, vmxnet3, RTL8139, enzovoort: bestaat niet in QEMU of vraagt een driver.
+    /// PCnet, vmxnet3, RTL8139, and so on: does not exist in QEMU or needs a driver.
     Other,
     Unknown,
 }
@@ -119,7 +119,7 @@ pub fn classify_nic(hint: &str) -> NicKind {
     }
 }
 
-/// Wat er geïmporteerd gaat worden (getoond aan de gebruiker vóór het importeren).
+/// What will be imported (shown to the user before importing).
 #[derive(Debug, Clone, Serialize)]
 pub struct ImportPlan {
     pub kind: SourceKind,
@@ -128,23 +128,23 @@ pub struct ImportPlan {
     pub memory_mb: Option<u32>,
     pub uefi: bool,
     pub family: GuestFamily,
-    /// Schijven in de bron; de eerste wordt de hoofdschijf.
+    /// Disks in the source; the first becomes the main disk.
     pub disks: Vec<PathBuf>,
     pub warnings: Vec<String>,
-    /// Map van het bronbestand (daar mag een schijfketen in staan).
+    /// Folder of the source file (a disk chain may be in there).
     pub source_dir: PathBuf,
     pub controller: ControllerKind,
     pub nic_kind: NicKind,
-    /// De bron heeft snapshots.
+    /// The source has snapshots.
     pub snapshots: bool,
-    /// De schijf die de huidige status bevat is een differentieel van een
-    /// VirtualBox-schijf, die QEMU niet kan lezen. `disks[0]` is dan de basis.
+    /// The disk that holds the current state is a differencing disk of a
+    /// VirtualBox disk, which QEMU cannot read. `disks[0]` is then the base.
     pub differencing: bool,
-    /// De bron had een virtuele TPM.
+    /// The source had a virtual TPM.
     pub tpm: bool,
-    /// De bron is versleuteld door de hypervisor.
+    /// The source is encrypted by the hypervisor.
     pub encrypted: bool,
-    /// Compatibiliteitsrapport per onderdeel.
+    /// Compatibility report per part.
     pub report: Vec<CompatItem>,
 }
 
@@ -170,10 +170,10 @@ impl ImportPlan {
         }
     }
 
-    /// Kaart en controller waarmee de VM eerst start: wat in de guest zeker
-    /// werkt. Een bron die al virtio of NVMe gebruikte houdt dat; al het andere
-    /// start op SATA/AHCI en e1000, die elk besturingssysteem kent. Naar virtio
-    /// schakel je pas als de drivers erin zitten.
+    /// Card and controller the VM first starts with: what surely works in the guest.
+    /// A source that already used virtio or NVMe keeps that; everything else
+    /// starts on SATA/AHCI and e1000, which every operating system knows. Switch to virtio
+    /// only once the drivers are in it.
     pub fn start_profile(&self) -> (DiskBus, NicModel) {
         let bus = match self.controller {
             ControllerKind::Virtio => DiskBus::Virtio,
@@ -185,18 +185,18 @@ impl ImportPlan {
     }
 }
 
-/// Grootste configuratiebestand dat we inlezen (.vbox, .vmx, .ovf).
+/// Largest configuration file we read (.vbox, .vmx, .ovf).
 const MAX_CONFIG_BYTES: u64 = 16 << 20;
-/// Grenzen voor het uitpakken van een .ova.
+/// Limits for unpacking an .ova.
 const MAX_OVA_ENTRIES: usize = 64;
 const MAX_OVA_BYTES: u64 = 4 << 40;
-/// Een schijfketen is nooit dieper dan dit.
+/// A disk chain is never deeper than this.
 const MAX_CHAIN: usize = 32;
 
 fn read_config(path: &Path) -> Result<String> {
     let len = fs::metadata(path)?.len();
     if len > MAX_CONFIG_BYTES {
-        return Err(Error::Invalid(format!("{} is te groot voor een configuratiebestand", path.display())));
+        return Err(Error::Invalid(format!("{} is too large for a configuration file", path.display())));
     }
     Ok(fs::read_to_string(path)?)
 }
@@ -221,8 +221,8 @@ fn family_from(hint: &str) -> GuestFamily {
     }
 }
 
-/// Bekijk een bronbestand en bepaal wat er geïmporteerd wordt.
-/// `scratch` is een map waar een .ova uitgepakt mag worden.
+/// Look at a source file and determine what will be imported.
+/// `scratch` is a folder where an .ova may be unpacked.
 pub fn inspect(path: &Path, scratch: &Path) -> Result<ImportPlan> {
     let mut plan = inspect_raw(path, scratch)?;
     plan.report = build_report(&plan);
@@ -231,7 +231,7 @@ pub fn inspect(path: &Path, scratch: &Path) -> Result<ImportPlan> {
 
 fn inspect_raw(path: &Path, scratch: &Path) -> Result<ImportPlan> {
     if !path.is_file() {
-        return Err(Error::Invalid(format!("bestand niet gevonden: {}", path.display())));
+        return Err(Error::Invalid(format!("file not found: {}", path.display())));
     }
     match ext(path).as_str() {
         "ova" => {
@@ -240,7 +240,7 @@ fn inspect_raw(path: &Path, scratch: &Path) -> Result<ImportPlan> {
             let ovf = files
                 .iter()
                 .find(|f| ext(f) == "ovf")
-                .ok_or_else(|| Error::Invalid("geen .ovf gevonden in de .ova".into()))?;
+                .ok_or_else(|| Error::Invalid("no .ovf found in the .ova".into()))?;
             let mut plan = parse_ovf(ovf)?;
             plan.kind = SourceKind::Ova;
             Ok(plan)
@@ -259,11 +259,11 @@ fn inspect_raw(path: &Path, scratch: &Path) -> Result<ImportPlan> {
     }
 }
 
-/// Voer de import uit: nieuwe VM aanmaken en de schijf omzetten naar qcow2.
+/// Run the import: create a new VM and convert the disk to qcow2.
 pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -> Result<VmConfig> {
-    let src = plan.disks.first().ok_or_else(|| Error::Invalid("de bron bevat geen schijf".into()))?;
+    let src = plan.disks.first().ok_or_else(|| Error::Invalid("the source contains no disk".into()))?;
     if !src.is_file() {
-        return Err(Error::Invalid(format!("schijfbestand niet gevonden: {}", src.display())));
+        return Err(Error::Invalid(format!("disk file not found: {}", src.display())));
     }
     let tpl = match plan.family {
         GuestFamily::Windows => "windows10",
@@ -271,7 +271,7 @@ pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -
     };
     let (src_format, info) = validate_disk(loc, plan, src)?;
     if plan.encrypted {
-        return Err(Error::Invalid("de bron is versleuteld; ontsleutel hem eerst in de oorspronkelijke app".into()));
+        return Err(Error::Invalid("the source is encrypted; decrypt it in the original app first".into()));
     }
     let mut vm = templates::find(tpl).expect("template bestaat").instantiate(name);
     if let Some(c) = plan.cpus {
@@ -282,28 +282,28 @@ pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -
     }
     vm.uefi = plan.uefi;
     vm.windows_guest = plan.family == GuestFamily::Windows;
-    // Onbekende gasten (pfSense, BSD, appliances): geen extra USB-schijf, die kan het opstarten blokkeren.
+    // Unknown guests (pfSense, BSD, appliances): no extra USB disk, it can block the start.
     vm.guest_station = plan.family != GuestFamily::Other;
-    // Idem een voorzichtige processor en geen geluidskaart: FreeBSD (pfSense) crasht met "max".
+    // Likewise a careful processor and no sound card: FreeBSD (pfSense) crashes with "max".
     vm.cpu_compat = plan.family == GuestFamily::Other && vm.arch == Arch::X86_64;
     if plan.family == GuestFamily::Other {
         vm.sound = false;
     }
-    // Veilig startprofiel: wat in de guest zeker werkt (zie `start_profile`).
+    // Safe start profile: what surely works in the guest (see `start_profile`).
     let (bus, nic) = plan.start_profile();
     vm.disk_bus = bus;
     vm.nic = nic;
     vm.tpm = plan.tpm;
     vm.secure_boot = false;
     vm.notes = format!(
-        "Geïmporteerd uit {}. Start op {}/{}; schakel pas over naar virtio als de drivers in de guest staan.",
+        "Imported from {}. Start on {}/{}; only switch to virtio once the drivers are in the guest.",
         src.display(),
         if bus == DiskBus::Sata { "SATA" } else if bus == DiskBus::Nvme { "NVMe" } else { "virtio" },
         nic.qemu_name()
     );
     vm.disk_gb = info.virtual_gb();
 
-    // VM-map aanmaken zonder lege schijf; daarna de geconverteerde schijf erin.
+    // Create the VM folder without an empty disk; then put the converted disk in it.
     vm.id = {
         let base = crate::vm::slugify(name);
         let mut id = base.clone();
@@ -323,75 +323,75 @@ pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -
 }
 
 
-// ---------------------------------------------------------------- rapport
+// ---------------------------------------------------------------- report
 
 fn item(area: &'static str, status: CompatStatus, detail: impl Into<String>) -> CompatItem {
     CompatItem { area, status, detail: detail.into() }
 }
 
-/// Bepaalt per onderdeel of de bron in YorVM past, zonder iets te starten.
+/// Determines per part whether the source fits into YorVM, without starting anything.
 pub fn build_report(plan: &ImportPlan) -> Vec<CompatItem> {
     use CompatStatus::*;
     let windows = plan.family == GuestFamily::Windows;
     let mut r = Vec::new();
 
     r.push(match plan.family {
-        GuestFamily::Other => item("Besturingssysteem", Conditional, "Niet herkend. YorVM start de VM met veilige standaardinstellingen (SATA en e1000); werkt het niet, kies het juiste type bij Instellingen."),
-        GuestFamily::Windows => item("Besturingssysteem", Native, "Windows"),
-        GuestFamily::Linux => item("Besturingssysteem", Native, "Linux"),
+        GuestFamily::Other => item("Operating system", Conditional, "Not recognised. YorVM starts the VM with safe default settings (SATA and e1000); if it does not work, choose the right type under Settings."),
+        GuestFamily::Windows => item("Operating system", Native, "Windows"),
+        GuestFamily::Linux => item("Operating system", Native, "Linux"),
     });
 
     r.push(match (plan.uefi, windows) {
         (false, _) => item("Firmware", Native, "BIOS (SeaBIOS)"),
-        (true, true) => item("Firmware", Conditional, "UEFI. Secure Boot werkt niet met hardwareversnelling op Windows (WHPX); de VM start met UEFI zonder Secure Boot."),
+        (true, true) => item("Firmware", Conditional, "UEFI. Secure Boot does not work with hardware acceleration on Windows (WHPX); the VM starts with UEFI without Secure Boot."),
         (true, false) => item("Firmware", Native, "UEFI"),
     });
 
     r.push(match plan.controller {
-        ControllerKind::Virtio => item("Schijfcontroller", Native, "virtio, zoals in de bron"),
-        ControllerKind::Nvme => item("Schijfcontroller", Native, "NVMe, zoals in de bron"),
-        ControllerKind::Sata => item("Schijfcontroller", Native, "SATA/AHCI, zoals in de bron"),
-        ControllerKind::Ide => item("Schijfcontroller", Adapted, if windows {
-            "IDE. De VM start op SATA/AHCI. Windows 7 en nieuwer heeft daarvoor drivers; Windows XP en Vista niet, die starten mogelijk niet."
+        ControllerKind::Virtio => item("Disk controller", Native, "virtio, as in the source"),
+        ControllerKind::Nvme => item("Disk controller", Native, "NVMe, as in the source"),
+        ControllerKind::Sata => item("Disk controller", Native, "SATA/AHCI, as in the source"),
+        ControllerKind::Ide => item("Disk controller", Adapted, if windows {
+            "IDE. The VM starts on SATA/AHCI. Windows 7 and newer have drivers for that; Windows XP and Vista do not, they may not start."
         } else {
-            "IDE. De VM start op SATA/AHCI; Linux kent die standaard. Staat /etc/fstab op /dev/hdX, wijs dan naar /dev/sdX of UUID's."
+            "IDE. The VM starts on SATA/AHCI; Linux knows it by default. If /etc/fstab uses /dev/hdX, point it to /dev/sdX or UUIDs."
         }),
-        ControllerKind::Scsi => item("Schijfcontroller", Adapted, "SCSI/SAS (LSI Logic, BusLogic of PVSCSI). De VM start op SATA/AHCI, wat Windows en Linux standaard kennen."),
-        ControllerKind::Unknown => item("Schijfcontroller", Conditional, "Niet te zien in de bron. De VM start op SATA/AHCI, de veiligste keuze."),
+        ControllerKind::Scsi => item("Disk controller", Adapted, "SCSI/SAS (LSI Logic, BusLogic or PVSCSI). The VM starts on SATA/AHCI, which Windows and Linux know by default."),
+        ControllerKind::Unknown => item("Disk controller", Conditional, "Not visible in the source. The VM starts on SATA/AHCI, the safest choice."),
     });
 
     r.push(match plan.nic_kind {
-        NicKind::E1000 => item("Netwerkkaart", Native, "Intel e1000, zoals in de bron"),
-        NicKind::Virtio => item("Netwerkkaart", Native, "virtio, zoals in de bron"),
-        NicKind::Other => item("Netwerkkaart", Adapted, "De kaart uit de bron bestaat niet in YorVM. De VM krijgt een Intel e1000; de guest ziet een nieuwe kaart en vraagt zijn netwerk opnieuw (DHCP)."),
-        NicKind::Unknown => item("Netwerkkaart", Adapted, "Niet te zien in de bron; de VM krijgt een Intel e1000 met NAT."),
+        NicKind::E1000 => item("Network card", Native, "Intel e1000, as in the source"),
+        NicKind::Virtio => item("Network card", Native, "virtio, as in the source"),
+        NicKind::Other => item("Network card", Adapted, "The card from the source does not exist in YorVM. The VM gets an Intel e1000; the guest sees a new card and asks for its network again (DHCP)."),
+        NicKind::Unknown => item("Network card", Adapted, "Not visible in the source; the VM gets an Intel e1000 with NAT."),
     });
 
     r.push(if !plan.snapshots {
-        item("Snapshots", Native, "Geen")
+        item("Snapshots", Native, "None")
     } else if plan.differencing {
-        item("Snapshots", Conditional, "De huidige status staat in een VirtualBox-differentieelschijf die QEMU niet kan lezen. YorVM neemt de basisschijf mee, dus zonder wat er daarna is gedaan. Wil je de huidige status, kloon de VM eerst in VirtualBox (Machine, Klonen, Huidige machinestatus) of exporteer als OVA en importeer dat.")
+        item("Snapshots", Conditional, "The current state is in a VirtualBox differencing disk that QEMU cannot read. YorVM takes the base disk along, so without what was done afterwards. To keep the current state, first clone the VM in VirtualBox (Machine, Clone, Current machine state) or export as OVA and import that.")
     } else {
-        item("Snapshots", Adapted, "De huidige status wordt meegenomen als één schijf; de snapshots zelf komen niet mee.")
+        item("Snapshots", Adapted, "The current state is taken along as one disk; the snapshots themselves are not included.")
     });
 
     r.push(if plan.encrypted {
-        item("Versleuteling", Unsupported, "De bron is door de hypervisor versleuteld. Ontsleutel de VM in de oorspronkelijke app en importeer opnieuw.")
+        item("Encryption", Unsupported, "The source is encrypted by the hypervisor. Decrypt the VM in the original app and import again.")
     } else {
-        item("Versleuteling", Native, "Geen")
+        item("Encryption", Native, "None")
     });
 
     r.push(match (plan.tpm, windows) {
-        (false, _) => item("TPM en BitLocker", Native, "Geen TPM in de bron"),
-        (true, true) => item("TPM en BitLocker", Conditional, "De bron had een TPM. YorVM geeft een nieuwe software-TPM; een met BitLocker versleutelde schijf vraagt dan om de herstelsleutel. Zoek die voor het importeren op."),
-        (true, false) => item("TPM en BitLocker", Adapted, "De bron had een TPM; YorVM geeft een nieuwe software-TPM."),
+        (false, _) => item("TPM and BitLocker", Native, "No TPM in the source"),
+        (true, true) => item("TPM and BitLocker", Conditional, "The source had a TPM. YorVM gives a new software TPM; a BitLocker-encrypted disk then asks for the recovery key. Look it up before importing."),
+        (true, false) => item("TPM and BitLocker", Adapted, "The source had a TPM; YorVM gives a new software TPM."),
     });
 
     if plan.disks.len() > 1 {
-        r.push(item("Extra schijven", Conditional, format!("{} schijven in de bron; alleen de eerste wordt geïmporteerd.", plan.disks.len())));
+        r.push(item("Extra disks", Conditional, format!("{} disks in the source; only the first is imported.", plan.disks.len())));
     }
     if plan.disks.is_empty() {
-        r.push(item("Schijf", Unsupported, "Geen schijf gevonden in de bron."));
+        r.push(item("Disk", Unsupported, "No disk found in the source."));
     }
     r
 }
@@ -413,34 +413,34 @@ fn inside(path: &Path, roots: &[PathBuf]) -> bool {
     fs::canonicalize(path).is_ok_and(|p| roots.iter().any(|r| p.starts_with(r)))
 }
 
-/// Controleert dat een schijf veilig te converteren is. Een geïmporteerde
-/// schijf is onbetrouwbaar: het formaat moet kloppen met de extensie (geen
-/// raden), een schijfketen mag alleen naar bestanden in de bronmap wijzen
-/// (anders leest QEMU willekeurige bestanden van de computer), en de grootte
-/// moet redelijk zijn. Geeft het bronformaat terug.
+/// Checks that a disk is safe to convert. An imported
+/// disk is untrusted: the format must match the extension (no
+/// guessing), a disk chain may only point to files in the source folder
+/// (otherwise QEMU reads random files from the computer), and the size
+/// must be reasonable. Returns the source format.
 pub fn validate_disk(loc: &QemuLocator, plan: &ImportPlan, src: &Path) -> Result<(String, disk::DiskInfo)> {
     let ext = ext(src);
     let allowed = expected_formats(&ext);
     if allowed.is_empty() {
-        return Err(Error::Invalid(format!("onbekend schijftype .{ext}")));
+        return Err(Error::Invalid(format!("unknown disk type .{ext}")));
     }
-    // Eerst raden, om te zien wat het bestand werkelijk is.
+    // First guess, to see what the file really is.
     let probe = disk::info(loc, src)?;
     if !allowed.contains(&probe.format.as_str()) {
         return Err(Error::Invalid(format!(
-            "{} lijkt een {}-schijf, maar de extensie .{ext} zegt iets anders. YorVM importeert dit niet.",
+            "{} looks like a {} disk, but the extension .{ext} says something else. YorVM does not import this.",
             src.display(),
             probe.format
         )));
     }
     let fixed = disk::info_as(loc, src, Some(&probe.format))?;
     if fixed.encrypted {
-        return Err(Error::Invalid("de schijf is versleuteld; ontsleutel hem eerst in de oorspronkelijke app".into()));
+        return Err(Error::Invalid("the disk is encrypted; decrypt it in the original app first".into()));
     }
     if fixed.virtual_size == 0 || fixed.virtual_size > (128u64 << 40) {
-        return Err(Error::Invalid("de schijfgrootte is niet geloofwaardig".into()));
+        return Err(Error::Invalid("the disk size is not credible".into()));
     }
-    // Schijfketen: elk deel moet in de bronmap of de map van de schijf staan.
+    // Disk chain: every part must be in the source folder or the folder of the disk.
     let mut roots: Vec<PathBuf> = Vec::new();
     for d in [plan.source_dir.as_path(), src.parent().unwrap_or(Path::new("."))] {
         if let Ok(c) = fs::canonicalize(d) && !roots.contains(&c) {
@@ -456,34 +456,34 @@ pub fn validate_disk(loc: &QemuLocator, plan: &ImportPlan, src: &Path) -> Result
             if p.is_absolute() { p } else { cur_path.parent().unwrap_or(Path::new(".")).join(p) }
         };
         if !bp.is_file() {
-            return Err(Error::Invalid(format!("het bovenliggende schijfbestand ontbreekt: {}", bp.display())));
+            return Err(Error::Invalid(format!("the parent disk file is missing: {}", bp.display())));
         }
         if !inside(&bp, &roots) {
             return Err(Error::Invalid(format!(
-                "de schijf verwijst naar {}, buiten de map van de VM. YorVM volgt dat niet.",
+                "the disk refers to {}, outside the folder of the VM. YorVM does not follow that.",
                 bp.display()
             )));
         }
         cur = disk::info(loc, &bp)?;
         cur_path = bp;
     }
-    Err(Error::Invalid("de schijfketen is te lang".into()))
+    Err(Error::Invalid("the disk chain is too long".into()))
 }
 
-/// Vult het rapport aan met wat alleen aan de schijf te zien is. Mislukt de
-/// controle, dan komt dat als "Niet ondersteund" in het rapport.
+/// Adds to the report what can only be seen from the disk. If the
+/// check fails, it appears as "Not supported" in the report.
 pub fn check_disks(loc: &QemuLocator, plan: &mut ImportPlan) {
     let Some(src) = plan.disks.first().cloned() else { return };
     if !src.is_file() {
-        plan.report.push(item("Schijf", CompatStatus::Unsupported, format!("Bestand niet gevonden: {}", src.display())));
+        plan.report.push(item("Disk", CompatStatus::Unsupported, format!("File not found: {}", src.display())));
         return;
     }
     match validate_disk(loc, plan, &src) {
         Ok((fmt, info)) => {
-            let chain = if info.backing_file.is_some() { " Met schijfketen; YorVM voegt die samen tot één schijf." } else { "" };
-            plan.report.push(item("Schijf", CompatStatus::Native, format!("{} van {} GB.{chain}", fmt.to_uppercase(), info.virtual_gb())));
+            let chain = if info.backing_file.is_some() { " With a disk chain; YorVM merges it into one disk." } else { "" };
+            plan.report.push(item("Disk", CompatStatus::Native, format!("{} van {} GB.{chain}", fmt.to_uppercase(), info.virtual_gb())));
         }
-        Err(e) => plan.report.push(item("Schijf", CompatStatus::Unsupported, e.to_string())),
+        Err(e) => plan.report.push(item("Disk", CompatStatus::Unsupported, e.to_string())),
     }
 }
 
@@ -498,13 +498,13 @@ fn parse_ovf(path: &Path) -> Result<ImportPlan> {
         n.attributes().find(|a| a.name() == name).map(|a| a.value().to_string())
     };
 
-    // Bestandsreferenties: id -> href
+    // File references: id -> href
     let files: Vec<(String, String)> = doc
         .descendants()
         .filter(|n| local(*n, "File"))
         .filter_map(|n| Some((attr(n, "id")?, attr(n, "href")?)))
         .collect();
-    // Schijven: volgorde van <Disk ovf:fileRef=...>
+    // Disks: order of <Disk ovf:fileRef=...>
     let mut disks: Vec<PathBuf> = doc
         .descendants()
         .filter(|n| local(*n, "Disk"))
@@ -523,7 +523,7 @@ fn parse_ovf(path: &Path) -> Result<ImportPlan> {
         })
         .unwrap_or_else(|| "Geïmporteerd".into());
 
-    // Hardware: <Item> met <rasd:ResourceType> 3 = CPU, 4 = geheugen
+    // Hardware: <Item> with <rasd:ResourceType> 3 = CPU, 4 = memory
     let mut cpus = None;
     let mut memory_mb = None;
     let mut controller_hint = String::new();
@@ -532,7 +532,7 @@ fn parse_ovf(path: &Path) -> Result<ImportPlan> {
         let child = |name: &str| item.children().find(|c| local(*c, name)).and_then(|c| c.text()).map(str::trim);
         let qty = child("VirtualQuantity").and_then(|q| q.parse::<u64>().ok());
         match child("ResourceType") {
-            // 5 = IDE, 6 = SCSI, 20 = SATA, 10 = netwerkkaart
+            // 5 = IDE, 6 = SCSI, 20 = SATA, 10 = network card
             Some("5") | Some("6") | Some("20") if controller_hint.is_empty() => {
                 let sub = child("ResourceSubType").unwrap_or("");
                 controller_hint = match child("ResourceType") {
@@ -570,7 +570,7 @@ fn parse_ovf(path: &Path) -> Result<ImportPlan> {
 
     let mut warnings = vec![];
     if disks.len() > 1 {
-        warnings.push(format!("{} schijven gevonden; alleen de eerste wordt geïmporteerd.", disks.len()));
+        warnings.push(format!("{} disks found; only the first is imported.", disks.len()));
     }
     let mut plan = ImportPlan::blank(SourceKind::Ovf, name, dir.to_path_buf());
     plan.cpus = cpus;
@@ -584,12 +584,12 @@ fn parse_ovf(path: &Path) -> Result<ImportPlan> {
     Ok(plan)
 }
 
-/// Tar-lezer voor OVA's (een OVA is een tar-archief). Kent ustar, pax
-/// (lange namen, grootte boven 8 GB), GNU-lange namen, base-256-groottes en
-/// sparse bestanden (GNU sparse 0.1 en 1.0, zoals tar op Windows en Linux
-/// maakt van een schijfbestand met gaten). Schrijft nooit buiten `dest`.
+/// Tar reader for OVAs (an OVA is a tar archive). Knows ustar, pax
+/// (long names, size above 8 GB), GNU long names, base-256 sizes and
+/// sparse files (GNU sparse 0.1 and 1.0, as tar on Windows and Linux
+/// makes from a disk file with holes). Never writes outside `dest`.
 fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
-    let bad = |m: &str| Error::Invalid(format!("ongeldige tar in .ova: {m}"));
+    let bad = |m: &str| Error::Invalid(format!("invalid tar in .ova: {m}"));
     let mut f = std::io::BufReader::new(fs::File::open(path)?);
     let mut out = Vec::new();
     let mut header = [0u8; 512];
@@ -601,7 +601,7 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
             break;
         }
         if out.len() >= MAX_OVA_ENTRIES {
-            return Err(Error::Invalid("de .ova bevat verdacht veel bestanden".into()));
+            return Err(Error::Invalid("the .ova contains suspiciously many files".into()));
         }
         let field = |a: usize, b: usize| {
             let s = &header[a..b];
@@ -614,10 +614,10 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
             name = format!("{prefix}/{name}");
         }
         let mut size = if header[124] & 0x80 != 0 {
-            // base-256 (grote bestanden): big-endian over de rest van het veld
+            // base-256 (large files): big-endian over the rest of the field
             let mut v: u64 = (header[124] & 0x7f) as u64;
             for &c in &header[125..136] {
-                v = v.checked_mul(256).and_then(|v| v.checked_add(c as u64)).ok_or_else(|| bad("grootte te groot"))?;
+                v = v.checked_mul(256).and_then(|v| v.checked_add(c as u64)).ok_or_else(|| bad("size too large"))?;
             }
             v
         } else {
@@ -626,10 +626,10 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
         let kind = header[156];
         let padded = |n: u64| n.div_ceil(512) * 512;
         match kind {
-            // pax-kop voor het volgende bestand / globaal (genegeerd) / GNU lange naam
+            // pax header for the next file / global (ignored) / GNU long name
             b'x' | b'g' | b'L' => {
                 if size > 1 << 20 {
-                    return Err(bad("kop te groot"));
+                    return Err(bad("header too large"));
                 }
                 let mut data = vec![0u8; size as usize];
                 f.read_exact(&mut data)?;
@@ -641,7 +641,7 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
                 }
                 continue;
             }
-            b'S' => return Err(bad("oud GNU-sparseformaat; pak de OVA uit en importeer de .ovf")),
+            b'S' => return Err(bad("old GNU sparse format; unpack the OVA and import the .ovf")),
             _ => {}
         }
         if let Some(n) = long_name.take() {
@@ -663,9 +663,9 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
         }
         total = total.saturating_add(real_size.unwrap_or(size).max(size));
         if total > MAX_OVA_BYTES {
-            return Err(Error::Invalid("de .ova is groter dan toegestaan".into()));
+            return Err(Error::Invalid("the .ova is larger than allowed".into()));
         }
-        // Alleen gewone bestanden, en nooit buiten `dest` schrijven.
+        // Only regular files, and never write outside `dest`.
         let file_name = Path::new(&name).file_name().map(PathBuf::from);
         let (true, Some(file_name)) = (kind == b'0' || kind == 0, file_name) else {
             std::io::copy(&mut (&mut f).take(padded(size)), &mut std::io::sink())?;
@@ -675,7 +675,7 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
         let mut w = fs::File::create(&target)?;
         let mut used = 0u64;
         if let Some(real) = real_size {
-            // Sparse: kaart met (offset, lengte) en daarna alleen de gevulde stukken.
+            // Sparse: map with (offset, length) and then only the filled parts.
             let map: Vec<(u64, u64)> = if major.as_deref() == Some("1") {
                 let (m, n) = read_sparse_map_10(&mut f)?;
                 used = n;
@@ -689,19 +689,19 @@ fn untar(path: &Path, dest: &Path) -> Result<Vec<PathBuf>> {
             w.set_len(real)?;
             for (off, len) in map {
                 if off.checked_add(len).is_none_or(|e| e > real) {
-                    return Err(bad("sparse-kaart buiten het bestand"));
+                    return Err(bad("sparse map outside the file"));
                 }
                 std::io::Seek::seek(&mut w, std::io::SeekFrom::Start(off))?;
                 let n = std::io::copy(&mut (&mut f).take(len), &mut w)?;
                 used += n;
                 if n != len {
-                    return Err(bad("bestand afgebroken"));
+                    return Err(bad("file truncated"));
                 }
             }
         } else {
             used = std::io::copy(&mut (&mut f).take(size), &mut w)?;
         }
-        // Rest van het laatste blok overslaan.
+        // Skip the rest of the last block.
         std::io::copy(&mut (&mut f).take(padded(size).saturating_sub(used)), &mut std::io::sink())?;
         out.push(target);
     }
@@ -727,9 +727,9 @@ fn parse_pax(data: &[u8]) -> std::collections::HashMap<String, String> {
     m
 }
 
-/// GNU sparse 1.0: aan het begin van de data een kaart in decimale regels
-/// (aantal, dan offset en lengte per stuk), opgevuld tot een blok van 512.
-/// Geeft de kaart en het aantal gelezen bytes terug.
+/// GNU sparse 1.0: at the start of the data a map in decimal lines
+/// (count, then offset and length per piece), padded to a block of 512.
+/// Returns the map and the number of bytes read.
 fn read_sparse_map_10(f: &mut impl Read) -> Result<(Vec<(u64, u64)>, u64)> {
     let mut read = 0u64;
     let mut buf = Vec::new();
@@ -738,7 +738,7 @@ fn read_sparse_map_10(f: &mut impl Read) -> Result<(Vec<(u64, u64)>, u64)> {
             if let Some(i) = buf.iter().position(|&c| c == b'\n') {
                 let line: Vec<u8> = buf.drain(..=i).collect();
                 return std::str::from_utf8(&line[..i]).ok().and_then(|s| s.parse().ok())
-                    .ok_or_else(|| Error::Invalid("ongeldige sparse-kaart in .ova".into()));
+                    .ok_or_else(|| Error::Invalid("invalid sparse map in .ova".into()));
             }
             let mut blk = [0u8; 512];
             f.read_exact(&mut blk)?;
@@ -748,7 +748,7 @@ fn read_sparse_map_10(f: &mut impl Read) -> Result<(Vec<(u64, u64)>, u64)> {
     };
     let n = next(f, &mut read, &mut buf)?;
     if n > 1 << 20 {
-        return Err(Error::Invalid("sparse-kaart te groot".into()));
+        return Err(Error::Invalid("sparse map too large".into()));
     }
     let mut map = Vec::with_capacity(n as usize);
     for _ in 0..n {
@@ -763,19 +763,19 @@ fn read_sparse_map_10(f: &mut impl Read) -> Result<(Vec<(u64, u64)>, u64)> {
 
 fn parse_vbox(path: &Path) -> Result<ImportPlan> {
     let text = read_config(path)?;
-    let doc = roxmltree::Document::parse(&text).map_err(|e| Error::Invalid(format!("ongeldig .vbox-bestand: {e}")))?;
+    let doc = roxmltree::Document::parse(&text).map_err(|e| Error::Invalid(format!("invalid .vbox file: {e}")))?;
     let dir = path.parent().unwrap_or(Path::new("."));
     let el = |name: &str| doc.descendants().find(|n| n.is_element() && n.tag_name().name() == name);
 
-    let machine = el("Machine").ok_or_else(|| Error::Invalid("geen <Machine> in .vbox".into()))?;
+    let machine = el("Machine").ok_or_else(|| Error::Invalid("no <Machine> in .vbox".into()))?;
     let name = machine.attribute("name").unwrap_or("VirtualBox-VM").to_string();
     let os = machine.attribute("OSType").unwrap_or("");
     let memory_mb = el("Memory").and_then(|n| n.attribute("RAMSize")).and_then(|v| v.parse().ok());
     let cpus = el("CPU").and_then(|n| n.attribute("count")).and_then(|v| v.parse().ok()).or(Some(1));
     let uefi = el("Firmware").and_then(|n| n.attribute("type")).is_some_and(|t| t.to_uppercase().starts_with("EFI"));
 
-    // Schijven: uuid -> (locatie, ouder). Een schijf binnen een andere <HardDisk>
-    // is een differentieel (snapshot) van die ouder.
+    // Disks: uuid -> (location, parent). A disk inside another <HardDisk>
+    // is a differencing (snapshot) disk of that parent.
     struct Disk {
         uuid: String,
         location: String,
@@ -797,7 +797,7 @@ fn parse_vbox(path: &Path) -> Result<ImportPlan> {
         })
         .collect();
     let find = |u: &str| registry.iter().find(|d| d.uuid == u);
-    // Eerste schijf aan een controller, met het type van die controller.
+    // First disk on a controller, with the type of that controller.
     let attached = doc
         .descendants()
         .filter(|n| n.is_element() && n.tag_name().name() == "AttachedDevice" && n.attribute("type") == Some("HardDisk"))
@@ -811,7 +811,7 @@ fn parse_vbox(path: &Path) -> Result<ImportPlan> {
     let mut differencing = false;
     let mut disks: Vec<PathBuf> = Vec::new();
     for (uuid, _) in &attached {
-        // Loop naar de basisschijf: QEMU kan VirtualBox-differentiëlen niet lezen.
+        // Walk to the base disk: QEMU cannot read VirtualBox differencing disks.
         let mut cur = find(uuid);
         let mut hops = 0;
         while let Some(d) = cur {
@@ -841,9 +841,9 @@ fn parse_vbox(path: &Path) -> Result<ImportPlan> {
     let mut warnings = vec![];
     if snapshots {
         warnings.push(if differencing {
-            "Deze VM heeft VirtualBox-snapshots; de basisschijf wordt geïmporteerd, zonder de wijzigingen daarna.".to_string()
+            "This VM has VirtualBox snapshots; the base disk is imported, without the changes made afterwards.".to_string()
         } else {
-            "Deze VM heeft VirtualBox-snapshots; de huidige schijf wordt geïmporteerd.".to_string()
+            "This VM has VirtualBox snapshots; the current disk is imported.".to_string()
         });
     }
     let mut plan = ImportPlan::blank(SourceKind::VirtualBox, name, dir.to_path_buf());
@@ -883,7 +883,7 @@ fn parse_vmx(path: &Path) -> Result<ImportPlan> {
     let uefi = get("firmware").is_some_and(|f| f.eq_ignore_ascii_case("efi"));
     let family = family_from(&get("guestos").unwrap_or_default());
 
-    // b.v. scsi0:0.fileName = "disk.vmdk", alleen als het apparaat aanwezig is.
+    // e.g. scsi0:0.fileName = "disk.vmdk", only if the device is present.
     let mut disks = Vec::new();
     let mut controller_hint = String::new();
     for (k, v) in &kv {
@@ -906,7 +906,7 @@ fn parse_vmx(path: &Path) -> Result<ImportPlan> {
     let snapshots = fs::read_dir(dir)?.flatten().any(|e| ext(&e.path()) == "vmsn");
     let mut warnings = vec![];
     if snapshots {
-        warnings.push("Deze VM heeft VMware-snapshots; de huidige schijfstatus wordt geïmporteerd.".into());
+        warnings.push("This VM has VMware snapshots; the current disk state is imported.".into());
     }
     let nic_hint = get("ethernet0.virtualdev").unwrap_or_default();
     let mut plan = ImportPlan::blank(SourceKind::Vmware, name, dir.to_path_buf());
@@ -960,13 +960,13 @@ mod tests {
         format!("{n}{body}")
     }
 
-    /// Tar zoals Windows (bsdtar) en GNU tar die maken van een schijf met gaten:
-    /// pax-kop met GNU sparse 1.0. Moet terugkomen als het juiste bestand.
+    /// Tar as Windows (bsdtar) and GNU tar make from a disk with holes:
+    /// pax header with GNU sparse 1.0. Must come back as the right file.
     #[test]
     fn untar_handles_pax_sparse_long_names_and_base256() {
         let d = tempfile::tempdir().unwrap();
         let mut t = Vec::new();
-        // 1) gewoon bestand met een lange naam via pax 'path'
+        // 1) regular file with a long name via pax 'path'
         let long = format!("{}/appliance.ovf", "x".repeat(120));
         let paxdata = pax_rec("path", &long);
         t.extend_from_slice(&tar_header("PaxHeader/a", paxdata.len() as u64, b'x'));
@@ -975,7 +975,7 @@ mod tests {
         t.extend_from_slice(&tar_header("kort", 5, b'0'));
         t.extend_from_slice(b"hallo");
         pad(&mut t);
-        // 2) sparse 1.0: 3000 bytes echt, data op 0..4 en 2048..2052
+        // 2) sparse 1.0: 3000 bytes real, data at 0..4 and 2048..2052
         let paxdata = [pax_rec("GNU.sparse.major", "1"), pax_rec("GNU.sparse.minor", "0"), pax_rec("GNU.sparse.name", "disk1.vmdk"), pax_rec("GNU.sparse.realsize", "3000")].concat();
         t.extend_from_slice(&tar_header("PaxHeader/b", paxdata.len() as u64, b'x'));
         t.extend_from_slice(paxdata.as_bytes());
@@ -987,7 +987,7 @@ mod tests {
         t.extend_from_slice(&tar_header("GNUSparseFile.0/disk1.vmdk", stored, b'0'));
         t.extend_from_slice(&body);
         pad(&mut t);
-        // 3) base-256 grootte
+        // 3) base-256 size
         let mut h = tar_header("groot.bin", 0, b'0');
         h[124..136].fill(0);
         h[124] = 0x80;
@@ -998,7 +998,7 @@ mod tests {
         t.extend_from_slice(&[0u8; 1024]);
         let ova = d.path().join("x.ova");
         std::fs::write(&ova, &t).unwrap();
-        let out = d.path().join("uit");
+        let out = d.path().join("out");
         std::fs::create_dir_all(&out).unwrap();
         let files = untar(&ova, &out).unwrap();
         assert_eq!(files.len(), 3, "{files:?}");
@@ -1070,7 +1070,7 @@ mod tests {
     }
 
     fn status(p: &ImportPlan, area: &str) -> CompatStatus {
-        p.report.iter().find(|i| i.area == area).unwrap_or_else(|| panic!("{area} ontbreekt")).status
+        p.report.iter().find(|i| i.area == area).unwrap_or_else(|| panic!("{area} is missing")).status
     }
 
     #[test]
@@ -1096,14 +1096,14 @@ mod tests {
         fs::write(&vmx, "displayName = \"Oud\"\nguestOS = \"winxppro\"\nscsi0.virtualDev = \"lsilogic\"\nscsi0:0.fileName = \"Oud.vmdk\"\nethernet0.virtualDev = \"vmxnet3\"\n").unwrap();
         let p = inspect(&vmx, d.path()).unwrap();
         assert_eq!(p.start_profile(), (DiskBus::Sata, NicModel::E1000));
-        assert_eq!(status(&p, "Schijfcontroller"), CompatStatus::Adapted);
-        assert_eq!(status(&p, "Netwerkkaart"), CompatStatus::Adapted);
+        assert_eq!(status(&p, "Disk controller"), CompatStatus::Adapted);
+        assert_eq!(status(&p, "Network card"), CompatStatus::Adapted);
 
         let vmx = d.path().join("Nieuw.vmx");
         fs::write(&vmx, "displayName = \"Nieuw\"\nguestOS = \"ubuntu-64\"\nnvme0:0.fileName = \"N.vmdk\"\nethernet0.virtualDev = \"e1000\"\n").unwrap();
         let p = inspect(&vmx, d.path()).unwrap();
         assert_eq!(p.start_profile(), (DiskBus::Nvme, NicModel::E1000));
-        assert_eq!(status(&p, "Schijfcontroller"), CompatStatus::Native);
+        assert_eq!(status(&p, "Disk controller"), CompatStatus::Native);
     }
 
     #[test]
@@ -1112,8 +1112,8 @@ mod tests {
         let vmx = d.path().join("W11.vmx");
         fs::write(&vmx, "displayName = \"W11\"\nguestOS = \"windows11-64\"\nfirmware = \"efi\"\nvtpm.present = \"TRUE\"\nencryption.keySafe = \"vmware:key/list/x\"\nnvme0:0.fileName = \"W.vmdk\"\n").unwrap();
         let p = inspect(&vmx, d.path()).unwrap();
-        assert_eq!(status(&p, "TPM en BitLocker"), CompatStatus::Conditional);
-        assert_eq!(status(&p, "Versleuteling"), CompatStatus::Unsupported);
+        assert_eq!(status(&p, "TPM and BitLocker"), CompatStatus::Conditional);
+        assert_eq!(status(&p, "Encryption"), CompatStatus::Unsupported);
         assert_eq!(status(&p, "Firmware"), CompatStatus::Conditional);
     }
 
@@ -1145,7 +1145,7 @@ mod tests {
         assert_eq!(p.controller, ControllerKind::Ide);
         assert_eq!(p.nic_kind, NicKind::Other);
         assert_eq!(status(&p, "Snapshots"), CompatStatus::Conditional);
-        assert_eq!(status(&p, "TPM en BitLocker"), CompatStatus::Conditional);
+        assert_eq!(status(&p, "TPM and BitLocker"), CompatStatus::Conditional);
     }
 
     #[test]
@@ -1165,7 +1165,7 @@ mod tests {
     fn disk_validation_rejects_wrong_format_and_foreign_backing_files() {
         let loc = QemuLocator::default();
         if loc.img().is_err() {
-            return; // geen qemu-img op deze computer
+            return; // no qemu-img on this computer
         }
         let d = tempfile::tempdir().unwrap();
         let plan_for = |dir: &Path, disk: &Path| {
@@ -1173,27 +1173,27 @@ mod tests {
             p.disks = vec![disk.to_path_buf()];
             p
         };
-        // Gewone schijf: goed.
+        // Regular disk: good.
         let ok = d.path().join("ok.qcow2");
         assert!(qemu_img(&loc, &["create", "-q", "-f", "qcow2", ok.to_str().unwrap(), "1M"]));
         assert!(validate_disk(&loc, &plan_for(d.path(), &ok), &ok).is_ok());
 
-        // qcow2 die zich voordoet als vmdk: geweigerd.
+        // qcow2 posing as vmdk: refused.
         let fake = d.path().join("nep.vmdk");
         fs::copy(&ok, &fake).unwrap();
         let e = validate_disk(&loc, &plan_for(d.path(), &fake), &fake).unwrap_err().to_string();
-        assert!(e.contains("extensie"), "{e}");
+        assert!(e.contains("extension"), "{e}");
 
-        // Schijf met een backing file buiten de map: geweigerd.
+        // Disk with a backing file outside the folder: refused.
         let outside = tempfile::tempdir().unwrap();
         let secret = outside.path().join("geheim.img");
         fs::write(&secret, vec![7u8; 4096]).unwrap();
         let evil = d.path().join("slecht.qcow2");
         assert!(qemu_img(&loc, &["create", "-q", "-f", "qcow2", "-b", secret.to_str().unwrap(), "-F", "raw", evil.to_str().unwrap()]));
         let e = validate_disk(&loc, &plan_for(d.path(), &evil), &evil).unwrap_err().to_string();
-        assert!(e.contains("buiten de map"), "{e}");
+        assert!(e.contains("outside the folder"), "{e}");
 
-        // Keten binnen de map: goed.
+        // Chain within the folder: good.
         let base = d.path().join("basis.qcow2");
         let top = d.path().join("top.qcow2");
         assert!(qemu_img(&loc, &["create", "-q", "-f", "qcow2", base.to_str().unwrap(), "1M"]));
