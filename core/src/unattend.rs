@@ -1,16 +1,16 @@
-//! Automatische installatie ("unattended", zoals Easy Install bij VMware):
-//! gebruikersnaam en wachtwoord invullen, op Aanmaken klikken, klaar.
+//! Automatic installation ("unattended", like Easy Install in VMware):
+//! fill in user name and password, click Create, done.
 //!
-//! - **Windows 10/11** (x64 en ARM64): `autounattend.xml` op een virtuele
-//!   USB-stick. Schijf indelen, lokaal account, OOBE overslaan, TPM-controle
-//!   overslaan als dat nodig is, WebDAV voor gedeelde mappen klaarzetten.
-//! - **Ubuntu** (Server en Desktop, 22.04+): autoinstall via cloud-init. YorVM
-//!   haalt kernel + initrd uit de ISO en start die rechtstreeks met
-//!   `autoinstall`, zodat er niets bevestigd hoeft te worden.
-//! - **Debian**: preseed, in de initrd gestopt (zoals Debian zelf aanraadt).
+//! - **Windows 10/11** (x64 and ARM64): `autounattend.xml` on a virtual
+//!   USB stick. Partition the disk, local account, skip OOBE, skip the TPM check
+//!   if needed, set up WebDAV for shared folders.
+//! - **Ubuntu** (Server and Desktop, 22.04+): autoinstall via cloud-init. YorVM
+//!   takes kernel + initrd from the ISO and starts them directly with
+//!   `autoinstall`, so nothing has to be confirmed.
+//! - **Debian**: preseed, put into the initrd (as Debian itself recommends).
 //!
-//! Alles gebeurt alleen bij de eerste start vanaf de ISO. Bestanden met het
-//! (gehashte of gecodeerde) wachtwoord worden daarna gewist.
+//! Everything only happens at the first start from the ISO. Files with the
+//! (hashed or encoded) password are deleted afterwards.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -22,23 +22,23 @@ use crate::qemu::DirectKernel;
 use crate::vm::{Arch, VmConfig};
 use crate::{Error, Result};
 
-/// Wat de gebruiker invult.
+/// What the user fills in.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UnattendedSetup {
     pub username: String,
     pub password: String,
     #[serde(default)]
     pub full_name: String,
-    /// Computernaam (max. 15 tekens voor Windows).
+    /// Computer name (at most 15 characters for Windows).
     pub hostname: String,
-    /// Regio-sleutel uit `regions()`, b.v. "nl-BE".
+    /// Region key from `regions()`, e.g. "nl-BE".
     #[serde(default = "default_region")]
     pub region: String,
-    /// Windows-productsleutel; leeg = algemene installatiesleutel voor Pro
-    /// (installeert, activeert niet: activeer later met je eigen sleutel).
+    /// Windows product key; empty = general installation key for Pro
+    /// (installs, does not activate: activate later with your own key).
     #[serde(default)]
     pub product_key: String,
-    /// Debian: ook een desktopomgeving (GNOME) installeren.
+    /// Debian: also install a desktop environment (GNOME).
     #[serde(default)]
     pub desktop: bool,
 }
@@ -47,7 +47,7 @@ fn default_region() -> String {
     "nl-BE".into()
 }
 
-/// Taal, toetsenbord en tijdzone in de notatie van Linux en van Windows.
+/// Language, keyboard and time zone in the notation of Linux and of Windows.
 #[derive(Debug, Clone, Serialize)]
 pub struct Region {
     pub key: &'static str,
@@ -75,9 +75,9 @@ pub fn regions() -> Vec<Region> {
     ]
 }
 
-/// Algemene installatiesleutel voor Windows 10/11 Pro, door Microsoft
-/// gepubliceerd ("KMS client setup keys"). Kiest alleen de editie; activeren
-/// gebeurt met de eigen licentie van de gebruiker.
+/// General installation key for Windows 10/11 Pro, published by Microsoft
+/// ("KMS client setup keys"). Only selects the edition; activating
+/// happens with the user's own license.
 pub const WINDOWS_PRO_SETUP_KEY: &str = "W269N-WFGWX-YVC9B-4J6C9-T83GX";
 
 impl UnattendedSetup {
@@ -88,23 +88,23 @@ impl UnattendedSetup {
             && u.chars().next().is_some_and(|c| c.is_ascii_lowercase())
             && u.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
         if !user_ok {
-            return Err("gebruikersnaam: kleine letters, cijfers, - en _ (begint met een letter, max. 20)".into());
+            return Err("user name: lowercase letters, digits, - and _ (starts with a letter, max. 20)".into());
         }
         if ["root", "admin", "administrator", "guest", "gast"].contains(&u.as_str()) {
-            return Err(format!("'{u}' is een gereserveerde naam"));
+            return Err(format!("'{u}' is a reserved name"));
         }
         if self.password.chars().count() < 4 {
-            return Err("wachtwoord: minstens 4 tekens".into());
+            return Err("password: at least 4 characters".into());
         }
         if self.password.chars().any(|c| c.is_control()) {
-            return Err("wachtwoord mag geen besturingstekens bevatten".into());
+            return Err("password must not contain control characters".into());
         }
         let h = &self.hostname;
         if h.is_empty() || h.len() > 15 || h.starts_with('-') || !h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err("computernaam: letters, cijfers en -, max. 15 tekens".into());
         }
         if self.full_name.chars().any(|c| c.is_control()) {
-            return Err("volledige naam bevat ongeldige tekens".into());
+            return Err("full name contains invalid characters".into());
         }
         if !self.product_key.is_empty() {
             let k = &self.product_key;
@@ -129,7 +129,7 @@ impl UnattendedSetup {
 }
 
 // ---------------------------------------------------------------------------
-// ISO 9660 lezen (alleen wat nodig is: een bestand op pad vinden en kopiëren)
+// Read ISO 9660 (only what is needed: find a file by path and copy it)
 // ---------------------------------------------------------------------------
 
 const SECTOR: u64 = 2048;
@@ -158,12 +158,12 @@ impl Iso {
             file.seek(SeekFrom::Start(i * SECTOR))?;
             file.read_exact(&mut vd)?;
             if &vd[1..6] != b"CD001" {
-                return Err(Error::Invalid("geen geldig ISO-bestand".into()));
+                return Err(Error::Invalid("not a valid ISO file".into()));
             }
             let root = (le32(&vd[156 + 2..]) as u64, le32(&vd[156 + 10..]) as u64);
             match vd[0] {
                 1 => primary = Some(root),
-                // Joliet: lange namen met hoofd- en kleine letters (UCS-2)
+                // Joliet: long names with upper and lower case letters (UCS-2)
                 2 if vd[88] == b'%' && vd[89] == b'/' && matches!(vd[90], b'@' | b'C' | b'E') => joliet = Some(root),
                 255 => break,
                 _ => {}
@@ -172,12 +172,12 @@ impl Iso {
         match (joliet, primary) {
             (Some(root), _) => Ok(Iso { file, root, joliet: true }),
             (None, Some(root)) => Ok(Iso { file, root, joliet: false }),
-            _ => Err(Error::Invalid("ISO zonder bestandssysteem".into())),
+            _ => Err(Error::Invalid("ISO without file system".into())),
         }
     }
 
     fn list(&mut self, (lba, size): (u64, u64)) -> Result<Vec<Entry>> {
-        let size = size.min(16 << 20); // map van max. 16 MB: genoeg, en geen geheugenbom
+        let size = size.min(16 << 20); // directory of at most 16 MB: enough, and no memory bomb
         let mut buf = vec![0u8; size as usize];
         self.file.seek(SeekFrom::Start(lba * SECTOR))?;
         self.file.read_exact(&mut buf)?;
@@ -186,7 +186,7 @@ impl Iso {
         while pos < buf.len() {
             let len = buf[pos] as usize;
             if len == 0 {
-                // Records lopen nooit over een sectorgrens: door naar de volgende.
+                // Records never run over a sector boundary: go on to the next.
                 pos = (pos / SECTOR as usize + 1) * SECTOR as usize;
                 continue;
             }
@@ -229,9 +229,9 @@ impl Iso {
         matches!(self.find(path), Ok(Some(_)))
     }
 
-    /// Kopieer een bestand uit de ISO naar `dest`.
+    /// Copy a file from the ISO to `dest`.
     pub fn extract(&mut self, path: &str, dest: &Path) -> Result<()> {
-        let e = self.find(path)?.filter(|e| !e.dir).ok_or_else(|| Error::Invalid(format!("{path} niet gevonden in de ISO")))?;
+        let e = self.find(path)?.filter(|e| !e.dir).ok_or_else(|| Error::Invalid(format!("{path} not found in the ISO")))?;
         self.file.seek(SeekFrom::Start(e.lba * SECTOR))?;
         let mut out = File::create(dest)?;
         std::io::copy(&mut (&mut self.file).take(e.size), &mut out)?;
@@ -254,7 +254,7 @@ fn le32(b: &[u8]) -> u32 {
     u32::from_le_bytes([b[0], b[1], b[2], b[3]])
 }
 
-/// Welk installatieprogramma zit er op de ISO?
+/// Which installer is on the ISO?
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Installer {
@@ -284,8 +284,8 @@ fn xml(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 
-/// Windows codeert wachtwoorden in antwoordbestanden als base64(UTF-16LE(wachtwoord + "Password")).
-/// Geen echte beveiliging (het bestand wordt na de installatie gewist), wel geen platte tekst.
+/// Windows encodes passwords in answer files as base64(UTF-16LE(password + "Password")).
+/// Not real security (the file is deleted after the installation), but not plain text either.
 fn win_password(pw: &str) -> String {
     let bytes: Vec<u8> = format!("{pw}Password").encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
     base64(&bytes)
@@ -307,7 +307,7 @@ fn base64(data: &[u8]) -> String {
     out
 }
 
-/// UI-taal van de Windows-ISO (uit sources/lang.ini), b.v. "nl-NL".
+/// UI language of the Windows ISO (from sources/lang.ini), e.g. "nl-NL".
 fn windows_ui_language(iso: &mut Iso) -> String {
     let text = iso.read_small("sources/lang.ini").map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     text.lines()
@@ -415,10 +415,10 @@ pub fn windows_xml(setup: &UnattendedSetup, vm: &VmConfig, ui_language: &str) ->
 {}{}{}{}      </FirstLogonCommands>
 "#,
         xml(setup.full_name()),
-        cmd(1, r"reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f", "Gedeelde mappen van YorVM: grote bestanden toestaan"),
-        cmd(2, "sc config WebClient start= auto", "Gedeelde mappen van YorVM: WebDAV-dienst automatisch"),
-        cmd(3, "net start WebClient", "WebDAV-dienst starten"),
-        cmd(4, &crate::guest::windows_first_logon_command(), "YorVM: drivers installeren en gedeelde mappen koppelen"),
+        cmd(1, r"reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f", "YorVM shared folders: allow large files"),
+        cmd(2, "sc config WebClient start= auto", "YorVM shared folders: WebDAV service automatic"),
+        cmd(3, "net start WebClient", "Start the WebDAV service"),
+        cmd(4, &crate::guest::windows_first_logon_command(), "YorVM: install drivers and mount shared folders"),
     );
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
@@ -444,15 +444,15 @@ pub fn windows_xml(setup: &UnattendedSetup, vm: &VmConfig, ui_language: &str) ->
     )
 }
 
-/// Antwoordbestand voor een Windows-installatie die de gebruiker zelf doorloopt
-/// (gewoon Starten met een ISO). Het bevat nooit accounts of instellingen die
-/// de installatie overnemen, alleen:
-/// - altijd: `FirstLogonCommands`, zodat na de eerste aanmelding vanzelf de
-///   drivers (virtio-win, SPICE-agent) worden geïnstalleerd en de gedeelde
-///   mappen worden gekoppeld; Windows bewaart het bestand tijdens de
-///   installatie, ook als de gebruiker het account zelf aanmaakt;
-/// - met `bypass`: het overslaan van de TPM-, Secure Boot- en RAM-controle van
-///   Windows 11 (alleen als de VM die niet kan bieden).
+/// Answer file for a Windows installation that the user goes through
+/// (simply Start with an ISO). It never contains accounts or settings that
+/// take over the installation, only:
+/// - always: `FirstLogonCommands`, so that after the first sign-in the
+///   drivers (virtio-win, SPICE agent) are installed and the shared
+///   folders are mounted; Windows keeps the file during the
+///   installation, also when the user creates the account themselves;
+/// - with `bypass`: skipping the TPM, Secure Boot and RAM check of
+///   Windows 11 (only if the VM cannot offer them).
 pub fn manual_windows_xml(bypass: bool) -> String {
     const NS: &str = r#"xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State""#;
     let comp = |name: &str, arch: &str, body: &str| {
@@ -481,10 +481,10 @@ pub fn manual_windows_xml(bypass: bool) -> String {
     }
     let first = format!(
         "      <FirstLogonCommands>\n{}{}{}{}      </FirstLogonCommands>\n",
-        cmd(1, r"reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f", "Gedeelde mappen van YorVM: grote bestanden toestaan"),
-        cmd(2, "sc config WebClient start= auto", "Gedeelde mappen van YorVM: WebDAV-dienst automatisch"),
-        cmd(3, "net start WebClient", "WebDAV-dienst starten"),
-        cmd(4, &crate::guest::windows_first_logon_command(), "YorVM: drivers installeren en gedeelde mappen koppelen"),
+        cmd(1, r"reg add HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters /v FileSizeLimitInBytes /t REG_DWORD /d 4294967295 /f", "YorVM shared folders: allow large files"),
+        cmd(2, "sc config WebClient start= auto", "YorVM shared folders: WebDAV service automatic"),
+        cmd(3, "net start WebClient", "Start the WebDAV service"),
+        cmd(4, &crate::guest::windows_first_logon_command(), "YorVM: install drivers and mount shared folders"),
     );
     out.push_str("  <settings pass=\"oobeSystem\">\n");
     out.push_str(&comp("Microsoft-Windows-Shell-Setup", "amd64", &first));
@@ -497,7 +497,7 @@ pub fn manual_windows_xml(bypass: bool) -> String {
 pub fn crypt_password(pw: &str) -> String {
     use sha_crypt::{PasswordHasher, ShaCrypt};
     let mut salt = [0u8; 12];
-    getrandom::fill(&mut salt).expect("geen willekeurige getallen van het OS");
+    getrandom::fill(&mut salt).expect("no random numbers from the OS");
     ShaCrypt::SHA512.hash_password_with_salt(pw.as_bytes(), &salt).expect("hash").to_string()
 }
 
@@ -508,7 +508,7 @@ fn yaml(s: &str) -> String {
 pub fn ubuntu_user_data(setup: &UnattendedSetup) -> String {
     let r = setup.region();
     format!(
-        "#cloud-config\n# Gemaakt door YorVM. Wordt na de installatie gewist.\nautoinstall:\n  version: 1\n  locale: {}\n  keyboard:\n    layout: {}\n  timezone: {}\n  identity:\n    hostname: {}\n    username: {}\n    realname: {}\n    password: {}\n  ssh:\n    install-server: true\n    allow-pw: true\n  storage:\n    layout:\n      name: direct\n  packages:\n    - spice-vdagent\n    - qemu-guest-agent\n    - davfs2\n  user-data:\n    write_files:\n      - path: /usr/local/sbin/yorvm-shares\n        permissions: '0755'\n        encoding: b64\n        content: {}\n      - path: /etc/systemd/system/yorvm-shares.service\n        encoding: b64\n        content: {}\n    runcmd:\n      - [systemctl, enable, --now, yorvm-shares.service]\n  shutdown: reboot\n",
+        "#cloud-config\n# Made by YorVM. Deleted after the installation.\nautoinstall:\n  version: 1\n  locale: {}\n  keyboard:\n    layout: {}\n  timezone: {}\n  identity:\n    hostname: {}\n    username: {}\n    realname: {}\n    password: {}\n  ssh:\n    install-server: true\n    allow-pw: true\n  storage:\n    layout:\n      name: direct\n  packages:\n    - spice-vdagent\n    - qemu-guest-agent\n    - davfs2\n  user-data:\n    write_files:\n      - path: /usr/local/sbin/yorvm-shares\n        permissions: '0755'\n        encoding: b64\n        content: {}\n      - path: /etc/systemd/system/yorvm-shares.service\n        encoding: b64\n        content: {}\n    runcmd:\n      - [systemctl, enable, --now, yorvm-shares.service]\n  shutdown: reboot\n",
         r.linux_locale,
         r.linux_keyboard,
         r.timezone,
@@ -526,7 +526,7 @@ pub fn debian_preseed(setup: &UnattendedSetup) -> String {
     let one_line = |s: &str| s.replace(['\n', '\r'], " ");
     let tasks = if setup.desktop { "standard, ssh-server, desktop, gnome-desktop" } else { "standard, ssh-server" };
     format!(
-        r#"# Gemaakt door YorVM. Wordt na de installatie gewist.
+        r#"# Made by YorVM. Deleted after the installation.
 d-i debian-installer/locale string {locale}
 d-i keyboard-configuration/xkb-keymap select {kb}
 d-i keyboard-configuration/layoutcode string {kb}
@@ -576,13 +576,13 @@ d-i preseed/late_command string in-target sh -c 'echo {shares_sh} | base64 -d > 
     )
 }
 
-/// Kiest in het Debian-installatieprogramma de echte schijf: de eerste die niet
-/// via USB hangt. Het antwoordbestand zit als USB-stick in de VM en heet daar
-/// vaak /dev/sda; "default" koos die stick voor GRUB (F38).
+/// In the Debian installer chooses the real disk: the first one that is not
+/// on USB. The answer file is a USB stick in the VM and there is often
+/// /dev/sda; "default" chose that stick for GRUB (F38).
 const DEBIAN_DISK_CMD: &str = "DISK=$(for d in $(list-devices disk); do readlink -f /sys/block/${d#/dev/} | grep -q /usb || { echo $d; break; }; done); \
 [ -n \"$DISK\" ] && debconf-set partman-auto/disk \"$DISK\" && debconf-set grub-installer/bootdev \"$DISK\"";
 
-/// Minimale cpio (newc) met één bestand, om aan een initrd vast te hangen.
+/// Minimal cpio (newc) with one file, to attach to an initrd.
 fn cpio_with(name: &str, data: &[u8]) -> Vec<u8> {
     fn entry(out: &mut Vec<u8>, name: &str, mode: u32, data: &[u8]) {
         let hdr = format!(
@@ -606,22 +606,22 @@ fn cpio_with(name: &str, data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Wat er bij de eerste start bij moet komen.
+/// What has to come along at the first start.
 pub struct Prepared {
-    /// Map die als virtuele USB-stick (label CIDATA) aan de VM gaat.
+    /// Folder that goes to the VM as a virtual USB stick (label CIDATA).
     pub media_dir: PathBuf,
     pub kernel: Option<DirectKernel>,
 }
 
-/// Maak alles klaar in `<vm>/install` en `<vm>/unattend`.
+/// Prepare everything in `<vm>/install` and `<vm>/unattend`.
 pub fn prepare(vm: &VmConfig, vm_dir: &Path, setup: &UnattendedSetup) -> Result<Installer> {
     setup.validate().map_err(Error::Invalid)?;
-    let iso_path = vm.iso.as_ref().ok_or_else(|| Error::Invalid("automatische installatie vereist een ISO".into()))?;
+    let iso_path = vm.iso.as_ref().ok_or_else(|| Error::Invalid("automatic installation requires an ISO".into()))?;
     let kind = detect(iso_path)?.ok_or_else(|| {
-        Error::Invalid("deze ISO wordt (nog) niet herkend voor automatische installatie. Ondersteund: Windows 10/11, Ubuntu 22.04+ en Debian".into())
+        Error::Invalid("this ISO is not (yet) recognised for automatic installation. Supported: Windows 10/11, Ubuntu 22.04+ and Debian".into())
     })?;
     if kind == Installer::Windows && !vm.windows_guest {
-        return Err(Error::Invalid("dit is een Windows-ISO: kies een Windows-type voor deze VM".into()));
+        return Err(Error::Invalid("this is a Windows ISO: choose a Windows type for this VM".into()));
     }
     let media = vm_dir.join("unattend");
     let install = vm_dir.join("install");
@@ -648,7 +648,7 @@ pub fn prepare(vm: &VmConfig, vm_dir: &Path, setup: &UnattendedSetup) -> Result<
             let dir = if iso.exists("install.a64/vmlinuz") && vm.arch == Arch::Aarch64 { "install.a64" } else { "install.amd" };
             iso.extract(&format!("{dir}/vmlinuz"), &install.join("vmlinuz"))?;
             iso.extract(&format!("{dir}/initrd.gz"), &install.join("initrd"))?;
-            // preseed.cfg in de initrd: Debian leest die automatisch, nog vóór de taalkeuze.
+            // preseed.cfg in the initrd: Debian reads it automatically, even before the language choice.
             let mut f = std::fs::OpenOptions::new().append(true).open(install.join("initrd"))?;
             let len = f.metadata()?.len();
             f.write_all(&vec![0u8; ((4 - len % 4) % 4) as usize])?;
@@ -659,7 +659,7 @@ pub fn prepare(vm: &VmConfig, vm_dir: &Path, setup: &UnattendedSetup) -> Result<
     Ok(kind)
 }
 
-/// Bestanden voor de start (als er een automatische installatie klaarstaat).
+/// Files for the start (if an automatic installation is ready).
 pub fn prepared(vm_dir: &Path) -> Option<Prepared> {
     let media = vm_dir.join("unattend");
     if !media.is_dir() {
@@ -674,7 +674,7 @@ pub fn prepared(vm_dir: &Path) -> Option<Prepared> {
     Some(Prepared { media_dir: media, kernel })
 }
 
-/// Wis alles van de automatische installatie (bevat wachtwoordgegevens).
+/// Delete everything of the automatic installation (contains password data).
 pub fn cleanup(vm_dir: &Path) {
     let _ = std::fs::remove_dir_all(vm_dir.join("unattend"));
     let _ = std::fs::remove_dir_all(vm_dir.join("install"));
@@ -719,12 +719,12 @@ mod tests {
         for bypass in [false, true] {
             let x = manual_windows_xml(bypass);
             let doc = roxmltree::Document::parse(&x).expect("geldige XML");
-            // Altijd: drivers en gedeelde mappen na de eerste aanmelding, voor x64 en ARM64.
+            // Always: drivers and shared folders after the first sign-in, for x64 and ARM64.
             let cmds = doc.descendants().filter(|n| n.has_tag_name("CommandLine")).count();
-            assert_eq!(cmds, 8, "4 opdrachten voor elke architectuur");
+            assert_eq!(cmds, 8, "4 commands for every architecture");
             assert!(x.contains("YORVMTOOLS") && x.contains("-Setup") && x.contains("WebClient"));
             assert!(x.contains("pass=\"oobeSystem\""));
-            // Nooit accounts of andere overname van de installatie.
+            // Never accounts or other takeover of the installation.
             assert!(!x.contains("UserAccounts") && !x.contains("AutoLogon") && !x.contains("<OOBE>"));
             assert_eq!(x.contains("BypassTPMCheck"), bypass);
             assert_eq!(x.contains("pass=\"windowsPE\""), bypass);
@@ -744,8 +744,8 @@ mod tests {
         assert!(x.contains("processorArchitecture=\"amd64\"") && !x.contains("arm64"));
         assert!(x.contains("BypassTPMCheck") && x.contains("BypassNRO") && x.contains("WebClient"));
         assert!(x.contains("YORVMTOOLS") && x.contains("-Setup"));
-        assert!(!x.contains("Geheim"), "wachtwoord niet in platte tekst");
-        // Wachtwoordcodering zoals Windows die verwacht.
+        assert!(!x.contains("Geheim"), "password not in plain text");
+        // Password encoding as Windows expects it.
         assert_eq!(win_password("a"), base64(&"aPassword".encode_utf16().flat_map(|c| c.to_le_bytes()).collect::<Vec<_>>()));
         assert_eq!(base64(b"Man"), "TWFu");
         assert_eq!(base64(b"Ma"), "TWE=");
@@ -766,10 +766,10 @@ mod tests {
         assert!(u.contains("yorvm-shares.service") && u.contains("encoding: b64"));
         let p = debian_preseed(&setup());
         assert!(p.contains("preseed/late_command") && p.contains("systemctl enable yorvm-shares.service"));
-        // Toetsenbord ook in het geinstalleerde systeem (F39), niet alleen tijdens de installatie.
+        // Keyboard also in the installed system (F39), not only during the installation.
         assert!(p.contains("keyboard-configuration/layoutcode string be") && p.contains("XKBLAYOUT=be") && p.contains("> /etc/default/keyboard'"));
         assert!(p.contains("partman/early_command string DISK=$(for d in $(list-devices disk)") && p.contains("debconf-set grub-installer/bootdev"));
-        // Het commando moet geldige shell zijn (het draait in de busybox van het installatieprogramma).
+        // The command must be valid shell (it runs in the busybox of the installer).
         #[cfg(unix)]
         assert!(std::process::Command::new("sh").args(["-n", "-c", DEBIAN_DISK_CMD]).status().unwrap().success());
         assert!(p.contains("d-i passwd/username string yorben") && p.contains("user-password-crypted password $6$"));
@@ -781,7 +781,7 @@ mod tests {
 
     #[test]
     fn crypt_matches_system_crypt() {
-        // Controle met de crypt() van de C-bibliotheek (via perl), zoals Linux zelf inlogt.
+        // Check with the crypt() of the C library (via perl), like Linux itself logs in.
         let h = crypt_password("test123");
         assert!(h.starts_with("$6$"));
         let salt_part = &h[..h.rfind('$').unwrap() + 1];
@@ -796,11 +796,11 @@ mod tests {
         }
     }
 
-    /// Bouw een kleine ISO met xorriso/genisoimage (als aanwezig) en test lezen + herkennen.
+    /// Build a small ISO with xorriso/genisoimage (if present) and test reading + recognising.
     #[test]
     fn iso_reader_and_detection() {
         let tool = ["xorriso", "genisoimage", "mkisofs"].into_iter().find(|t| std::process::Command::new(t).arg("-version").output().is_ok());
-        let Some(tool) = tool else { eprintln!("geen ISO-maker, test overgeslagen"); return };
+        let Some(tool) = tool else { eprintln!("no ISO maker, test skipped"); return };
         let d = tempfile::tempdir().unwrap();
         let src = d.path().join("src");
         std::fs::create_dir_all(src.join("casper")).unwrap();
