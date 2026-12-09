@@ -1,108 +1,107 @@
-# Linux-VM: YorVM-hulpprogramma's
+# Linux VM: YorVM helper tools
 
-Wat dit is, hoe je het installeert en wat er werkt. Voor Windows-VM's staat het
-vergelijkbare verhaal in docs/TESTLIST-ALL.md (4a) en docs/BUGS.md.
+What this is, how you install it and what works. For Windows VMs the similar
+story is in docs/TESTLIST-ALL.md (4a) and docs/BUGS.md.
 
-## Het YorVM-station
+## The YorVM station
 
-Elke VM krijgt bij het starten een kleine, alleen-lezen USB-stick met het label
-`YORVMTOOLS` (sinds F57 ook Linux-VM's zonder gedeelde mappen). Voor een
-bestaande VM komt de stick bij de eerstvolgende start. Inhoud voor Linux:
+Every VM gets a small, read-only USB stick with the label `YORVMTOOLS` when it
+starts (since F57 also Linux VMs without shared folders). For an existing VM the
+stick comes at the next start. Contents for Linux:
 
-| Bestand | Wat het doet |
+| File | What it does |
 |---|---|
-| `install-linux.sh` | installeert de hulpprogramma's (hieronder) |
-| `yorvm-check.sh` | controleert of alles goed staat en maakt een rapport |
-| `yorvm-seamless.sh` | de agent voor seamless en de schermindeling (wordt door het installatiescript geplaatst) |
-| `shares.txt` | lijst gedeelde mappen (alleen bij WebDAV) |
-| `LEESMIJ.txt` | korte uitleg |
+| `install-linux.sh` | installs the helper tools (below) |
+| `yorvm-check.sh` | checks whether everything is in order and makes a report |
+| `yorvm-seamless.sh` | the agent for seamless and the screen layout (placed by the install script) |
+| `shares.txt` | list of shared folders (only with WebDAV) |
+| `LEESMIJ.txt` | short explanation (Dutch) |
 
-In de VM staat de stick als een extra schijf (`lsblk` toont `sda` van ongeveer 504 MB,
-met de partitie `sda1`). Veel bureaubladen koppelen ze vanzelf aan onder
-`/media/<gebruiker>/YORVMTOOLS/`. Anders:
+In the VM the stick shows up as an extra disk (`lsblk` shows `sda` of about 504 MB,
+with the partition `sda1`). Many desktops mount it automatically under
+`/media/<user>/YORVMTOOLS/`. Otherwise:
 
 ```
 sudo mkdir -p /mnt/yorvm && sudo mount -o ro /dev/sda1 /mnt/yorvm
 ```
 
-De installatie-cd (`sr0`, meestal enkele GB) is iets anders en kan blijven zitten.
+The installation CD (`sr0`, usually a few GB) is something else and can stay in.
 
-## Eerst: heeft de VM een bureaublad?
+## First: does the VM have a desktop?
 
-Seamless, Venster lostrekken en de schermindeling (uitbreiden, dupliceren, uit)
-werken alleen met een grafisch bureaublad. Ubuntu Server heeft er geen en blijft
-in een tekstconsole: `yorvm-check.sh` meldt dan "geen grafisch bureaublad" bij
-Schermen en "onbekend (leeg)" bij Sessie X11. Installeer dan eerst een bureaublad:
+Seamless, Tear off window and the screen layout (extend, duplicate, off) only
+work with a graphical desktop. Ubuntu Server has none and stays in a text console:
+`yorvm-check.sh` then reports "no graphical desktop" for Screens and
+"unknown (empty)" for Session X11. Then install a desktop first:
 
 ```
 sudo apt install ubuntu-desktop-minimal
 sudo reboot
 ```
 
-Dat is een grote download (enkele GB). Let op: **Ubuntu 25.10 en nieuwer (dus
-ook 26.04) hebben geen "Ubuntu on Xorg" meer**. GNOME draait daar alleen op
-Wayland, en dan werken Seamless en Venster lostrekken niet (Wayland geeft de
-vensterlijst niet vrij). Kies daarom voor Seamless een bureaublad dat wel X11
-doet, zoals Xfce:
+That is a large download (a few GB). Note: **Ubuntu 25.10 and newer (so also
+26.04) no longer have "Ubuntu on Xorg"**. GNOME there only runs on
+Wayland, and then Seamless and Tear off window do not work (Wayland does not
+release the window list). For Seamless therefore choose a desktop that does
+X11, such as Xfce:
 
 ```
 sudo apt install xfce4
 sudo reboot
 ```
 
-Kies op het inlogscherm via het tandwiel "Xfce Session". Op Ubuntu 24.04 en
-ouder kan het wel met "Ubuntu on Xorg". Op een tekstconsole zonder bureaublad
-werkt de automatische resolutie niet betrouwbaar (zie F58).
+On the login screen choose "Xfce Session" via the gear icon. On Ubuntu 24.04 and
+older "Ubuntu on Xorg" still works. On a text console without a desktop the
+automatic resolution does not work reliably (see F58).
 
-## Overige pakketten
+## Other packages
 
-`yorvm-check.sh` meldt FOUT als deze ontbreken:
+`yorvm-check.sh` reports FAIL if these are missing:
 
 ```
 sudo apt install spice-vdagent openssh-server
 ```
 
-`spice-vdagent` is voor het gedeelde klembord, `openssh-server` voor de knop
-"Terminal (SSH)". Automatisch geïnstalleerde VM's (Ubuntu of Debian via YorVM)
-krijgen ze zelf; een VM die je met de hand installeerde niet.
+`spice-vdagent` is for the shared clipboard, `openssh-server` for the
+"Terminal (SSH)" button. Automatically installed VMs (Ubuntu or Debian via YorVM)
+get them by themselves; a VM you installed by hand does not.
 
-## Installeren
+## Installing
 
 ```
 sudo apt install x11-utils x11-xserver-utils
 sudo sh /media/$USER/YORVMTOOLS/install-linux.sh
 ```
 
-Daarna afmelden en aanmelden. Voor seamless kies je op het inlogscherm een
-X11-sessie (Xfce Session, zie hierboven). Het script:
+Then log out and log in again. For seamless choose an X11 session on the login
+screen (Xfce Session, see above). The script:
 
-- zet `yorvm-seamless` in `/usr/local/bin` en start het bij het aanmelden;
-- geeft de gebruiker toegang tot de seamless-poort (udev-regel);
-- meldt welke pakketten nog ontbreken (`x11-utils` voor `xprop` en `xwininfo`,
-  `x11-xserver-utils` voor `xrandr`).
+- puts `yorvm-seamless` in `/usr/local/bin` and starts it at sign-in;
+- gives the user access to the seamless port (udev rule);
+- reports which packages are still missing (`x11-utils` for `xprop` and `xwininfo`,
+  `x11-xserver-utils` for `xrandr`).
 
-Controleren: `sh /media/$USER/YORVMTOOLS/yorvm-check.sh`. Een regel met FOUT
-is een open taak.
+Check: `sh /media/$USER/YORVMTOOLS/yorvm-check.sh`. A line with FAIL
+is an open task.
 
-## Wat werkt waar
+## What works where
 
-| Functie | X11 | Wayland (GNOME) |
+| Feature | X11 | Wayland (GNOME) |
 |---|---|---|
-| Schermindeling (uitbreiden, dupliceren, uit per scherm) | ja (xrandr) | ja (gdctl) |
-| Venster lostrekken en Seamless | ja | nee, nog niet (Wayland geeft de vensterlijst niet vrij) |
-| Klembord (spice-vdagent) | ja | ja |
+| Screen layout (extend, duplicate, off per screen) | yes (xrandr) | yes (gdctl) |
+| Tear off window and Seamless | yes | no, not yet (Wayland does not release the window list) |
+| Clipboard (spice-vdagent) | yes | yes |
 
-Op Wayland zegt de app dit eerlijk (pariteitsregel, docs/PARITY.md).
+On Wayland the app says this honestly (parity rule, docs/PARITY.md).
 
-## Veelvoorkomende problemen
+## Common problems
 
-- **Geen `sda` in `lsblk`:** de VM draait nog met een oude YorVM of is niet
-  opnieuw gestart sinds F57. Sluit de VM af en start ze opnieuw.
-- **`install-linux.sh` niet gevonden:** het station is niet aangekoppeld, zie
-  hierboven (`mount`).
-- **Wachtwoord vergeten:** YorVM bewaart het niet (het wordt na de automatische
-  installatie bewust gewist). Maak een nieuwe VM met een wachtwoord dat je
-  noteert, of reset het via de herstelmodus van GRUB.
-- **Seamless doet niets:** controleer met `yorvm-check.sh` of de poort,
-  de agent en `x11-utils` in orde zijn, en of je in een X11-sessie zit.
-- **Meer informatie bij een fout:** het einde van `%APPDATA%\YorVM\vms\<id>\qemu.log` op de host en de uitvoer van `yorvm-check.sh`.
+- **No `sda` in `lsblk`:** the VM still runs an old YorVM or has not been restarted
+  since F57. Shut the VM down and start it again.
+- **`install-linux.sh` not found:** the station is not attached, see above (`mount`).
+- **Forgotten password:** YorVM does not keep it (it is deliberately deleted after the
+  automatic installation). Make a new VM with a password you write down, or reset it via
+  GRUB's recovery mode.
+- **Seamless does nothing:** check with `yorvm-check.sh` whether the port, the agent and
+  `x11-utils` are in order, and whether you are in an X11 session.
+- **More information on an error:** the end of `%APPDATA%\YorVM\vms\<id>\qemu.log` on the host and the output of `yorvm-check.sh`.
