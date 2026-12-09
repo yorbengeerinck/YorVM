@@ -1461,6 +1461,11 @@ function fitScreens() {
   row.classList.toggle('multi', inApp > 0);
   row.style.gridTemplateColumns = inApp > 0 ? `repeat(${cols}, minmax(0, 1fr))` : '';
   row.style.setProperty('--rows', String(rows));
+  // Bij 3 schermen: scherm 1 groot over de hele breedte, de twee andere klein eronder.
+  const tiles = [...extraTiles.values()].filter((t) => t.rfb).map((t) => t.el);
+  const cells = [$('screen'), ...tiles];
+  cells.forEach((c) => { c.style.gridColumn = ''; });
+  if (n === 3) cells[0].style.gridColumn = '1 / -1';
 }
 async function openScreenWindow(vm, n, onClose) {
   const W = window.__TAURI__?.webviewWindow?.WebviewWindow;

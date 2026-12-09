@@ -115,7 +115,7 @@ REST-API 2c tot 2f en importeren 4a tot 4e.
    andere monitor. Sluiten of "Terughalen": scherm komt terug in de app.
 4. Windows-VM: de keuze staat vast op 1.
 5. Met 2 schermen in de app staan ze naast elkaar en passen ze allebei in het venster, zonder scrollen.
-6. Met 3 of 4 schermen: een vierkant van 2 x 2. Een scherm in een eigen venster staat als een smalle regel onderaan. Bekend: bij 3 schermen blijft het vierde vak leeg; een indeling met 1 groot en 2 kleine staat op de lijst (nog niet gebouwd).
+6. Met 4 schermen: een vierkant van 2 x 2. Met 3 schermen: scherm 1 groot over de hele breedte bovenaan, de twee andere klein naast elkaar eronder (nog te bevestigen in de app). Een scherm in een eigen venster staat als een smalle regel onderaan. Een indeling met 1 groot en 2 kleine staat op de lijst (nog niet gebouwd).
 7. Linux-VM met grafisch bureaublad en de YorVM-hulpprogramma's (installeer-linux.sh): kies per scherm Uitbreiden, Dupliceren of Uit in de balk boven het scherm. Verwacht: uitbreiden geeft een eigen bureaublad rechts van het vorige (sleep een venster ernaar), dupliceren toont hetzelfde als scherm 1, uit maakt het scherm zwart. De keuze blijft na herstarten.
 
 ### 3d. Vormgeving
