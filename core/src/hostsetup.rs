@@ -1,18 +1,18 @@
-//! De host automatisch klaarzetten: alles waarvoor een gebruiker anders zelf
-//! iets moet installeren, aanzetten of instellen.
+//! Set up the host automatically: everything a user would otherwise have to install,
+//! switch on or set up themselves.
 //!
-//! Dezelfde stappen draaien op twee momenten:
-//! 1. **Tijdens de installatie** van YorVM (Windows-installer, Linux .deb),
-//!    met de beheerdersrechten die de installer toch al heeft.
-//! 2. **Vanuit de app** ("Nu regelen"), als iets toch ontbreekt (AppImage,
-//!    .dmg, of een stap die mislukte). Dan vraagt het OS één keer toestemming
-//!    (UAC op Windows, wachtwoord op macOS/Linux).
+//! The same steps run at two moments:
+//! 1. **During the installation** of YorVM (Windows installer, Linux .deb),
+//!    with the administrator rights the installer already has.
+//! 2. **From the app** ("Set up now"), if something is still missing (AppImage,
+//!    .dmg, or a step that failed). Then the OS asks permission once
+//!    (UAC on Windows, password on macOS/Linux).
 //!
-//! | OS      | Wat automatisch gebeurt |
+//! | OS      | What happens automatically |
 //! |---------|-------------------------|
-//! | Windows | WHPX (Windows Hypervisor Platform) aanzetten; TAP-driver installeren; per bridged VM een TAP-adapter maken en in een netwerkbrug zetten |
-//! | Linux   | KVM- en USB-toegang voor de ingelogde gebruiker; qemu-bridge-helper toestaan; swtpm; netwerkbrug maken voor bridged |
-//! | macOS   | socket_vmnet als systeemdienst per netwerkkaart (bridged) |
+//! | Windows | Turn on WHPX (Windows Hypervisor Platform); install the TAP driver; per bridged VM create a TAP adapter and put it in a network bridge |
+//! | Linux   | KVM and USB access for the logged-in user; allow qemu-bridge-helper; swtpm; create a network bridge for bridged |
+//! | macOS   | socket_vmnet as a system service per network card (bridged) |
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -24,75 +24,75 @@ use crate::qemu::{background_cmd, QemuLocator};
 use crate::vm::Arch;
 use crate::{Error, Result};
 
-/// Eén controle in de systeemcontrole van de app.
+/// One check in the system check of the app.
 #[derive(Debug, Clone, Serialize)]
 pub struct Check {
     pub key: &'static str,
     pub title: String,
     pub ok: bool,
     pub detail: String,
-    /// YorVM kan dit zelf oplossen (met één toestemmingsvenster).
+    /// YorVM can solve this itself (with one permission window).
     pub auto: bool,
-    /// Na het oplossen is een herstart van de computer nodig.
+    /// After solving it a restart of the computer is needed.
     pub needs_reboot: bool,
 }
 
 // ---------------------------------------------------------------------------
-// Scripts (ook gebruikt door de installers)
+// Scripts (also used by the installers)
 // ---------------------------------------------------------------------------
 
-/// Linux: als root uitvoeren. Ook het postinst-script van het .deb-pakket.
-/// Argument `--postinst`: geen apt-get (dpkg houdt dan de lock vast).
+/// Linux: run as root. Also the postinst script of the .deb package.
+/// Argument `--postinst`: no apt-get (dpkg then holds the lock).
 pub const LINUX_SETUP: &str = include_str!("../scripts/linux-setup.sh");
 
-/// Linux: netwerkbrug maken met een bekabelde netwerkkaart (NetworkManager).
-/// Argumenten: <netwerkkaart> <brugnaam>. Het IP-adres verhuist mee naar de brug.
+/// Linux: create a network bridge with a wired network card (NetworkManager).
+/// Arguments: <network card> <bridge name>. The IP address moves along to the bridge.
 pub const LINUX_BRIDGE: &str = include_str!("../scripts/linux-bridge.sh");
 
-/// Windows: als beheerder (installer of UAC). Argument 1: pad naar het
-/// TAP-installatieprogramma dat met YorVM meegeleverd wordt.
+/// Windows: as administrator (installer or UAC). Argument 1: path to the
+/// TAP installer that ships with YorVM.
 pub const WINDOWS_SETUP: &str = include_str!("../scripts/windows-setup.ps1");
 
-/// Windows: TAP-adapter voor één VM-netwerkkaart maken (als die nog niet
-/// bestaat) en in een netwerkbrug zetten met de echte netwerkkaart.
-/// `netsh bridge create/add` bestaat sinds Windows 11 22H2 (update sept. 2023).
+/// Windows: create a TAP adapter for one VM network card (if it does not
+/// exist yet) and put it in a network bridge with the real network card.
+/// `netsh bridge create/add` exists since Windows 11 22H2 (update Sept. 2023).
 pub const WINDOWS_BRIDGE: &str = include_str!("../scripts/windows-bridge.ps1");
 
-/// Windows: haalt de TAP-adapters en de echte netwerkkaart weer uit de
-/// netwerkbrug. Anders blijft de wifi- of netwerkkaart van de computer
-/// overbrugd en kan het NAT-internet van andere VM's verstoord raken.
+/// Windows: takes the TAP adapters and the real network card out of the
+/// network bridge again. Otherwise the wifi or network card of the computer stays
+/// bridged and the NAT internet of other VMs can be disturbed.
 pub const WINDOWS_UNBRIDGE: &str = include_str!("../scripts/windows-unbridge.ps1");
 
-/// Snelle controle zonder beheerdersrechten: is de bridged-adapter klaar?
+/// Quick check without administrator rights: is the bridged adapter ready?
 const WINDOWS_BRIDGE_CHECK: &str = r#"param([string]$Tap)
 $b = Get-NetAdapterBinding -Name $Tap -ComponentID ms_bridge -ErrorAction SilentlyContinue
 if ($b -and $b.Enabled) { exit 0 } else { exit 1 }
 "#;
 
-/// macOS: socket_vmnet als systeemdienst voor één netwerkkaart (bridged).
-/// Argumenten: <socket_vmnet> <netwerkkaart>. Draait als root (via osascript).
+/// macOS: socket_vmnet as a system service for one network card (bridged).
+/// Arguments: <socket_vmnet> <network card>. Runs as root (via osascript).
 pub const MACOS_VMNET: &str = include_str!("../scripts/macos-vmnet.sh");
 
 // ---------------------------------------------------------------------------
 // Namen
 // ---------------------------------------------------------------------------
 
-/// Naam van de TAP-adapter voor een VM-netwerkkaart op Windows.
+/// Name of the TAP adapter for a VM network card on Windows.
 pub fn windows_tap_name(vm_id: &str, nic: usize) -> String {
     format!("YorVM {vm_id} {}", nic + 1)
 }
 
-/// Linux: brug die YorVM maakt voor een bekabelde netwerkkaart (max. 15 tekens).
+/// Linux: bridge that YorVM makes for a wired network card (at most 15 characters).
 pub fn linux_bridge_name(dev: &str) -> String {
     format!("yb-{}", &dev[..dev.len().min(12)])
 }
 
-/// macOS: socket van de socket_vmnet-dienst voor een netwerkkaart.
+/// macOS: socket of the socket_vmnet service for a network card.
 pub fn macos_vmnet_socket(ifname: &str) -> String {
     format!("/var/run/yorvm/vmnet.{ifname}.sock")
 }
 
-/// Waar QEMU echt aan moet hangen voor `NetMode::Bridged(value)`.
+/// What QEMU really has to attach to for `NetMode::Bridged(value)`.
 pub fn bridge_target(os: HostOs, vm_id: &str, nic: usize, value: &str) -> String {
     match os {
         HostOs::Windows => windows_tap_name(vm_id, nic),
@@ -133,7 +133,7 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// Voer een script uit met beheerdersrechten (één toestemmingsvenster).
+/// Run a script with administrator rights (one permission window).
 fn run_elevated(os: HostOs, script: &Path, args: &[String]) -> Result<()> {
     let status = match os {
         HostOs::Windows => {
@@ -154,7 +154,7 @@ fn run_elevated(os: HostOs, script: &Path, args: &[String]) -> Result<()> {
                 .collect::<Vec<_>>()
                 .join(" ");
             let apple = format!(
-                "do shell script \"{}\" with prompt \"YorVM wil het netwerk voor je virtuele machines instellen.\" with administrator privileges",
+                "do shell script \"{}\" with prompt \"YorVM wants to set up the network for your virtual machines.\" with administrator privileges",
                 line.replace('\\', "\\\\").replace('"', "\\\"")
             );
             background_cmd("osascript").args(["-e", &apple]).status()?
@@ -170,18 +170,18 @@ fn run_elevated(os: HostOs, script: &Path, args: &[String]) -> Result<()> {
         Ok(())
     } else {
         Err(Error::Invalid(format!(
-            "de instelling werd niet uitgevoerd ({status}). Gaf je toestemming in het venster van je systeem?"
+            "the setting was not applied ({status}). Did you give permission in your system's window?"
         )))
     }
 }
 
-/// Voer een (meegeleverd) script uit met beheerdersrechten.
+/// Run a (bundled) script with administrator rights.
 pub fn run_script_elevated(os: HostOs, name: &str, body: &str, args: &[String]) -> Result<()> {
     let script = temp_script(name, body)?;
     run_elevated(os, &script, args)
 }
 
-/// Zelf meegeleverde onderdelen naast de app (Windows: naast YorVM.exe,
+/// Own bundled parts next to the app (Windows: next to YorVM.exe,
 /// macOS: Contents/Resources).
 fn bundled(rel: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -193,20 +193,20 @@ fn bundled(rel: &str) -> Option<PathBuf> {
 // Bridged via wifi (Linux)
 // ---------------------------------------------------------------------------
 
-/// Geïnstalleerd hulpprogramma (met alleen CAP_NET_RAW).
+/// Installed helper (with only CAP_NET_RAW).
 pub fn wifibridge_path() -> PathBuf {
     PathBuf::from("/usr/local/libexec/yorvm/yorvm-wifibridge")
 }
 
-/// Meegeleverd hulpprogramma naast YorVM (of naast de CLI tijdens ontwikkeling).
+/// Bundled helper next to YorVM (or next to the CLI during development).
 fn wifibridge_source() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let p = exe.parent()?.join("yorvm-wifibridge");
     p.is_file().then_some(p)
 }
 
-/// Is een netwerkkaart wifi? (`YORVM_WIFI_IFACES=a,b` dwingt dat af, voor
-/// tests en voor wifi-kaarten waarvan de driver zich niet als wifi meldt.)
+/// Is a network card wifi? (`YORVM_WIFI_IFACES=a,b` forces that, for
+/// tests and for wifi cards whose driver does not report itself as wifi.)
 pub fn is_wifi(iface: &str) -> bool {
     if std::env::var("YORVM_WIFI_IFACES").is_ok_and(|v| v.split(',').any(|x| x.trim() == iface)) {
         return true;
@@ -215,7 +215,7 @@ pub fn is_wifi(iface: &str) -> bool {
     p.join("wireless").exists() || p.join("phy80211").exists()
 }
 
-/// Heeft het geïnstalleerde hulpprogramma de juiste versie en het recht CAP_NET_RAW?
+/// Does the installed helper have the right version and the CAP_NET_RAW right?
 pub fn wifibridge_ready() -> bool {
     let p = wifibridge_path();
     let version_ok = background_cmd(&p)
@@ -249,12 +249,12 @@ fn tapinstall() -> PathBuf {
     pf.join(r"TAP-Windows\bin\tapinstall.exe")
 }
 
-/// Werkt WHPX echt (feature aan én computer herstart)? Kort een lege QEMU starten.
+/// Does WHPX really work (feature on and computer restarted)? Briefly start an empty QEMU.
 fn whpx_works(loc: &QemuLocator, host: &HostInfo) -> bool {
     let arch = host.arch.unwrap_or(Arch::X86_64);
     let Ok(bin) = loc.system(arch) else { return false };
-    // Niet "-machine none": WHPX op x86 vereist een x86-machine en QEMU
-    // crasht dan (0xC0000409). Een gepauzeerde machine (-S) voert niets uit.
+    // Not "-machine none": WHPX on x86 requires an x86 machine and QEMU
+    // then crashes (0xC0000409). A paused machine (-S) executes nothing.
     let mut cmd = background_cmd(bin);
     if let Some(d) = loc.data_dir() {
         cmd.arg("-L").arg(d);
@@ -298,7 +298,7 @@ fn walk_first_file(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Alle controles voor deze computer.
+/// All checks for this computer.
 pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
     let mut out = Vec::new();
     match host.os {
@@ -312,14 +312,14 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 title: "Hardwareversnelling (Windows Hypervisor Platform)".into(),
                 ok: works,
                 detail: match (installed, works) {
-                    (_, true) => "Actief: VM's draaien op volle snelheid.".into(),
-                    (true, false) => "Aangezet, maar nog niet actief: herstart je computer.".into(),
-                    (false, _) => "Staat uit: VM's draaien dan via trage emulatie.".into(),
+                    (_, true) => "Active: VMs run at full speed.".into(),
+                    (true, false) => "Turned on, but not active yet: restart your computer.".into(),
+                    (false, _) => "Off: VMs then run through slow emulation.".into(),
                 },
                 auto: !installed,
                 needs_reboot: true,
             });
-            // USB: UsbDk (x64) of usbipd-win (ARM64, of x64 zonder UsbDk).
+            // USB: UsbDk (x64) or usbipd-win (ARM64, or x64 without UsbDk).
             let dk = crate::usbredir::usbdk_installed();
             let ip = crate::usbip::usbipd_installed();
             let runs = ip && crate::usbip::usbipd_running();
@@ -328,10 +328,10 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 title: "USB-doorgifte".into(),
                 ok: dk || runs,
                 detail: match (dk, ip, runs) {
-                    (true, _, _) => "Klaar (UsbDk): apparaten worden uitgeleend en komen vanzelf terug.".into(),
-                    (false, true, true) => "Klaar (usbipd-win): apparaten worden uitgeleend en komen vanzelf terug.".into(),
-                    (false, true, false) => "usbipd-win is geïnstalleerd, maar de dienst draait niet: herstart je computer.".into(),
-                    _ => "Nog niet geïnstalleerd.".into(),
+                    (true, _, _) => "Ready (UsbDk): devices are lent and come back by themselves.".into(),
+                    (false, true, true) => "Ready (usbipd-win): devices are lent and come back by themselves.".into(),
+                    (false, true, false) => "usbipd-win is installed, but the service is not running: restart your computer.".into(),
+                    _ => "Not installed yet.".into(),
                 },
                 auto: !dk && !ip && (bundled(r"drivers\UsbDk_x64.msi").is_some() || bundled(r"drivers\usbipd-win.msi").is_some()),
                 needs_reboot: ip && !runs,
@@ -341,37 +341,37 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 key: "tap",
                 title: "Bridged netwerk (TAP-driver)".into(),
                 ok: tap,
-                detail: if tap { "Geïnstalleerd.".into() } else { "Nog niet geïnstalleerd.".into() },
+                detail: if tap { "Installed.".into() } else { "Not installed yet.".into() },
                 auto: !tap && bundled(r"drivers\tap-windows.exe").is_some(),
                 needs_reboot: false,
             });
         }
         HostOs::Linux => {
             let q = loc.img().is_ok() && loc.system(host.arch.unwrap_or(Arch::X86_64)).is_ok();
-            out.push(Check { key: "qemu", title: "QEMU".into(), ok: q, detail: if q { "Geïnstalleerd.".into() } else { "Ontbreekt: zonder QEMU kan YorVM geen VM's starten.".into() }, auto: !q, needs_reboot: false });
+            out.push(Check { key: "qemu", title: "QEMU".into(), ok: q, detail: if q { "Installed.".into() } else { "Missing: without QEMU YorVM cannot start VMs.".into() }, auto: !q, needs_reboot: false });
             let kvm = Path::new("/dev/kvm");
-            // Zonder /dev/kvm kan YorVM het niet zelf oplossen, maar de gebruiker
-            // moet het wel weten (BIOS): dus niet als in orde tonen.
+            // Without /dev/kvm YorVM cannot solve it itself, but the user
+            // must know it (BIOS): so do not show it as OK.
             let kvm_ok = kvm.exists() && writable(kvm);
             out.push(Check {
                 key: "kvm",
                 title: "Hardwareversnelling (KVM)".into(),
                 ok: kvm_ok,
                 detail: if !kvm.exists() {
-                    "Geen /dev/kvm: zet virtualisatie (VT-x/AMD-V) aan in het BIOS.".into()
+                    "No /dev/kvm: turn on virtualisation (VT-x/AMD-V) in the BIOS.".into()
                 } else if kvm_ok {
                     "Actief.".into()
                 } else {
-                    "Geen toegang tot /dev/kvm.".into()
+                    "No access to /dev/kvm.".into()
                 },
                 auto: kvm.exists() && !kvm_ok,
                 needs_reboot: false,
             });
             let usb = linux_usb_ok();
-            out.push(Check { key: "usb", title: "USB-doorgifte".into(), ok: usb, detail: if usb { "Toegestaan.".into() } else { "Nog geen toegang tot USB-apparaten.".into() }, auto: !usb, needs_reboot: false });
+            out.push(Check { key: "usb", title: "USB-doorgifte".into(), ok: usb, detail: if usb { "Allowed.".into() } else { "No access to USB devices yet.".into() }, auto: !usb, needs_reboot: false });
             let conf = std::fs::read_to_string("/etc/qemu/bridge.conf").unwrap_or_default();
             let br = conf.lines().any(|l| l.trim() == "allow all");
-            out.push(Check { key: "bridge", title: "Bridged netwerk".into(), ok: br, detail: if br { "Toegestaan.".into() } else { "QEMU mag nog geen VM's aan een brug hangen.".into() }, auto: !br, needs_reboot: false });
+            out.push(Check { key: "bridge", title: "Bridged netwerk".into(), ok: br, detail: if br { "Allowed.".into() } else { "QEMU may not attach VMs to a bridge yet.".into() }, auto: !br, needs_reboot: false });
             let has_wifi = std::fs::read_dir("/sys/class/net")
                 .map(|rd| rd.flatten().any(|e| is_wifi(&e.file_name().to_string_lossy())))
                 .unwrap_or(false);
@@ -381,7 +381,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                     key: "wifibridge",
                     title: "Bridged netwerk via wifi".into(),
                     ok: wb,
-                    detail: if wb { "Klaar.".into() } else { "Hulpprogramma nog niet ingesteld.".into() },
+                    detail: if wb { "Ready.".into() } else { "Helper not set up yet.".into() },
                     auto: !wb && (wifibridge_source().is_some() || Path::new("/usr/bin/yorvm-wifibridge").exists()),
                     needs_reboot: false,
                 });
@@ -392,7 +392,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 key: "swtpm",
                 title: "Virtuele TPM (Windows 11)".into(),
                 ok: tpm,
-                detail: if sw { "Geïnstalleerd (swtpm).".into() } else if tpm { "Klaar (ingebouwde TPM van YorVM).".into() } else { "swtpm ontbreekt (Windows 11 installeert dan via een omweg).".into() },
+                detail: if sw { "Installed (swtpm).".into() } else if tpm { "Ready (built-in TPM of YorVM).".into() } else { "swtpm is missing (Windows 11 then installs via a workaround).".into() },
                 auto: !tpm,
                 needs_reboot: false,
             });
@@ -403,7 +403,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 key: "vmnet",
                 title: "Bridged netwerk (socket_vmnet)".into(),
                 ok: vmnet,
-                detail: if vmnet { "Klaar: YorVM zet de dienst per netwerkkaart op zodra je bridged kiest.".into() } else { "socket_vmnet ontbreekt in deze build.".into() },
+                detail: if vmnet { "Ready: YorVM starts the service per network card as soon as you choose bridged.".into() } else { "socket_vmnet is missing in this build.".into() },
                 auto: false,
                 needs_reboot: false,
             });
@@ -419,7 +419,7 @@ fn vmnet_binary(loc: &QemuLocator) -> Option<PathBuf> {
         .or_else(|| ["/opt/homebrew/opt/socket_vmnet/bin/socket_vmnet", "/usr/local/opt/socket_vmnet/bin/socket_vmnet"].iter().map(PathBuf::from).find(|p| p.is_file()))
 }
 
-/// Los alles op wat automatisch kan (één toestemmingsvenster).
+/// Solve everything that can be done automatically (one permission window).
 pub fn fix(host: &HostInfo) -> Result<()> {
     match host.os {
         HostOs::Windows => {
@@ -429,7 +429,7 @@ pub fn fix(host: &HostInfo) -> Result<()> {
             let usbipd = bundled(r"drivers\usbipd-win.msi").map(|p| p.display().to_string()).unwrap_or_default();
             let args = ["-TapInstaller".into(), tap, "-UsbDkMsi".into(), usbdk, "-UsbipdMsi".into(), usbipd];
             match run_elevated(host.os, &script, &args) {
-                // 3010: gelukt, herstart nodig (WHPX); de app meldt dat zelf.
+                // 3010: succeeded, restart needed (WHPX); the app reports that itself.
                 Err(e) if e.to_string().contains("3010") => Ok(()),
                 other => other,
             }
@@ -443,9 +443,9 @@ pub fn fix(host: &HostInfo) -> Result<()> {
     }
 }
 
-/// Windows: ruim de netwerkbrug op nadat de laatste overbrugde VM stopte.
-/// `taps` zijn de namen van de TAP-adapters van deze VM, `phys` de echte
-/// netwerkkaarten die overbrugd werden. Vraagt een toestemmingsvenster.
+/// Windows: clean up the network bridge after the last bridged VM stopped.
+/// `taps` are the names of the TAP adapters of this VM, `phys` the real
+/// network cards that were bridged. Asks for a permission window.
 pub fn release_windows_bridge(taps: &[String], phys: &[String]) -> Result<()> {
     if taps.is_empty() || phys.is_empty() {
         return Ok(());
@@ -462,8 +462,8 @@ pub fn release_windows_bridge(taps: &[String], phys: &[String]) -> Result<()> {
     res
 }
 
-/// Zorg dat bridged netwerk voor deze VM-kaart klaar is; vraagt alleen
-/// toestemming als er echt iets ingesteld moet worden.
+/// Make sure bridged networking is ready for this VM card; asks only
+/// permission if something really has to be set up.
 pub fn ensure_bridge(host: &HostInfo, loc: &QemuLocator, vm_id: &str, nic: usize, value: &str) -> Result<()> {
     match host.os {
         HostOs::Windows => {
@@ -496,14 +496,14 @@ pub fn ensure_bridge(host: &HostInfo, loc: &QemuLocator, vm_id: &str, nic: usize
                 return Ok(());
             }
             if is_wifi(value) {
-                // Wifi: geen brug, maar de wifi-bridge met MAC-vertaling.
+                // Wifi: no bridge, but the wifi bridge with MAC translation.
                 if !wifibridge_ready() {
                     fix(host)?;
                 }
                 return if wifibridge_ready() {
                     Ok(())
                 } else {
-                    Err(Error::Invalid("het hulpprogramma voor bridged via wifi kon niet ingesteld worden".into()))
+                    Err(Error::Invalid("the helper for bridged over wifi could not be set up".into()))
                 };
             }
             let script = temp_script("yorvm-bridge.sh", LINUX_BRIDGE)?;
@@ -513,19 +513,19 @@ pub fn ensure_bridge(host: &HostInfo, loc: &QemuLocator, vm_id: &str, nic: usize
             if value.starts_with('/') || Path::new(&macos_vmnet_socket(value)).exists() {
                 return Ok(());
             }
-            let bin = vmnet_binary(loc).ok_or_else(|| Error::Invalid("socket_vmnet ontbreekt in deze build van YorVM".into()))?;
+            let bin = vmnet_binary(loc).ok_or_else(|| Error::Invalid("socket_vmnet is missing in this build of YorVM".into()))?;
             let script = temp_script("yorvm-vmnet.sh", MACOS_VMNET)?;
             run_elevated(host.os, &script, &[bin.display().to_string(), value.into()])?;
-            // De dienst maakt de socket even later aan.
+            // The service creates the socket a little later.
             for _ in 0..30 {
                 if Path::new(&macos_vmnet_socket(value)).exists() {
                     return Ok(());
                 }
                 std::thread::sleep(std::time::Duration::from_millis(200));
             }
-            Err(Error::Invalid("de bridged-dienst startte niet; zie Console.app (socket_vmnet)".into()))
+            Err(Error::Invalid("the bridged service did not start; see Console.app (socket_vmnet)".into()))
         }
-        _ => Err(Error::Invalid("bridged netwerk wordt op dit systeem niet ondersteund".into())),
+        _ => Err(Error::Invalid("bridged networking is not supported on this system".into())),
     }
 }
 
@@ -536,7 +536,7 @@ mod tests {
         assert!(WINDOWS_UNBRIDGE.contains("param([string]$Phys, [string]$Taps)"));
         assert!(WINDOWS_UNBRIDGE.contains("netsh bridge destroy $guid"));
         assert!(WINDOWS_UNBRIDGE.contains("Disable-NetAdapterBinding"));
-        // geen taken zonder dat er een brug is: leeg = niets doen
+        // no tasks without a bridge: empty = do nothing
         assert!(release_windows_bridge(&[], &["Wi-Fi".to_string()]).is_ok());
         assert!(release_windows_bridge(&["YorVM x 1".to_string()], &[]).is_ok());
     }
@@ -559,7 +559,7 @@ mod tests {
         assert_eq!(sh_quote("a'b"), r"'a'\''b'");
     }
 
-    /// Het Linux-script echt uitvoeren, in een nep-root (alleen paden omgebogen).
+    /// Really run the Linux script, in a fake root (only paths redirected).
     #[cfg(unix)]
     #[test]
     fn linux_setup_script_is_valid_shell() {
@@ -582,7 +582,7 @@ mod tests {
         let rules = std::fs::read_to_string(root.join("etc/udev/rules.d/70-yorvm.rules")).unwrap();
         assert!(rules.contains(r#"KERNEL=="kvm", TAG+="uaccess""#));
         let conf = std::fs::read_to_string(root.join("etc/qemu/bridge.conf")).unwrap();
-        assert_eq!(conf.matches("allow all").count(), 1, "niet dubbel bij opnieuw uitvoeren");
+        assert_eq!(conf.matches("allow all").count(), 1, "not doubled when run again");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
