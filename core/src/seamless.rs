@@ -1,17 +1,17 @@
-//! Seamless-modus: losse vensters van de VM tussen je eigen vensters.
+//! Seamless mode: loose windows of the VM between your own windows.
 //!
-//! Een agent in de guest (Windows: PowerShell met user32, Linux/X11: een
-//! shell-script met xprop) schrijft elke 100 ms een regel JSON naar de
-//! virtio-poort `org.yorvm.seamless.0`:
+//! An agent in the guest (Windows: PowerShell with user32, Linux/X11: a
+//! shell script with xprop) writes one line of JSON every 100 ms to the
+//! virtio port `org.yorvm.seamless.0`:
 //!
 //! `{"w":[{"id":123,"x":10,"y":20,"w":800,"h":600,"t":"Kladblok"}, ...]}`
 //!
-//! van boven naar onder (z-volgorde). QEMU geeft die poort door aan een
-//! TCP-socket op 127.0.0.1; YorVM leest die hier en de app toont per guest-venster
-//! een eigen venster met alleen dat stuk van het scherm.
+//! from top to bottom (z-order). QEMU passes that port on to a TCP socket on
+//! 127.0.0.1; YorVM reads it here and the app shows, per guest window, its own
+//! window with only that part of the screen.
 //!
-//! Wat uit de guest komt is onbetrouwbaar: regels zijn begrensd (64 KiB, 64
-//! vensters, titels 200 tekens, coördinaten binnen ±32768).
+//! What comes from the guest is untrusted: lines are limited (64 KiB, 64
+//! windows, titles 200 characters, coordinates within ±32768).
 
 use std::io::{BufRead, BufReader, Read};
 use std::sync::{Arc, Mutex};
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-/// Naam van de virtio-poort in de guest.
+/// Name of the virtio port in the guest.
 pub const PORT_NAME: &str = "org.yorvm.seamless.0";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -31,10 +31,10 @@ pub struct GuestWindow {
     pub h: u32,
     #[serde(default, rename = "t")]
     pub title: String,
-    /// Hoofdvenster waar dit venster bij hoort (dialoog, menu); 0 = zelf een hoofdvenster.
+    /// Main window this window belongs to (dialog, menu); 0 = a main window itself.
     #[serde(default, rename = "o")]
     pub owner: u64,
-    /// 1 = geen gewoon programmavenster (dialoog, menu, taakbalk): niet los te trekken.
+    /// 1 = not a normal program window (dialog, menu, taskbar): cannot be torn off.
     #[serde(default, rename = "p")]
     pub popup: u8,
 }
@@ -47,7 +47,7 @@ struct Line {
 const MAX_WINDOWS: usize = 256;
 const MAX_LINE: usize = 256 * 1024;
 
-/// Een regel van de agent controleren en opschonen.
+/// Check and clean a line from the agent.
 pub fn parse_line(line: &str) -> Option<Vec<GuestWindow>> {
     if line.len() > MAX_LINE {
         return None;
@@ -70,14 +70,14 @@ pub fn parse_line(line: &str) -> Option<Vec<GuestWindow>> {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct State {
-    /// Agent gevonden en de laatste regel is recent (minder dan 3 s oud).
+    /// Agent found and the last line is recent (less than 3 s old).
     pub active: bool,
     pub windows: Vec<GuestWindow>,
 }
 
-/// Leest de seamless-socket van één VM op de achtergrond. Hetzelfde kanaal
-/// werkt ook de andere kant op: YorVM stuurt de schermindeling (uitbreiden,
-/// dupliceren, uit) naar de agent, bij elke (her)verbinding en bij elke wijziging.
+/// Reads the seamless socket of one VM in the background. The same channel
+/// also works the other way: YorVM sends the screen layout (extend,
+/// duplicate, off) to the agent, at every (re)connect and on every change.
 pub struct Watcher {
     shared: Arc<Mutex<(Option<Instant>, Vec<GuestWindow>)>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
@@ -128,7 +128,7 @@ impl Watcher {
         Watcher { shared, stop, out }
     }
 
-    /// Een regel naar de agent sturen (en onthouden voor een volgende verbinding).
+    /// Send a line to the agent (and remember it for the next connection).
     pub fn send(&self, msg: &str) {
         let mut g = self.out.lock().unwrap();
         g.1 = Some(msg.to_string());
