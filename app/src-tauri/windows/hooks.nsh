@@ -1,17 +1,17 @@
-; YorVM: extra stappen in de Windows-installer (NSIS), met de beheerdersrechten
-; die de installer toch al heeft. Zo hoeft de gebruiker niets apart te doen.
-;  - Windows Hypervisor Platform aanzetten (WHPX: VM's op volle snelheid)
-;  - TAP-driver van OpenVPN installeren (bridged netwerk)
-;  - UsbDk van Red Hat installeren (USB-apparaten uitlenen aan VM's, x64)
-;  - usbipd-win installeren waar UsbDk niet bestaat (USB op Windows ARM64)
-; Zelfde script als de knop "Nu regelen" in de app: core/scripts/windows-setup.ps1
-;  - Draaiende onderdelen van YorVM (QEMU, yorvm-tpm, usbredirect) afsluiten
-;    voor het installeren en verwijderen; de app zelf sluit het Tauri-sjabloon af.
+; YorVM: extra steps in the Windows installer (NSIS), with the administrator rights
+; the installer already has. That way the user does not have to do anything separately.
+;  - Turn on Windows Hypervisor Platform (WHPX: VMs at full speed)
+;  - Install the TAP driver of OpenVPN (bridged network)
+;  - Install UsbDk of Red Hat (lend USB devices to VMs, x64)
+;  - Install usbipd-win where UsbDk does not exist (USB on Windows ARM64)
+; Same script as the "Set up now" button in the app: core/scripts/windows-setup.ps1
+;  - Stop the running parts of YorVM (QEMU, yorvm-tpm, usbredirect)
+;    before installing and removing; the app itself is closed by the Tauri template.
 
-; Sluit de onderdelen af die YorVM zelf start en die bestanden in de
-; programmamap vasthouden. Draait er nog een VM, dan vraagt de installer eerst
-; (hard afsluiten is als de stroom laten uitvallen). Zonder scherm (stil of
-; passief, zoals de updater) breekt hij liever af dan een VM af te kappen.
+; Stop the parts that YorVM itself starts and that hold files in the
+; program folder. If a VM still runs, the installer asks first
+; (a forced stop is like a power cut). Without a screen (silent or
+; passive, like the updater) it aborts rather than cut off a VM.
 !macro YORVM_STOP_HELPERS
   !define YorvmUid ${__LINE__}
   nsExec::Exec `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if (Get-Process -Name 'qemu-system-*' -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }"`
@@ -21,13 +21,13 @@
     ${If} $PassiveMode = 1
       Goto yorvm_refuse_${YorvmUid}
     ${EndIf}
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Er draaien nog virtuele machines van YorVM.$\n$\nAls je doorgaat worden ze direct afgesloten, alsof de stroom uitvalt. Wat in de VM niet is opgeslagen, gaat verloren.$\n$\nKlik op Annuleren, sluit de VM's eerst af via Windows in de VM en start dit programma daarna opnieuw." IDOK yorvm_stop_${YorvmUid}
-    Abort "Installatie gestopt: er draaien nog virtuele machines."
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "YorVM virtual machines are still running.$\n$\nIf you continue they are shut down straight away, as if the power failed. Anything not saved in the VM will be lost.$\n$\nClick Cancel, shut the VMs down first via Windows in the VM and then start this program again." IDOK yorvm_stop_${YorvmUid}
+    Abort "Installation stopped: virtual machines are still running."
     yorvm_refuse_${YorvmUid}:
-      Abort "Installatie gestopt: er draaien nog virtuele machines van YorVM. Sluit ze eerst af."
+      Abort "Installation stopped: YorVM virtual machines are still running. Shut them down first."
   ${EndIf}
   yorvm_stop_${YorvmUid}:
-  DetailPrint "YorVM: draaiende onderdelen afsluiten..."
+  DetailPrint "YorVM: stopping running parts..."
   nsExec::Exec `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'qemu-system-*','yorvm-tpm','usbredirect' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 800"`
   Pop $0
   !undef YorvmUid
@@ -42,10 +42,10 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  DetailPrint "YorVM: hardwareversnelling en netwerkdriver instellen..."
+  DetailPrint "YorVM: setting up hardware acceleration and network driver..."
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\setup\windows-setup.ps1" -TapInstaller "$INSTDIR\drivers\tap-windows.exe" -UsbDkMsi "$INSTDIR\drivers\UsbDk_x64.msi" -UsbipdMsi "$INSTDIR\drivers\usbipd-win.msi"'
   Pop $0
-  ; 3010 = gelukt, maar Windows moet herstarten (WHPX)
+  ; 3010 = succeeded, but Windows must restart (WHPX)
   StrCmp $0 "3010" 0 +2
     SetRebootFlag true
 !macroend
