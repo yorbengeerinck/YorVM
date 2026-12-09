@@ -6,7 +6,7 @@ license = "LicenseRef-PolyForm-Strict-1.0.0"
 publish = false
 
 [dependencies]
-dav-server = { version = "0.11", default-features = false, features = ["localfs"] }
+dav-server = { version = "0.12", default-features = false, features = ["localfs"] }
 dirs = "7.0.0"
 getrandom = "0.4"
 bytes = "1"
