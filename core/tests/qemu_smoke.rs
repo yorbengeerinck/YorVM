@@ -1,4 +1,4 @@
-//! Echte end-to-end tests met QEMU. Worden overgeslagen als QEMU (of OVMF/swtpm)
+//! Real end-to-end tests with QEMU. Skipped when QEMU (or OVMF/swtpm)
 //! niet geïnstalleerd is. Draaien: cargo test --test qemu_smoke -- --nocapture
 
 use std::io::{Read, Write};
@@ -21,7 +21,7 @@ fn have_qemu(loc: &QemuLocator) -> bool {
 fn create_start_snapshot_stop() {
     let loc = QemuLocator::default();
     if !have_qemu(&loc) {
-        eprintln!("QEMU niet gevonden, test overgeslagen");
+        eprintln!("QEMU not found, test skipped");
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -35,16 +35,16 @@ fn create_start_snapshot_stop() {
     store.offline_snapshot(&vm.id, "create", "leeg", &loc).unwrap();
 
     let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
-    // Accelerator wordt echt uitgelezen bij QEMU.
+    // The accelerator is really read from QEMU.
     let accel = r.info.accelerator.clone().unwrap();
     eprintln!("accelerator: {accel}");
     assert!(["kvm", "tcg", "hvf", "whpx", "nvmm"].contains(&accel.as_str()));
 
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     assert_eq!(q.status().unwrap(), "running");
-    // Met WHPX: snapshot van alleen de schijf (QEMU kan daar geen geheugen bewaren).
-    // Onder TCG (CI-runner) sluit QEMU de QMP-verbinding bij een live snapshot: dan overslaan.
-    // shortcut: live snapshot alleen testen met KVM/WHPX/HVF, upgraden als de CI een werkende QEMU krijgt.
+    // With WHPX: snapshot of the disk only (QEMU cannot keep memory there).
+    // Under TCG (CI runner) QEMU closes the QMP connection on a live snapshot: skip then.
+    // shortcut: only test live snapshot with KVM/WHPX/HVF, upgrade when the CI gets a working QEMU.
     let live = accel != "tcg";
     if live {
         let with_memory = q.save_snapshot_live("live-1").unwrap();
@@ -65,7 +65,7 @@ fn create_start_snapshot_stop() {
 fn windows11_with_swtpm_secure_boot_and_in_app_display() {
     let loc = QemuLocator::default();
     if !have_qemu(&loc) || loc.swtpm().is_none() || loc.uefi(Arch::X86_64, true).is_none() {
-        eprintln!("QEMU/swtpm/OVMF niet compleet, test overgeslagen");
+        eprintln!("QEMU/swtpm/OVMF not complete, test skipped");
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -89,7 +89,7 @@ fn windows11_with_swtpm_secure_boot_and_in_app_display() {
     assert_eq!(tpm[0]["model"], "tpm-tis");
     assert_eq!(tpm[0]["options"]["type"], "emulator");
 
-    // VNC-websocket luistert en spreekt het RFB-protocol (na HTTP-upgrade)
+    // VNC websocket listens and speaks the RFB protocol (after HTTP upgrade)
     let vnc = r.info.vnc.clone().unwrap();
     assert_eq!(vnc.password.len(), 8);
     let mut s = TcpStream::connect(("127.0.0.1", vnc.ws_port)).unwrap();
@@ -99,7 +99,7 @@ fn windows11_with_swtpm_secure_boot_and_in_app_display() {
     let resp = String::from_utf8_lossy(&buf[..n]);
     assert!(resp.starts_with("HTTP/1.1 101"), "{resp}");
 
-    // NVRAM- en TPM-staat bewaard per VM
+    // NVRAM and TPM state kept per VM
     let files = launch::vm_files(&store, &vm.id);
     assert!(files.iter().any(|f| f.ends_with("efivars-secure.fd")));
     assert!(store.vm_dir(&vm.id).join("tpm").is_dir());
@@ -108,10 +108,10 @@ fn windows11_with_swtpm_secure_boot_and_in_app_display() {
     r.qemu.wait().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(!r.alive());
-    assert!(matches!(r.swtpm.as_mut().unwrap().try_wait(), Ok(Some(_))), "swtpm moet mee stoppen");
+    assert!(matches!(r.swtpm.as_mut().unwrap().try_wait(), Ok(Some(_))), "swtpm must stop along");
 }
 
-/// Alleen op Linux/macOS: gebruikt symlinks en /usr/share/qemu.
+/// Only on Linux/macOS: uses symlinks and /usr/share/qemu.
 #[cfg(unix)]
 #[test]
 fn windows11_without_swtpm_uses_setup_bypass() {
@@ -119,7 +119,7 @@ fn windows11_without_swtpm_uses_setup_bypass() {
     if !have_qemu(&full) || full.uefi(Arch::X86_64, true).is_none() {
         return;
     }
-    // Locator met alleen QEMU, zonder swtpm (zoals op Windows-hosts).
+    // Locator with only QEMU, without swtpm (like on Windows hosts).
     let bin = tempfile::tempdir().unwrap();
     for p in ["qemu-system-x86_64", "qemu-img"] {
         std::os::unix::fs::symlink(full.find(p).unwrap(), bin.path().join(p)).unwrap();
@@ -136,14 +136,14 @@ fn windows11_without_swtpm_uses_setup_bypass() {
     vm.iso = Some(Path::new("/dev/null").into()); // lege "ISO" volstaat om te starten
     let vm = store.create(vm, &loc).unwrap();
 
-    // Gewoon "Starten" (niet "vanaf ISO"): met een lege schijf start de
-    // firmware toch van de ISO, dus ook dan moet het antwoordbestand er zijn.
+    // Plain "Start" (not "from ISO"): with an empty disk the
+    // firmware still starts from the ISO, so the answer file must be there then too.
     let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, false, DisplayMode::Headless).unwrap();
     assert_eq!(r.info.tpm, TpmMode::Bypass);
     let xml = std::fs::read_to_string(store.vm_dir(&vm.id).join("unattend-bypass/autounattend.xml")).unwrap();
     assert!(xml.contains("BypassTPMCheck"));
 
-    // De antwoord-"USB-stick" is echt aan de VM gekoppeld.
+    // The answer "USB stick" is really attached to the VM.
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     let blocks = q.execute("query-block", None).unwrap();
     let names: Vec<_> = blocks.as_array().unwrap().iter().map(|b| b["device"].as_str().unwrap_or("").to_string()).collect();
@@ -152,8 +152,8 @@ fn windows11_without_swtpm_uses_setup_bypass() {
     r.qemu.wait().unwrap();
 }
 
-/// Simuleert een host die KVM verwacht maar niet krijgt (zoals WHPX dat uit
-/// staat op Windows): YorVM moet terugvallen op TCG en dat melden.
+/// Simulates a host that expects KVM but does not get it (like WHPX when it is off
+/// on Windows): YorVM must fall back to TCG and report that.
 #[test]
 fn falls_back_to_tcg_when_native_accel_is_refused() {
     let loc = QemuLocator::default();
@@ -175,7 +175,7 @@ fn falls_back_to_tcg_when_native_accel_is_refused() {
 }
 
 /// "Starten vanaf ISO" = één keer: na een reboot moet de geïnstalleerde schijf
-/// voor de ISO komen, anders start de installer telkens opnieuw.
+/// come before the ISO, otherwise the installer starts again every time.
 #[test]
 fn iso_boots_only_once_then_disk_after_reboot() {
     let loc = QemuLocator::default();
@@ -199,23 +199,23 @@ fn iso_boots_only_once_then_disk_after_reboot() {
             .as_i64()
             .unwrap()
     };
-    // Na de start staat de schijf (1) vóór de ISO (2) voor elke volgende boot
+    // After the start the disk (1) is before the ISO (2) for every next boot
     assert_eq!(get(&mut q, "yorvm-disk"), 1);
     assert_eq!(get(&mut q, "yorvm-cd"), 2);
-    // Een reboot sluit QEMU af en markeert de VM om opnieuw te starten
+    // A reboot shuts QEMU down and marks the VM to start again
     q.reset().unwrap();
     r.qemu.wait().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(200));
-    assert!(r.wants_restart(), "reboot moet een herstart aanvragen");
+    assert!(r.wants_restart(), "reboot must request a restart");
     assert!(std::fs::read_to_string(&r.log).unwrap().contains("qemu-system-x86_64"));
 
-    // Herstart zoals de app dat doet: nu zonder ISO -> eerst de schijf
+    // Restart like the app does: now without ISO -> the disk first
     let mut r2 = launch::start(&store, &loc, &HostInfo::detect(), &vm, false, DisplayMode::Headless).unwrap();
     let mut q2 = Qmp::connect(r2.info.qmp_port).unwrap();
     assert_eq!(q2.status().unwrap(), "running");
     assert_eq!(get(&mut q2, "yorvm-disk"), 1);
     assert_eq!(get(&mut q2, "yorvm-cd"), 2);
-    // Gewoon afsluiten (quit) vraagt geen herstart
+    // Simply quitting does not request a restart
     q2.quit().unwrap();
     r2.qemu.wait().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(200));

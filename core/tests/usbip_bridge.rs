@@ -1,7 +1,7 @@
-//! USB/IP-brug (Windows ARM64-pad) end-to-end: een nagebootst USB-toetsenbord
-//! achter een USB/IP-server (zoals usbipd-win), de brug van YorVM, en een echte
-//! QEMU met xHCI waarin de firmware (SeaBIOS) het apparaat opsomt,
-//! configureert en het toetsenbord blijft uitlezen.
+//! USB/IP bridge (Windows ARM64 path) end-to-end: a simulated USB keyboard
+//! behind a USB/IP server (like usbipd-win), the bridge of YorVM, and a real
+//! QEMU with xHCI in which the firmware (SeaBIOS) enumerates the device,
+//! configures it and keeps reading the keyboard.
 
 use std::collections::HashSet;
 use std::io::{Read, Write};
@@ -131,7 +131,7 @@ fn serve_urbs(s: TcpStream, log: Arc<Mutex<Log>>) {
         let mut out = vec![0u8; if dir == 0 { len as usize } else { 0 }];
         s.read_exact(&mut out).unwrap();
         if ep == 1 && dir == 1 {
-            // Toetsenbord: elke 20 ms een (leeg) rapport.
+            // Keyboard: an (empty) report every 20 ms.
             open.lock().unwrap().insert(seq);
             let (w, open, log) = (w.clone(), open.clone(), log.clone());
             std::thread::spawn(move || {
@@ -199,7 +199,7 @@ fn devlist_and_import_against_server() {
 #[test]
 fn qemu_enumerates_keyboard_through_usbip_bridge() {
     let Ok(qemu) = which("qemu-system-x86_64") else {
-        eprintln!("QEMU niet gevonden, test overgeslagen");
+        eprintln!("QEMU not found, test skipped");
         return;
     };
     let log = Arc::new(Mutex::new(Log::default()));
@@ -442,7 +442,7 @@ fn serve_stick(s: TcpStream, log: Arc<Mutex<Log>>) {
 #[test]
 fn qemu_boots_from_usb_stick_through_usbip_bridge() {
     let Ok(qemu) = which("qemu-system-x86_64") else {
-        eprintln!("QEMU niet gevonden, test overgeslagen");
+        eprintln!("QEMU not found, test skipped");
         return;
     };
     let dir = tempfile::tempdir().unwrap();

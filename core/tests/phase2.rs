@@ -1,7 +1,7 @@
-//! End-to-end tests van golf 2 met echte QEMU-processen: YorNet (switch +
+//! End-to-end tests of phase 2 with real QEMU processes: YorNet (switch +
 //! router + DHCP), versleutelde VM's, gedeelde mappen, USB-doorgifte,
 //! geluid, meerdere netwerkkaarten en automatische installatie.
-//! Worden overgeslagen als QEMU niet geïnstalleerd is.
+//! Skipped when QEMU is not installed.
 
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -18,7 +18,7 @@ use yorvm_core::yornet::{YorNetManager, YorNetStore};
 fn setup() -> Option<(QemuLocator, tempfile::TempDir, Store)> {
     let loc = QemuLocator::default();
     if loc.system(Arch::X86_64).is_err() || loc.img().is_err() {
-        eprintln!("QEMU niet gevonden, test overgeslagen");
+        eprintln!("QEMU not found, test skipped");
         return None;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -42,9 +42,9 @@ fn stop(r: &mut launch::RunningVm) {
     r.alive();
 }
 
-/// Twee lege VM's op YorNet8 (NAT). Zonder besturingssysteem probeert de BIOS
-/// via het netwerk op te starten (iPXE): dat vraagt een adres via DHCP. Komt
-/// dat aan, dan werken switch, router en DHCP samen, precies zoals voor een echte guest.
+/// Two empty VMs on YorNet8 (NAT). Without an operating system the BIOS tries
+/// to start via the network (iPXE): that asks for an address via DHCP. If that arrives,
+/// then switch, router and DHCP work together, exactly like for a real guest.
 #[test]
 fn yornet_two_vms_get_dhcp_addresses_through_switch_and_router() {
     let Some((loc, _dir, store)) = setup() else { return };
@@ -72,11 +72,11 @@ fn yornet_two_vms_get_dhcp_addresses_through_switch_and_router() {
     }
     eprintln!("YorNet8: {st:?}");
     assert!(st.running && st.router);
-    assert_eq!(st.connections, 3, "2 VM's + router op de switch");
-    let ips: Vec<_> = macs.iter().map(|m| *st.addresses.get(m).expect("VM kreeg geen adres via DHCP")).collect();
-    assert_ne!(ips[0], ips[1], "elke VM een eigen adres");
+    assert_eq!(st.connections, 3, "2 VMs + router on the switch");
+    let ips: Vec<_> = macs.iter().map(|m| *st.addresses.get(m).expect("VM got no address via DHCP")).collect();
+    assert_ne!(ips[0], ips[1], "every VM its own address");
     for ip in &ips {
-        assert!(net.contains(*ip) && *ip >= net.dhcp_start(), "{ip} uit het DHCP-bereik van {}", net.subnet);
+        assert!(net.contains(*ip) && *ip >= net.dhcp_start(), "{ip} from the DHCP range of {}", net.subnet);
     }
     for r in &mut running {
         stop(r);
@@ -99,11 +99,11 @@ fn encrypted_vm_starts_only_with_the_right_password() {
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     let blocks = q.execute("query-block", None).unwrap().to_string();
     assert!(blocks.contains("\"encrypted\":true"), "{blocks}");
-    // Het wachtwoordbestand is weg zodra de VM draait.
+    // The password file is gone as soon as the VM runs.
     let keys = std::fs::read_dir(store.vm_dir(&vm.id)).unwrap().flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with(".key-")).count();
     assert_eq!(keys, 0);
-    drop(q); // QEMU accepteert één QMP-verbinding tegelijk
+    drop(q); // QEMU accepts one QMP connection at a time
     stop(&mut r);
 }
 
@@ -113,7 +113,7 @@ fn shares_usb_sound_and_extra_nics_are_attached() {
     let host = HostInfo::detect();
     let shared = dir.path().join("gedeeld");
     std::fs::create_dir_all(&shared).unwrap();
-    std::fs::write(shared.join("lees-mij.txt"), "van de host").unwrap();
+    std::fs::write(shared.join("lees-mij.txt"), "from the host").unwrap();
     let mut vm = small("Alles");
     vm.shares = vec![SharedFolder { name: "docs".into(), path: shared.clone(), read_only: false }];
     vm.usb_devices = vec![UsbDevice { vendor_id: 0x1234, product_id: 0x5678, name: "test".into() }];
@@ -127,29 +127,29 @@ fn shares_usb_sound_and_extra_nics_are_attached() {
         assert!(periph.contains("usb-1234-5678"), "{periph}");
     }
 
-    // Gedeelde map: 9p-mount (Linux/macOS-host) en WebDAV-adres voor elke guest.
+    // Shared folder: 9p mount (Linux/macOS host) and WebDAV address for every guest.
     let sv = &r.info.shares[0];
     assert!(sv.mount_9p.as_deref().unwrap_or("").contains("mount -t 9p") || cfg!(windows));
     let url = sv.webdav_url.clone().expect("NAT-kaart => WebDAV-adres");
     assert!(url.starts_with("http://10.0.2.2:"), "{url}");
-    // Vanaf de host bereikbaar op 127.0.0.1 (de guest ziet dat als 10.0.2.2).
+    // Reachable from the host on 127.0.0.1 (the guest sees that as 10.0.2.2).
     let path_and_port = url.trim_start_matches("http://10.0.2.2:");
     let (port, path) = path_and_port.split_once('/').unwrap();
     let mut s = std::net::TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).unwrap();
     write!(s, "GET /{path}/lees-mij.txt HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
     let mut resp = String::new();
     s.read_to_string(&mut resp).unwrap();
-    assert!(resp.ends_with("van de host"), "{resp}");
+    assert!(resp.ends_with("from the host"), "{resp}");
     drop(q);
     stop(&mut r);
-    // Na het stoppen is de share weg.
+    // After stopping the share is gone.
     drop(r);
     assert!(std::net::TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).is_err());
 }
 
 #[test]
 fn qemu_accepts_sound_arguments() {
-    // De echte backend hangt van de host af; "none" bewijst dat QEMU de kaart zelf accepteert.
+    // The real backend depends on the host; "none" proves that QEMU accepts the card itself.
     let Some((loc, _dir, store)) = setup() else { return };
     let host = HostInfo::detect();
     for tpl in ["linux-x86", "linux-arm"] {
@@ -194,7 +194,7 @@ fn qemu_accepts_sound_arguments() {
 fn unattended_media_only_on_first_install_boot() {
     let Some((loc, dir, store)) = setup() else { return };
     let Some(tool) = ["xorriso", "genisoimage"].into_iter().find(|t| std::process::Command::new(t).arg("-version").output().is_ok()) else {
-        eprintln!("geen ISO-maker, test overgeslagen");
+        eprintln!("no ISO maker, test skipped");
         return;
     };
     // Nep-Windows-ISO: genoeg om herkend te worden.
@@ -231,14 +231,14 @@ fn unattended_media_only_on_first_install_boot() {
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     let blocks = q.execute("query-block", None).unwrap().to_string();
     assert!(blocks.contains("\"unattend\""), "antwoordbestand als USB-stick: {blocks}");
-    assert!(blocks.contains("\"yorvmtools\""), "YorVM-station voor drivers en mappen");
+    assert!(blocks.contains("\"yorvmtools\""), "YorVM station for drivers and folders");
     let tools = store.vm_dir(&vm.id).join("guest-tools");
     assert!(tools.join("yorvm-guest.ps1").is_file() && tools.join("shares.json").is_file());
     drop(q);
     stop(&mut r);
     assert!(!store.get(&vm.id).unwrap().unattended_pending, "maar één keer");
 
-    // Windows heeft intussen op de schijf geschreven (een lege schijf zou opnieuw
+    // Windows has meanwhile written to the disk (an empty disk would again
     // als installatiestart tellen).
     let disk = store.disk_path(&vm.id);
     assert!(std::process::Command::new(QemuLocator::default().find("qemu-io").unwrap_or_else(|| "qemu-io".into()))
@@ -250,7 +250,7 @@ fn unattended_media_only_on_first_install_boot() {
         .success());
     assert!(!yorvm_core::disk::is_blank(&disk));
 
-    // Volgende start (vanaf schijf): geen stick meer, bestanden met wachtwoord weg.
+    // Next start (from disk): no stick any more, files with password gone.
     let vm = store.get(&vm.id).unwrap();
     let mut r = launch::start(&store, &loc, &host, &vm, false, DisplayMode::Headless).unwrap();
     assert!(!r.info.unattended);
@@ -262,12 +262,12 @@ fn unattended_media_only_on_first_install_boot() {
     stop(&mut r);
 }
 
-/// Windows-USB-pad (usbredir) live toevoegen en verwijderen via QMP, zoals de app dat doet.
+/// Windows USB path (usbredir) live add and remove via QMP, like the app does.
 #[test]
 fn usb_redir_live_attach_and_detach() {
     let Some((loc, _dir, store)) = setup() else { return };
     if !yorvm_core::devices::supports_device(&loc, Arch::X86_64, "usb-redir") {
-        eprintln!("QEMU zonder usb-redir, test overgeslagen");
+        eprintln!("QEMU without usb-redir, test skipped");
         return;
     }
     let host = HostInfo::detect();
@@ -278,7 +278,7 @@ fn usb_redir_live_attach_and_detach() {
     let port = yorvm_core::qemu::free_port().unwrap();
     q.execute("chardev-add", Some(yorvm_core::usbredir::qmp_chardev_add(&dev, port))).unwrap();
     q.execute("device_add", Some(yorvm_core::usbredir::qmp_device_add(&dev))).unwrap();
-    // QEMU luistert nu op de poort voor usbredirect.
+    // QEMU now listens on the port for usbredirect.
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
     let periph = q.execute("qom-list", Some(serde_json::json!({ "path": "/machine/peripheral" }))).unwrap().to_string();
     assert!(periph.contains("usb-0781-5581"), "{periph}");
@@ -287,17 +287,17 @@ fn usb_redir_live_attach_and_detach() {
     stop(&mut r);
 }
 
-/// macOS-weg voor USB-sticks: een echte schijf (hier een loop-apparaat, op
-/// macOS /dev/rdiskN) live als USB-stick aan de VM hangen en weer afnemen.
+/// macOS path for USB sticks: a real disk (here a loop device, on
+/// macOS /dev/rdiskN) attached live as a USB stick to the VM and removed again.
 #[test]
 fn usb_stick_as_disk_live_attach_and_detach() {
     let Some((loc, dir, store)) = setup() else { return };
     let img = dir.path().join("stick.img");
     std::fs::write(&img, vec![0u8; 16 << 20]).unwrap();
     let out = std::process::Command::new("losetup").args(["-f", "--show"]).arg(&img).output();
-    let Ok(out) = out else { eprintln!("geen losetup, overgeslagen"); return };
+    let Ok(out) = out else { eprintln!("no losetup, skipped"); return };
     if !out.status.success() {
-        eprintln!("losetup niet toegestaan, overgeslagen");
+        eprintln!("losetup not allowed, skipped");
         return;
     }
     let loopdev = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -310,7 +310,7 @@ fn usb_stick_as_disk_live_attach_and_detach() {
     q.execute("blockdev-add", Some(yorvm_core::macusb::qmp_blockdev_add(&dev, &raw))).unwrap();
     q.execute("device_add", Some(yorvm_core::macusb::qmp_device_add(&dev))).unwrap();
     let usb = q.hmp("info usb").unwrap();
-    assert!(usb.contains("QEMU USB MSD"), "stick hangt aan de VM: {usb}");
+    assert!(usb.contains("QEMU USB MSD"), "stick is attached to the VM: {usb}");
     q.execute("device_del", Some(serde_json::json!({ "id": dev.qemu_id() }))).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(500));
     q.execute("blockdev-del", Some(serde_json::json!({ "node-name": format!("disk-{}", dev.qemu_id()) }))).unwrap();

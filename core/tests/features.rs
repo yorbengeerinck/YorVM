@@ -1,5 +1,5 @@
-//! End-to-end tests van de functies uit golf 1, met echte qemu-img/QEMU.
-//! Worden overgeslagen als QEMU niet geïnstalleerd is.
+//! End-to-end tests of the features of phase 1, with real qemu-img/QEMU.
+//! Skipped when QEMU is not installed.
 
 use std::fs;
 use std::path::Path;
@@ -15,8 +15,8 @@ use yorvm_core::store::Store;
 use yorvm_core::templates;
 use yorvm_core::vm::{Arch, PortForward, Protocol};
 
-/// qemu-img/qemu-io via de locator (de meegeleverde QEMU of een andere op de
-/// pc), niet via PATH: op Windows staan ze meestal niet in PATH.
+/// qemu-img/qemu-io via the locator (the bundled QEMU or another one on the
+/// PC), not via PATH: on Windows they are usually not in PATH.
 fn tool(name: &str) -> std::path::PathBuf {
     QemuLocator::default().find(name).unwrap_or_else(|| name.into())
 }
@@ -24,7 +24,7 @@ fn tool(name: &str) -> std::path::PathBuf {
 fn setup() -> Option<(QemuLocator, tempfile::TempDir, Store)> {
     let loc = QemuLocator::default();
     if loc.system(Arch::X86_64).is_err() || loc.img().is_err() || loc.find("qemu-io").is_none() {
-        eprintln!("QEMU niet compleet, test overgeslagen");
+        eprintln!("QEMU not complete, test skipped");
         return None;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -37,7 +37,7 @@ fn img(args: &[&str]) {
     assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
 }
 
-/// Schrijf een herkenbaar patroon op een offset (via qemu-io).
+/// Write a recognisable pattern at an offset (via qemu-io).
 fn write_pattern(disk: &Path, fmt: &str, byte: u8, offset: &str) {
     let o = Command::new(tool("qemu-io"))
         .args(["-f", fmt, "-c", &format!("write -P 0x{byte:02x} {offset} 64k")])
@@ -73,7 +73,7 @@ fn import_virtualbox_vmware_ova_and_raw_disk() {
     assert_eq!(plan.kind, SourceKind::VirtualBox);
     let vm = import::import(&plan, &plan.name, &store, &loc).unwrap();
     assert_eq!((vm.cpus, vm.memory_mb, vm.disk_gb), (2, 2048, 3));
-    assert!(has_pattern(&store.disk_path(&vm.id), 0xab, "1M"), "data moet mee-geconverteerd zijn");
+    assert!(has_pattern(&store.disk_path(&vm.id), 0xab, "1M"), "data must have been converted along");
     assert_eq!(disk::info(&loc, &store.disk_path(&vm.id)).unwrap().format, "qcow2");
 
     // --- VMware: .vmx + .vmdk ---
@@ -99,7 +99,7 @@ fn import_virtualbox_vmware_ova_and_raw_disk() {
     let plan = import::inspect(&ova, &dir.path().join("tmp3")).unwrap();
     assert_eq!((plan.kind, plan.name.as_str(), plan.memory_mb), (SourceKind::Ova, "Appliance", Some(512)));
     let vm = import::import(&plan, "Appliance", &store, &loc).unwrap();
-    assert!(has_pattern(&store.disk_path(&vm.id), 0x5c, "0"), "data uit de OVA moet aankomen");
+    assert!(has_pattern(&store.disk_path(&vm.id), 0x5c, "0"), "data from the OVA must arrive");
 
     // --- Losse VHDX (Hyper-V) ---
     let vhdx = src.join("server.vhdx");
@@ -120,15 +120,15 @@ fn linked_clone_isolation_and_base_cleanup() {
 
     let child = store.clone_vm(&parent.id, "Kloon", true, &loc).unwrap();
     assert_eq!(child.cloned_from.as_deref(), Some("basis"));
-    // Beide schijven hebben dezelfde (alleen-lezen) basis
+    // Both disks have the same (read-only) base
     let pc = disk::backing_chain(&loc, &store.disk_path(&parent.id)).unwrap();
     let cc = disk::backing_chain(&loc, &store.disk_path(&child.id)).unwrap();
     assert_eq!(pc.len(), 2);
     assert_eq!(pc[1], cc[1]);
     assert!(fs::metadata(&pc[1]).unwrap().permissions().readonly());
-    // Kloon is klein (overlay), ziet de data van het origineel
+    // Clone is small (overlay), sees the data of the original
     assert!(has_pattern(&store.disk_path(&child.id), 0x11, "0"));
-    // Schrijven in de kloon raakt het origineel niet
+    // Writing in the clone does not touch the original
     write_pattern(&store.disk_path(&child.id), "qcow2", 0x22, "0");
     assert!(has_pattern(&store.disk_path(&child.id), 0x22, "0"));
     assert!(has_pattern(&store.disk_path(&parent.id), 0x11, "0"));
@@ -137,11 +137,11 @@ fn linked_clone_isolation_and_base_cleanup() {
     store.delete_and_gc(&parent.id, &loc).unwrap();
     assert!(pc[1].exists());
     assert!(disk::check(&loc, &store.disk_path(&child.id), false).unwrap().ok);
-    // Laatste gebruiker weg: basis wordt opgeruimd
+    // Last user gone: base is cleaned up
     store.delete_and_gc(&child.id, &loc).unwrap();
     assert!(!pc[1].exists());
 
-    // Volledige kloon is zelfstandig (geen backing file)
+    // Full clone is independent (no backing file)
     let vm = store.create(templates::find("linux-x86").unwrap().instantiate("Los"), &loc).unwrap();
     let full = store.clone_vm(&vm.id, "Los kopie", false, &loc).unwrap();
     assert!(disk::info(&loc, &store.disk_path(&full.id)).unwrap().backing_file.is_none());
@@ -159,13 +159,13 @@ fn export_roundtrip_settings_resize_check_and_safe_restore() {
         let dest = dir.path().join(format!("export.{}", fmt.extension()));
         store.export_disk(&vm.id, &dest, fmt, &loc).unwrap();
         assert_eq!(disk::info(&loc, &dest).unwrap().format, name);
-        // Terug importeren: data moet identiek zijn
+        // Import back: data must be identical
         let plan = import::inspect(&dest, &dir.path().join("t")).unwrap();
         let back = import::import(&plan, &format!("terug {name}"), &store, &loc).unwrap();
         assert!(has_pattern(&store.disk_path(&back.id), 0x7e, "512k"), "roundtrip via {name}");
     }
 
-    // Instellingen: schijf vergroten mag, verkleinen niet
+    // Settings: enlarging the disk is allowed, shrinking is not
     let mut cfg = store.get(&vm.id).unwrap();
     cfg.disk_gb = 3;
     cfg.memory_mb = 1024;
@@ -178,13 +178,13 @@ fn export_roundtrip_settings_resize_check_and_safe_restore() {
     let r = disk::check(&loc, &store.disk_path(&vm.id), false).unwrap();
     assert!(r.ok, "{}", r.message);
 
-    // Snapshot terugzetten maakt eerst een vangnet
+    // Restoring a snapshot first makes a safety net
     store.offline_snapshot(&vm.id, "create", "schoon", &loc).unwrap();
     write_pattern(&store.disk_path(&vm.id), "qcow2", 0x33, "512k");
     let safety = store.apply_snapshot_safely(&vm.id, "schoon", &loc).unwrap();
     assert!(has_pattern(&store.disk_path(&vm.id), 0x7e, "512k"));
     assert!(store.list_snapshots(&vm.id, &loc).unwrap().contains(&safety));
-    // ...en het vangnet bevat de toestand van vlak ervoor
+    // ...and the safety net contains the state right before
     store.offline_snapshot(&vm.id, "apply", &safety, &loc).unwrap();
     assert!(has_pattern(&store.disk_path(&vm.id), 0x33, "512k"));
 }
@@ -199,21 +199,21 @@ fn port_forward_is_reachable_and_clipboard_channel_present() {
     let vm = store.create(vm, &loc).unwrap();
     let mut r = launch::start(&store, &loc, &HostInfo::detect(), &vm, false, DisplayMode::Headless).unwrap();
 
-    // QEMU luistert op de hostpoort (alleen 127.0.0.1)
+    // QEMU listens on the host port (only 127.0.0.1)
     assert!(std::net::TcpStream::connect(("127.0.0.1", host_port)).is_ok());
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     let chardevs = q.execute("query-chardev", None).unwrap().to_string();
-    assert!(chardevs.contains("vdagent"), "klembordkanaal ontbreekt: {chardevs}");
-    // Live snapshot + terugzetten werkt ondanks het klembordkanaal, dat daarna terug is
-    // Met WHPX (Windows) kan QEMU geen werkgeheugen bewaren: dan alleen de schijf.
-    // Op de Linux-CI (ook met /dev/kvm) sluit QEMU de QMP-verbinding bij een live snapshot: dan overslaan.
-    // shortcut: live snapshot alleen op Windows (WHPX) testen, upgraden als de CI een werkende QEMU krijgt.
+    assert!(chardevs.contains("vdagent"), "clipboard channel is missing: {chardevs}");
+    // Live snapshot + restore works despite the clipboard channel, which is back afterwards
+    // With WHPX (Windows) QEMU cannot keep working memory: then only the disk.
+    // On the Linux CI (also with /dev/kvm) QEMU closes the QMP connection on a live snapshot: skip then.
+    // shortcut: only test live snapshot on Windows (WHPX), upgrade when the CI gets a working QEMU.
     let live_ok = cfg!(windows);
     if live_ok && q.save_snapshot_live("met-klembord").unwrap() {
         q.load_snapshot("met-klembord").unwrap();
     }
     let chardevs = q.execute("query-chardev", None).unwrap().to_string();
-    assert!(chardevs.contains("vdagent"), "klembord moet terug aangesloten zijn");
+    assert!(chardevs.contains("vdagent"), "clipboard must be connected again");
     assert_eq!(q.status().unwrap(), "running");
     q.quit().unwrap();
     r.qemu.wait().unwrap();

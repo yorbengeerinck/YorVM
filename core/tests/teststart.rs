@@ -1,4 +1,4 @@
-//! Teststart na import, echt met QEMU. Overgeslagen zonder QEMU.
+//! Test start after import, really with QEMU. Skipped without QEMU.
 
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use yorvm_core::vm::Arch;
 fn test_start_runs_on_a_throwaway_copy() {
     let loc = QemuLocator::default();
     if loc.system(Arch::X86_64).is_err() || loc.img().is_err() {
-        eprintln!("QEMU niet gevonden, test overgeslagen");
+        eprintln!("QEMU not found, test skipped");
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -28,11 +28,11 @@ fn test_start_runs_on_a_throwaway_copy() {
     let tmp = dir.path().join("tmp");
     let r = teststart::test_start(&store, &vm.id, &loc, &HostInfo::detect(), &tmp, Duration::from_secs(5)).unwrap();
     eprintln!("{r:?}");
-    // Lege schijf: SeaBIOS meldt "No bootable device", maar de VM draait en toont beeld.
+    // Empty disk: SeaBIOS reports "No bootable device", but the VM runs and shows an image.
     assert_ne!(r.verdict, Verdict::Fail, "{r:?}");
     assert_ne!(r.screen, Screen::Unknown, "schermafdruk mislukte: {r:?}");
     // De geïmporteerde schijf is niet aangeraakt.
     assert_eq!(std::fs::read(&disk).unwrap(), before);
-    // En de VM zelf draait niet meer.
+    // And the VM itself no longer runs.
     assert!(store.get(&vm.id).is_ok());
 }
