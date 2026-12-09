@@ -138,7 +138,7 @@ fn run(loc: &QemuLocator, args: &[&std::ffi::OsStr]) -> Result<String> {
     if !out.status.success() {
         let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
         if msg.contains("Invalid password") {
-            return Err(Error::Invalid("verkeerd wachtwoord".into()));
+            return Err(Error::Invalid("wrong password".into()));
         }
         return Err(Error::Qemu(if msg.is_empty() { format!("qemu-img faalde ({})", out.status) } else { msg }));
     }
@@ -319,7 +319,7 @@ pub fn check_with_key(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, rep
     // qemu-img check gives exit code 2/3 when errors are found; the JSON is still on stdout then.
     let out = cmd.args(target(path, key)).output()?;
     if String::from_utf8_lossy(&out.stderr).contains("Invalid password") {
-        return Err(Error::Invalid("verkeerd wachtwoord".into()));
+        return Err(Error::Invalid("wrong password".into()));
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| {

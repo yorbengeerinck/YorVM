@@ -1,4 +1,4 @@
-//! VM-configuratie: wat de gebruiker instelt en wat op schijf bewaard wordt.
+//! VM configuration: what the user sets and what is stored on disk.
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ impl Arch {
         }
     }
 
-    /// Naam van het QEMU-systeemprogramma, b.v. `qemu-system-x86_64`.
+    /// Name of the QEMU system program, e.g. `qemu-system-x86_64`.
     pub fn qemu_binary(self) -> &'static str {
         match self {
             Arch::X86_64 => "qemu-system-x86_64",
@@ -37,7 +37,7 @@ impl Arch {
         }
     }
 
-    /// ARM en RISC-V hebben UEFI-firmware nodig om van een ISO te booten.
+    /// ARM and RISC-V need UEFI firmware to boot from an ISO.
     pub fn needs_uefi(self) -> bool {
         !matches!(self, Arch::X86_64)
     }
@@ -46,11 +46,11 @@ impl Arch {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DiskBus {
-    /// Snelst; Linux/BSD hebben de drivers standaard.
+    /// Fastest; Linux/BSD have the drivers by default.
     Virtio,
-    /// Werkt zonder extra drivers (b.v. Windows-installatie).
+    /// Works without extra drivers (e.g. Windows installation).
     Sata,
-    /// NVMe-SSD: snel én zonder extra drivers in Windows (ook op ARM).
+    /// NVMe SSD: fast and without extra drivers in Windows (also on ARM).
     Nvme,
 }
 
@@ -70,27 +70,27 @@ impl NicModel {
     }
 }
 
-/// Waarop een netwerkkaart van de VM is aangesloten.
+/// What a network card of the VM is connected to.
 ///
-/// In JSON: `"nat"`, `"none"`, `{"yornet": "yornet8"}` of `{"bridged": "br0"}`.
+/// In JSON: `"nat"`, `"none"`, `{"yornet": "yornet8"}` or `{"bridged": "br0"}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum NetMode {
-    /// NAT via QEMU user-netwerk: werkt overal, zonder admin-rechten.
+    /// NAT via the QEMU user network: works everywhere, without admin rights.
     #[default]
     Nat,
-    /// Geen netwerk (volledig geïsoleerd).
+    /// No network (fully isolated).
     None,
-    /// Een eigen virtueel netwerk van YorVM (zoals vmnet bij VMware), op id.
+    /// An own virtual network of YorVM (like vmnet in VMware), by id.
     Yornet(String),
-    /// Bridged: de VM hangt rechtstreeks aan het netwerk van de host en krijgt
-    /// een eigen IP van je router. Waarde = brug (Linux), TAP-adapter (Windows)
-    /// of socket_vmnet-socket (macOS).
+    /// Bridged: the VM attaches directly to the network of the host and gets
+    /// its own IP from your router. Value = bridge (Linux), TAP adapter (Windows)
+    /// or socket_vmnet socket (macOS).
     Bridged(String),
 }
 
-/// Een USB-apparaat van de host dat aan de VM gegeven wordt (op vendor/product-id,
-/// zodat het ook na opnieuw insteken weer naar de VM gaat).
+/// A USB device of the host that is given to the VM (by vendor/product id,
+/// so it goes to the VM again after plugging in again).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsbDevice {
     pub vendor_id: u16,
@@ -100,16 +100,16 @@ pub struct UsbDevice {
 }
 
 impl UsbDevice {
-    /// QEMU-id van het apparaat, b.v. "usb-046d-c52b".
+    /// QEMU id of the device, e.g. "usb-046d-c52b".
     pub fn qemu_id(&self) -> String {
         format!("usb-{:04x}-{:04x}", self.vendor_id, self.product_id)
     }
 }
 
-/// Een map van de host die in de VM zichtbaar is.
+/// A folder of the host that is visible in the VM.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedFolder {
-    /// Korte naam (ook de naam in de VM), b.v. "documenten".
+    /// Short name (also the name in the VM), e.g. "documents".
     pub name: String,
     pub path: PathBuf,
     #[serde(default)]
@@ -123,14 +123,14 @@ pub enum Protocol {
     Udp,
 }
 
-/// Poort op de host die doorgestuurd wordt naar een poort in de VM,
-/// b.v. host 2222 -> guest 22 voor SSH.
+/// Port on the host that is forwarded to a port in the VM,
+/// e.g. host 2222 -> guest 22 for SSH.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PortForward {
     pub protocol: Protocol,
     pub host_port: u16,
     pub guest_port: u16,
-    /// Alleen bereikbaar vanaf deze computer (127.0.0.1) of ook vanaf het netwerk.
+    /// Only reachable from this computer (127.0.0.1) or also from the network.
     #[serde(default)]
     pub expose_to_lan: bool,
 }
@@ -143,20 +143,20 @@ fn one_screen() -> u8 {
     1
 }
 
-/// Hoogste aantal schermen per VM.
+/// Highest number of screens per VM.
 pub const MAX_SCREENS: u8 = 4;
 
-/// Wat een extra scherm (2, 3, 4) toont, zoals bij een echte pc met meerdere
-/// monitors. De agent in de VM stelt dit in (X11: xrandr, GNOME: gdctl).
+/// What an extra screen (2, 3, 4) shows, like on a real PC with several
+/// monitors. The agent in the VM sets this (X11: xrandr, GNOME: gdctl).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ScreenMode {
-    /// Eigen bureaublad, rechts van het vorige scherm.
+    /// Own desktop, to the right of the previous screen.
     #[default]
     Extend,
-    /// Hetzelfde als scherm 1.
+    /// The same as screen 1.
     Mirror,
-    /// Scherm uit.
+    /// Screen off.
     Off,
 }
 
@@ -171,19 +171,19 @@ impl ScreenMode {
 }
 
 impl VmConfig {
-    /// Aantal schermen dat deze VM echt krijgt.
+    /// Number of screens this VM really gets.
     pub fn effective_screens(&self) -> u8 {
         if self.windows_guest { 1 } else { self.screens.clamp(1, MAX_SCREENS) }
     }
 
-    /// Modus van elk extra scherm (ontbrekend = uitbreiden).
+    /// Mode of each extra screen (missing = extend).
     pub fn screen_layout(&self) -> Vec<ScreenMode> {
         (0..self.effective_screens().saturating_sub(1) as usize)
             .map(|i| self.screen_modes.get(i).copied().unwrap_or_default())
             .collect()
     }
 
-    /// Regel voor de agent in de VM: `{"layout":["extend","mirror"]}`.
+    /// Line for the agent in the VM: `{"layout":["extend","mirror"]}`.
     pub fn layout_message(&self) -> String {
         let l: Vec<&str> = self.screen_layout().iter().map(|m| m.as_str()).collect();
         serde_json::json!({ "layout": l }).to_string()
@@ -200,55 +200,55 @@ pub struct VmConfig {
     pub disk_gb: u32,
     pub disk_bus: DiskBus,
     pub nic: NicModel,
-    /// Installatie-ISO (optioneel; na installatie kan die weg).
+    /// Installation ISO (optional; can go after installation).
     pub iso: Option<PathBuf>,
-    /// Pad naar UEFI-firmware; leeg = automatisch zoeken.
+    /// Path to UEFI firmware; empty = search automatically.
     pub firmware: Option<PathBuf>,
-    /// Template waarmee de VM gemaakt is (alleen informatief).
+    /// Template the VM was made with (informative only).
     pub template: Option<String>,
-    /// Extra QEMU-argumenten voor gevorderde gebruikers.
+    /// Extra QEMU arguments for advanced users.
     #[serde(default)]
     pub extra_args: Vec<String>,
-    /// Opstarten via UEFI (verplicht voor ARM/RISC-V, optioneel voor x86).
+    /// Boot via UEFI (required for ARM/RISC-V, optional for x86).
     #[serde(default)]
     pub uefi: bool,
-    /// Secure Boot (alleen x86 + UEFI). Nodig voor Windows 11.
+    /// Secure Boot (only x86 + UEFI). Needed for Windows 11.
     #[serde(default)]
     pub secure_boot: bool,
-    /// Virtuele TPM 2.0 (via swtpm). Nodig voor Windows 11.
+    /// Virtual TPM 2.0 (via swtpm). Needed for Windows 11.
     #[serde(default)]
     pub tpm: bool,
     #[serde(default)]
     pub network: NetMode,
     #[serde(default)]
     pub port_forwards: Vec<PortForward>,
-    /// Gedeeld klembord (vereist spice-vdagent in de guest).
+    /// Shared clipboard (requires spice-vdagent in the guest).
     #[serde(default = "yes")]
     pub clipboard: bool,
-    /// Aantal schermen (1 tot 4). Alleen Linux-guests: de Windows-driver in de
-    /// guest (viogpudo) kent maar een scherm, daar blijft het 1.
+    /// Number of screens (1 to 4). Only Linux guests: the Windows driver in the
+    /// guest (viogpudo) knows only one screen, so there it stays 1.
     #[serde(default = "one_screen")]
     pub screens: u8,
-    /// Per extra scherm (index 0 = scherm 2): uitbreiden, dupliceren of uit.
+    /// Per extra screen (index 0 = screen 2): extend, duplicate or off.
     #[serde(default)]
     pub screen_modes: Vec<ScreenMode>,
-    /// Gekoppelde kloon: id van de VM waarvan deze kloon gemaakt is (informatief).
+    /// Linked clone: id of the VM this clone was made from (informative).
     #[serde(default)]
     pub cloned_from: Option<String>,
-    /// Vrije notities van de gebruiker.
+    /// Free notes of the user.
     #[serde(default)]
     pub notes: String,
-    /// Windows als guest. Op ARM heeft Windows een eenvoudige framebuffer
-    /// (ramfb) nodig om tijdens het opstarten beeld te tonen.
+    /// Windows as guest. On ARM Windows needs a simple framebuffer
+    /// (ramfb) to show an image during startup.
     #[serde(default)]
     pub windows_guest: bool,
-    /// Extra netwerkkaarten (kaart 2, 3, ...). Kaart 1 is `network`.
+    /// Extra network cards (card 2, 3, ...). Card 1 is `network`.
     #[serde(default)]
     pub extra_nics: Vec<NetMode>,
-    /// USB-apparaten die bij het starten aan de VM gegeven worden.
+    /// USB devices that are given to the VM at start.
     #[serde(default)]
     pub usb_devices: Vec<UsbDevice>,
-    /// PCI-apparaten (VFIO) die bij het starten aan de VM gegeven worden. Alleen Linux-host.
+    /// PCI devices (VFIO) that are given to the VM at start. Only Linux host.
     #[serde(default)]
     pub pci_devices: Vec<crate::pci::PciDevice>,
     /// Gedeelde mappen.
@@ -257,25 +257,25 @@ pub struct VmConfig {
     /// Geluidskaart (uitvoer en microfoon).
     #[serde(default)]
     pub sound: bool,
-    /// Schermresolutie van de VM laten meeschalen met het venster.
+    /// Let the screen resolution of the VM scale with the window.
     #[serde(default = "yes")]
     pub auto_resize: bool,
-    /// Schijf versleuteld (qcow2 + LUKS, AES-256). Het wachtwoord wordt nooit opgeslagen.
+    /// Disk encrypted (qcow2 + LUKS, AES-256). The password is never stored.
     #[serde(default)]
     pub encrypted: bool,
-    /// Er staat een automatische installatie klaar voor de volgende start vanaf ISO.
+    /// An automatic installation is ready for the next start from the ISO.
     #[serde(default)]
     pub unattended_pending: bool,
-    /// Compatibele processor (x86: Nehalem in plaats van "max"/"host"). Voor gasten die met
-    /// de volledige set processorfuncties crashen, bv. pfSense/FreeBSD (ZFS, GP-fout).
+    /// Compatible processor (x86: Nehalem instead of "max"/"host"). For guests that
+    /// crash with the full set of processor functions, e.g. pfSense/FreeBSD (ZFS, GP fault).
     #[serde(default)]
     pub cpu_compat: bool,
-    /// YorVM-station (USB-schijf met hulpbestanden) aan de VM koppelen. Uit te zetten
-    /// voor gasten die zich eraan storen (bv. pfSense/FreeBSD blijft hangen op de USB-schijf).
+    /// Attach the YorVM station (USB disk with helper files) to the VM. To turn off
+    /// for guests that are bothered by it (e.g. pfSense/FreeBSD hangs on the USB disk).
     #[serde(default = "yes")]
     pub guest_station: bool,
-    /// Uitwisselmap: bestanden die je op het VM-venster sleept komen daar
-    /// terecht, en de VM ziet de map als gedeelde map "Uitwisselen".
+    /// Exchange folder: files you drag onto the VM window end up there,
+    /// and the VM sees the folder as the shared folder "Exchange".
     #[serde(default)]
     pub exchange: bool,
 }
@@ -285,14 +285,14 @@ impl VmConfig {
         self.uefi || self.arch.needs_uefi()
     }
 
-    /// Alle netwerkkaarten, kaart 1 eerst.
+    /// All network cards, card 1 first.
     pub fn nics(&self) -> Vec<&NetMode> {
         std::iter::once(&self.network).chain(self.extra_nics.iter()).collect()
     }
 
-    /// Vast, uniek MAC-adres per VM en kaart. Nodig zodra VM's een netwerk delen
-    /// (QEMU geeft anders elke VM hetzelfde adres). Afgeleid van de id, dus
-    /// stabiel over herstarts heen (zelfde IP via DHCP); een kloon krijgt een nieuw.
+    /// Fixed, unique MAC address per VM and card. Needed as soon as VMs share a network
+    /// (otherwise QEMU gives every VM the same address). Derived from the id, so
+    /// stable across restarts (same IP via DHCP); a clone gets a new one.
     pub fn mac(&self, index: usize) -> String {
         // FNV-1a: stabiel over Rust-versies heen (in tegenstelling tot DefaultHasher).
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -308,19 +308,19 @@ impl VmConfig {
 impl VmConfig {
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() {
-            return Err("naam mag niet leeg zijn".into());
+            return Err("name must not be empty".into());
         }
         if self.cpus == 0 || self.cpus > 256 {
-            return Err("aantal CPU's moet tussen 1 en 256 liggen".into());
+            return Err("number of CPUs must be between 1 and 256".into());
         }
         if self.memory_mb < 128 {
             return Err("minstens 128 MB geheugen nodig".into());
         }
         if self.disk_gb == 0 {
-            return Err("schijf moet minstens 1 GB zijn".into());
+            return Err("disk must be at least 1 GB".into());
         }
         if self.secure_boot && (self.arch != Arch::X86_64 || !self.uses_uefi()) {
-            return Err("Secure Boot vereist x86_64 met UEFI".into());
+            return Err("Secure Boot requires x86_64 with UEFI".into());
         }
         let mut seen = std::collections::HashSet::new();
         for pf in &self.port_forwards {
@@ -328,11 +328,11 @@ impl VmConfig {
                 return Err("poortnummers moeten tussen 1 en 65535 liggen".into());
             }
             if !seen.insert((pf.protocol, pf.host_port)) {
-                return Err(format!("hostpoort {} wordt dubbel gebruikt", pf.host_port));
+                return Err(format!("host port {} is used twice", pf.host_port));
             }
         }
         if self.network != NetMode::Nat && !self.port_forwards.is_empty() {
-            return Err("port forwarding werkt op kaart 1 met NAT; bij een YorNet stel je het in op het netwerk zelf".into());
+            return Err("port forwarding works on card 1 with NAT; with a YorNet you set it up on the network itself".into());
         }
         if self.extra_nics.len() > 7 {
             return Err("maximaal 8 netwerkkaarten".into());
@@ -340,7 +340,7 @@ impl VmConfig {
         for n in self.nics() {
             match n {
                 NetMode::Yornet(id) | NetMode::Bridged(id) if id.trim().is_empty() => {
-                    return Err("kies een netwerk voor elke netwerkkaart".into());
+                    return Err("choose a network for every network card".into());
                 }
                 _ => {}
             }
@@ -351,26 +351,26 @@ impl VmConfig {
                 && sf.name.len() <= 31
                 && sf.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
             if !ok {
-                return Err(format!("ongeldige naam voor gedeelde map '{}': gebruik letters, cijfers, - en _ (max. 31)", sf.name));
+                return Err(format!("invalid name for shared folder '{}': use letters, digits, - and _ (max. 31)", sf.name));
             }
             if !names.insert(sf.name.to_lowercase()) {
-                return Err(format!("gedeelde map '{}' bestaat al", sf.name));
+                return Err(format!("shared folder '{}' already exists", sf.name));
             }
             if sf.path.as_os_str().is_empty() {
-                return Err(format!("kies een map voor '{}'", sf.name));
+                return Err(format!("choose a folder for '{}'", sf.name));
             }
         }
         if self.extra_args.iter().any(|a| a == "-qmp" || a == "-vnc") {
             return Err("-qmp en -vnc worden door YorVM zelf beheerd".into());
         }
         if self.arch != Arch::X86_64 && self.disk_bus == DiskBus::Sata {
-            return Err("SATA is alleen beschikbaar voor x86_64; gebruik virtio".into());
+            return Err("SATA is only available for x86_64; use virtio".into());
         }
         Ok(())
     }
 }
 
-/// Maakt een veilige map-id van een naam: "Mijn Ubuntu!" -> "mijn-ubuntu".
+/// Makes a safe folder id from a name: "My Ubuntu!" -> "my-ubuntu".
 pub fn slugify(name: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
@@ -401,7 +401,7 @@ mod tests {
         vm.windows_guest = true;
         assert!(vm.screen_layout().is_empty());
         let old: VmConfig = serde_json::from_str(&serde_json::to_string(&vm).unwrap().replace(r#""screen_modes":["mirror"],"#, "")).unwrap();
-        assert!(old.screen_modes.is_empty(), "oude vm.json zonder veld blijft werken");
+        assert!(old.screen_modes.is_empty(), "old vm.json without the field keeps working");
     }
 
     #[test]
@@ -419,7 +419,7 @@ mod tests {
     fn netmode_json_is_backwards_compatible() {
         assert_eq!(serde_json::from_str::<NetMode>("\"nat\"").unwrap(), NetMode::Nat);
         assert_eq!(serde_json::to_string(&NetMode::Yornet("yornet8".into())).unwrap(), r#"{"yornet":"yornet8"}"#);
-        // Oude vm.json zonder nieuwe velden blijft laden.
+        // Old vm.json without new fields keeps loading.
         let mut v = serde_json::to_value(crate::templates::find("linux-x86").unwrap().instantiate("x")).unwrap();
         for k in ["extra_nics", "usb_devices", "shares", "sound", "auto_resize", "encrypted", "unattended_pending", "exchange", "guest_station", "cpu_compat"] {
             v.as_object_mut().unwrap().remove(k);

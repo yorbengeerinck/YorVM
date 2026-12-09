@@ -1,4 +1,4 @@
-//! Opslag van VM's op schijf: één map per VM met `vm.json` en `disk.qcow2`.
+//! Storage of VMs on disk: one folder per VM with `vm.json` and `disk.qcow2`.
 //!
 //! Standaardlocaties:
 //! - Windows: %APPDATA%\YorVM\vms
@@ -17,23 +17,23 @@ use crate::qemu::QemuLocator;
 use crate::vm::VmConfig;
 use crate::{Error, Result, APP_NAME};
 
-/// Eén snapshot in de boom.
+/// One snapshot in the tree.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SnapNode {
     pub name: String,
-    /// Snapshot waarop deze gebaseerd is (`None` = wortel)
+    /// Snapshot this one is based on (`None` = root)
     pub parent: Option<String>,
     /// Unix-tijd
     pub date: u64,
-    /// "Je bent hier": de VM draait verder vanaf deze snapshot.
+    /// "You are here": the VM continues from this snapshot.
     pub current: bool,
     /// Automatische vangnet-snapshot
     pub auto: bool,
-    /// Bevat ook het werkgeheugen (live gemaakt)
+    /// Also contains the working memory (made live)
     pub with_memory: bool,
 }
 
-/// Wat QEMU niet bijhoudt: welke snapshot de ouder is van welke.
+/// What QEMU does not keep track of: which snapshot is the parent of which.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct SnapMeta {
     current: Option<String>,
@@ -46,7 +46,7 @@ pub struct Store {
 
 impl Store {
     pub fn default_location() -> Result<Self> {
-        let base = dirs::data_dir().ok_or_else(|| Error::Invalid("geen data-map gevonden".into()))?;
+        let base = dirs::data_dir().ok_or_else(|| Error::Invalid("no data folder found".into()))?;
         Self::at(base.join(APP_NAME).join("vms"))
     }
 
@@ -95,12 +95,12 @@ impl Store {
         Ok(())
     }
 
-    /// Nieuwe VM aanmaken: unieke id kiezen, config opslaan, schijf maken.
+    /// Create a new VM: choose a unique id, save the config, make the disk.
     pub fn create(&self, vm: VmConfig, locator: &QemuLocator) -> Result<VmConfig> {
         self.create_with_password(vm, locator, None)
     }
 
-    /// Zoals `create`; met wachtwoord wordt de schijf meteen versleuteld.
+    /// Like `create`; with a password the disk is encrypted straight away.
     pub fn create_with_password(&self, mut vm: VmConfig, locator: &QemuLocator, password: Option<&str>) -> Result<VmConfig> {
         vm.validate().map_err(Error::Invalid)?;
         vm.encrypted = password.is_some();
@@ -127,10 +127,10 @@ impl Store {
         Ok(())
     }
 
-    /// Verwijder een VM en ruim daarna ongebruikte basisschijven op.
+    /// Delete a VM and then clean up unused base disks.
     pub fn delete_and_gc(&self, id: &str, locator: &QemuLocator) -> Result<()> {
         self.delete(id)?;
-        // Opruimen is best-effort: bij twijfel blijft een basis liever staan.
+        // Cleaning up is best-effort: when in doubt a base rather stays.
         let _ = self.gc_bases(locator);
         Ok(())
     }
@@ -139,19 +139,19 @@ impl Store {
         self.root.join(".bases")
     }
 
-    /// Sleutelbestand voor een versleutelde VM; `None` voor een gewone VM.
-    /// Een fout wachtwoord geeft bij de bewerking zelf "verkeerd wachtwoord"
-    /// (apart controleren zou het trage ontgrendelen verdubbelen).
+    /// Key file for an encrypted VM; `None` for a normal VM.
+    /// A wrong password gives "wrong password" during the operation itself
+    /// (checking separately would double the slow unlocking).
     pub fn key_for(&self, vm: &VmConfig, password: Option<&str>, _locator: &QemuLocator) -> Result<Option<KeyFile>> {
         if !vm.encrypted {
             return Ok(None);
         }
-        let pw = password.filter(|p| !p.is_empty()).ok_or_else(|| Error::Invalid("deze VM is versleuteld: wachtwoord nodig".into()))?;
+        let pw = password.filter(|p| !p.is_empty()).ok_or_else(|| Error::Invalid("this VM is encrypted: password needed".into()))?;
         Ok(Some(KeyFile::new(&self.vm_dir(&vm.id), pw)?))
     }
 
-    /// Instellingen wijzigen. Een grotere schijf wordt meteen vergroot;
-    /// verkleinen kan niet (dat zou data vernietigen).
+    /// Change settings. A larger disk is enlarged straight away;
+    /// shrinking is not possible (that would destroy data).
     pub fn update(&self, new: &VmConfig, locator: &QemuLocator) -> Result<VmConfig> {
         self.update_with_password(new, locator, None)
     }
@@ -160,17 +160,17 @@ impl Store {
         let old = self.get(&new.id)?;
         new.validate().map_err(Error::Invalid)?;
         if new.arch != old.arch {
-            return Err(Error::Invalid("de architectuur van een bestaande VM kan niet veranderen".into()));
+            return Err(Error::Invalid("the architecture of an existing VM cannot change".into()));
         }
         if new.disk_gb < old.disk_gb {
-            return Err(Error::Invalid("een schijf verkleinen kan niet; maak eventueel een nieuwe VM".into()));
+            return Err(Error::Invalid("a disk cannot be shrunk; create a new VM instead if needed".into()));
         }
         if new.disk_gb > old.disk_gb {
             let key = self.key_for(&old, password, locator)?;
             crate::disk::resize_with_key(locator, &self.disk_path(&new.id), key.as_ref(), new.disk_gb)?;
         }
         let mut cfg = new.clone();
-        // Niet door de gebruiker te wijzigen via instellingen:
+        // Not changeable by the user through settings:
         cfg.cloned_from = old.cloned_from;
         cfg.encrypted = old.encrypted;
         cfg.unattended_pending = old.unattended_pending;
@@ -189,21 +189,21 @@ impl Store {
         id
     }
 
-    /// Kloon een VM.
+    /// Clone a VM.
     ///
-    /// - Volledig: zelfstandige kopie (los van het origineel).
-    /// - Gekoppeld: neemt bijna geen ruimte in. De huidige schijf van het origineel
-    ///   wordt een alleen-lezen basis in `.bases/`; origineel en kloon krijgen elk
-    ///   een eigen overlay erop. Zo kan geen van beide de ander beschadigen.
+    /// - Full: independent copy (separate from the original).
+    /// - Linked: takes almost no space. The current disk of the original
+    ///   becomes a read-only base in `.bases/`; original and clone each get
+    ///   their own overlay on top. That way neither can damage the other.
     pub fn clone_vm(&self, id: &str, new_name: &str, linked: bool, locator: &QemuLocator) -> Result<VmConfig> {
         self.clone_vm_with_password(id, new_name, linked, locator, None)
     }
 
-    /// Kloon; een versleutelde VM blijft versleuteld (zelfde wachtwoord).
+    /// Clone; an encrypted VM stays encrypted (same password).
     pub fn clone_vm_with_password(&self, id: &str, new_name: &str, linked: bool, locator: &QemuLocator, password: Option<&str>) -> Result<VmConfig> {
         let src = self.get(id)?;
         if linked && src.encrypted {
-            return Err(Error::Invalid("van een versleutelde VM kan alleen een volledige kloon gemaakt worden".into()));
+            return Err(Error::Invalid("from an encrypted VM only a full clone can be made".into()));
         }
         let key = self.key_for(&src, password, locator)?;
         let mut vm = src.clone();
@@ -219,7 +219,7 @@ impl Store {
             if linked {
                 if !self.list_snapshots(id, locator)?.is_empty() {
                     return Err(Error::Invalid(
-                        "een gekoppelde kloon kan niet van een VM met snapshots; maak een volledige kloon".into(),
+                        "a linked clone cannot be made from a VM with snapshots; make a full clone".into(),
                     ));
                 }
                 fs::create_dir_all(self.bases_dir())?;
@@ -241,7 +241,7 @@ impl Store {
             } else {
                 crate::disk::convert(locator, &src_disk, &self.disk_path(&vm.id), crate::disk::ExportFormat::Qcow2)?;
             }
-            // UEFI-instellingen meenemen; de TPM krijgt de kloon nieuw (eigen identiteit).
+            // Take the UEFI settings along; the clone gets a new TPM (its own identity).
             for f in ["efivars.fd", "efivars-secure.fd"] {
                 let p = self.vm_dir(id).join(f);
                 if p.is_file() {
@@ -257,7 +257,7 @@ impl Store {
         Ok(vm)
     }
 
-    /// Verwijder basisschijven die door geen enkele VM meer gebruikt worden.
+    /// Delete base disks that no VM uses any more.
     pub fn gc_bases(&self, locator: &QemuLocator) -> Result<Vec<PathBuf>> {
         let dir = self.bases_dir();
         if !dir.is_dir() {
@@ -284,36 +284,36 @@ impl Store {
         Ok(removed)
     }
 
-    /// Exporteer de schijf naar een formaat van een andere hypervisor.
+    /// Export the disk to a format of another hypervisor.
     pub fn export_disk(&self, id: &str, dest: &Path, fmt: crate::disk::ExportFormat, locator: &QemuLocator) -> Result<()> {
         self.export_disk_with_password(id, dest, fmt, locator, None)
     }
 
-    /// Export; een versleutelde schijf wordt daarbij ontsleuteld (andere
-    /// hypervisors kunnen QEMU-versleuteling niet lezen).
+    /// Export; an encrypted disk is decrypted in the process (other
+    /// hypervisors cannot read QEMU encryption).
     pub fn export_disk_with_password(&self, id: &str, dest: &Path, fmt: crate::disk::ExportFormat, locator: &QemuLocator, password: Option<&str>) -> Result<()> {
         if dest.exists() {
-            return Err(Error::Invalid(format!("{} bestaat al", dest.display())));
+            return Err(Error::Invalid(format!("{} already exists", dest.display())));
         }
         let key = self.key_for(&self.get(id)?, password, locator)?;
         crate::disk::convert_with_key(locator, &self.disk_path(id), key.as_ref(), dest, fmt)
     }
 
-    /// Versleutel (of ontsleutel) de schijf van een bestaande VM.
-    /// Snapshots kunnen niet mee (qemu-img convert kopieert ze niet), dus die
-    /// moeten eerst weg; de gebruiker beslist zelf.
+    /// Encrypt (or decrypt) the disk of an existing VM.
+    /// Snapshots cannot come along (qemu-img convert does not copy them), so they
+    /// must go first; the user decides.
     pub fn set_encryption(&self, id: &str, encrypt: bool, password: &str, locator: &QemuLocator) -> Result<VmConfig> {
         let mut vm = self.get(id)?;
         if vm.encrypted == encrypt {
             return Ok(vm);
         }
         if !self.list_snapshots(id, locator)?.is_empty() {
-            return Err(Error::Invalid("verwijder eerst alle snapshots (die kunnen niet mee bij versleutelen)".into()));
+            return Err(Error::Invalid("delete all snapshots first (they cannot come along when encrypting)".into()));
         }
         let key = if encrypt {
             KeyFile::new(&self.vm_dir(id), password)?
         } else {
-            self.key_for(&vm, Some(password), locator)?.expect("versleutelde VM heeft sleutel")
+            self.key_for(&vm, Some(password), locator)?.expect("encrypted VM has a key")
         };
         let disk = self.disk_path(id);
         let tmp = self.vm_dir(id).join("disk.recode.qcow2");
@@ -327,17 +327,17 @@ impl Store {
             let _ = fs::remove_file(&tmp);
             return Err(e);
         }
-        // Eerst de nieuwe schijf op zijn plaats; pas daarna de config.
+        // First the new disk in its place; only then the config.
         fs::rename(&tmp, &disk)?;
         vm.encrypted = encrypt;
         self.save(&vm)?;
-        // Een gekoppelde kloon is nu zelfstandig; ongebruikte basis opruimen.
+        // A linked clone is now independent; clean up the unused base.
         let _ = self.gc_bases(locator);
         Ok(vm)
     }
 
-    /// Zet een snapshot terug, maar maak eerst automatisch een vangnet-snapshot
-    /// van de huidige toestand. Geeft de naam van het vangnet terug.
+    /// Restore a snapshot, but first make a safety snapshot automatically
+    /// of the current state. Returns the name of the safety snapshot.
     pub fn apply_snapshot_safely(&self, id: &str, name: &str, locator: &QemuLocator) -> Result<String> {
         self.apply_snapshot_safely_with_password(id, name, locator, None)
     }
@@ -349,13 +349,13 @@ impl Store {
         Ok(safety)
     }
 
-    /// Snapshots van een uitgeschakelde VM (leest de qcow2 via qemu-img;
-    /// werkt ook zonder wachtwoord bij een versleutelde schijf).
+    /// Snapshots of a powered-off VM (reads the qcow2 via qemu-img;
+    /// also works without password for an encrypted disk).
     pub fn list_snapshots(&self, id: &str, locator: &QemuLocator) -> Result<Vec<String>> {
         Ok(crate::disk::info(locator, &self.disk_path(id))?.snapshots.into_iter().map(|s| s.name).collect())
     }
 
-    /// Offline snapshot-acties: "create" (-c), "apply" (-a) of "delete" (-d).
+    /// Offline snapshot actions: "create" (-c), "apply" (-a) or "delete" (-d).
     pub fn offline_snapshot(&self, id: &str, action: &str, name: &str, locator: &QemuLocator) -> Result<()> {
         self.offline_snapshot_with_password(id, action, name, locator, None)
     }
@@ -382,8 +382,8 @@ impl Store {
         fs::read_to_string(self.snap_meta_path(id)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
     }
 
-    /// Houd de boom bij na een snapshot-actie (ook voor live snapshots via QMP).
-    /// Best-effort: een fout hier mag de snapshot zelf nooit doen mislukken.
+    /// Keep the tree up to date after a snapshot action (also for live snapshots via QMP).
+    /// Best-effort: an error here must never make the snapshot itself fail.
     pub fn snapshot_event(&self, id: &str, action: &str, name: &str) {
         let mut m = self.snap_meta(id);
         match action {
@@ -411,7 +411,7 @@ impl Store {
         }
     }
 
-    /// Alle snapshots met hun ouder, voor de snapshot-boom in de app.
+    /// All snapshots with their parent, for the snapshot tree in the app.
     pub fn snapshot_tree(&self, id: &str, locator: &QemuLocator) -> Result<Vec<SnapNode>> {
         let mut snaps = crate::disk::info(locator, &self.disk_path(id))?.snapshots;
         snaps.sort_by_key(|s| s.date);
@@ -421,9 +421,9 @@ impl Store {
         let mut out = Vec::new();
         for s in &snaps {
             let parent = match m.parents.get(&s.name) {
-                // Ouder bestaat niet meer (b.v. buiten YorVM verwijderd): wortel.
+                // Parent no longer exists (e.g. deleted outside YorVM): root.
                 Some(p) => p.clone().filter(|p| names.contains(p.as_str())),
-                // Snapshots van vóór de boom: in volgorde aan elkaar.
+                // Snapshots from before the tree: one after another in order.
                 None => prev_unknown.clone(),
             };
             if !m.parents.contains_key(&s.name) {
@@ -442,7 +442,7 @@ impl Store {
     }
 }
 
-/// Naam voor een automatische vangnet-snapshot, b.v. "auto-1762425600".
+/// Name for an automatic safety snapshot, e.g. "auto-1762425600".
 pub fn safety_snapshot_name() -> String {
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     format!("auto-{t}")
@@ -488,7 +488,7 @@ mod tests {
         assert_eq!(parent("tak-a").as_deref(), Some("basis"));
         assert_eq!(parent("tak-b").as_deref(), Some("basis"));
         assert!(tree.iter().find(|x| x.name == "tak-b").unwrap().current);
-        // Verwijder de stam: takken worden wortels, "je bent hier" blijft.
+        // Remove the trunk: branches become roots, "you are here" stays.
         snap("delete", "basis");
         let tree = store.snapshot_tree(&vm.id, &loc).unwrap();
         assert!(tree.iter().all(|x| x.parent.is_none()));
@@ -507,17 +507,17 @@ mod tests {
         vm.disk_gb = 1;
         let vm = store.create_with_password(vm, &loc, Some("Correct paard 1")).unwrap();
         assert!(vm.encrypted && crate::disk::info(&loc, &store.disk_path(&vm.id)).unwrap().encrypted);
-        // Zonder of met fout wachtwoord: geweigerd.
+        // Without or with a wrong password: refused.
         assert!(store.offline_snapshot(&vm.id, "create", "s1", &loc).is_err());
         let e = store.offline_snapshot_with_password(&vm.id, "create", "s1", &loc, Some("fout")).unwrap_err();
-        assert!(e.to_string().contains("verkeerd wachtwoord"), "{e}");
+        assert!(e.to_string().contains("wrong password"), "{e}");
         store.offline_snapshot_with_password(&vm.id, "create", "s1", &loc, Some("Correct paard 1")).unwrap();
         assert_eq!(store.list_snapshots(&vm.id, &loc).unwrap(), vec!["s1"]);
-        // Kloon blijft versleuteld; gekoppelde kloon kan niet.
+        // Clone stays encrypted; a linked clone is not possible.
         assert!(store.clone_vm_with_password(&vm.id, "K2", true, &loc, Some("Correct paard 1")).is_err());
         let k = store.clone_vm_with_password(&vm.id, "K3", false, &loc, Some("Correct paard 1")).unwrap();
         assert!(crate::disk::info(&loc, &store.disk_path(&k.id)).unwrap().encrypted);
-        // Ontsleutelen kan pas zonder snapshots.
+        // Decrypting is only possible without snapshots.
         assert!(store.set_encryption(&vm.id, false, "Correct paard 1", &loc).is_err());
         store.offline_snapshot_with_password(&vm.id, "delete", "s1", &loc, Some("Correct paard 1")).unwrap();
         let plain = store.set_encryption(&vm.id, false, "Correct paard 1", &loc).unwrap();
@@ -525,7 +525,7 @@ mod tests {
         let again = store.set_encryption(&vm.id, true, "nieuw wachtwoord", &loc).unwrap();
         assert!(again.encrypted);
         store.offline_snapshot_with_password(&vm.id, "create", "s2", &loc, Some("nieuw wachtwoord")).unwrap();
-        // Geen sleutelbestanden achtergebleven.
+        // No key files left behind.
         let leftovers: Vec<_> = fs::read_dir(store.vm_dir(&vm.id)).unwrap().flatten()
             .filter(|e| e.file_name().to_string_lossy().starts_with(".key-")).collect();
         assert!(leftovers.is_empty());

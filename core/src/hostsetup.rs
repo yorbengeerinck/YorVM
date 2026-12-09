@@ -360,7 +360,7 @@ pub fn checks(host: &HostInfo, loc: &QemuLocator) -> Vec<Check> {
                 detail: if !kvm.exists() {
                     "No /dev/kvm: turn on virtualisation (VT-x/AMD-V) in the BIOS.".into()
                 } else if kvm_ok {
-                    "Actief.".into()
+                    "Active.".into()
                 } else {
                     "No access to /dev/kvm.".into()
                 },
