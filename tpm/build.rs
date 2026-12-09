@@ -1,6 +1,6 @@
 //! libtpms koppelen. Op Linux/macOS via pkg-config; op Windows (MSYS2) of
 //! elders via LIBTPMS_LIB_DIR (map met libtpms.a/.dll.a/.so). Met
-//! LIBTPMS_STATIC=1 wordt libtpms statisch meegelinkt.
+//! LIBTPMS_STATIC=1 links libtpms statically.
 fn main() {
     println!("cargo:rerun-if-env-changed=LIBTPMS_LIB_DIR");
     if let Ok(dir) = std::env::var("LIBTPMS_LIB_DIR") {
@@ -14,7 +14,7 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=LIBTPMS_STATIC");
     if std::env::var_os("LIBTPMS_STATIC").is_some() {
-        // Windows-build: libtpms zit in het programma, OpenSSL (libcrypto) als DLL.
+        // Windows build: libtpms is in the program, OpenSSL (libcrypto) as a DLL.
         println!("cargo:rustc-link-lib=static=tpms");
         println!("cargo:rustc-link-lib=crypto");
         // Windows (MSYS2): regex (libsystre) en clock_gettime (winpthread).

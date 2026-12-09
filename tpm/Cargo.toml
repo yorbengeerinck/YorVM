@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
-description = "Software-TPM 2.0 voor YorVM op Windows (libtpms, protocol van swtpm over TCP)"
+description = "Software TPM 2.0 for YorVM on Windows (libtpms, swtpm protocol over TCP)"
 
 [dependencies]
 libc = "0.2"

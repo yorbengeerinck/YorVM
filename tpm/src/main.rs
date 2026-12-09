@@ -1,14 +1,14 @@
-//! yorvm-tpm: software-TPM 2.0 voor VM's op Windows-hosts.
+//! yorvm-tpm: software TPM 2.0 for VMs on Windows hosts.
 //!
-//! Op Linux en macOS gebruikt YorVM **swtpm**. Dat bestaat niet voor Windows,
-//! en QEMU kon daar tot nu toe helemaal geen TPM gebruiken. YorVM bouwt QEMU
-//! voor Windows daarom met een kleine patch (`patches/qemu/`) die het
-//! TPM-commandokanaal over een gewone socket laat lopen (`data-addr=`), en
+//! On Linux and macOS YorVM uses **swtpm**. That does not exist for Windows,
+//! and QEMU could not use a TPM there at all until now. YorVM builds QEMU
+//! for Windows with a small patch (`patches/qemu/`) that lets the
+//! TPM command channel run over an ordinary socket (`data-addr=`), and
 //! levert dit programma als TPM erbij.
 //!
 //! Het TPM zelf is **libtpms** (dezelfde kern als in swtpm). Dit programma
-//! spreekt het controleprotocol van swtpm (`tpm_ioctl.h`, big-endian) op een
-//! controlekanaal, en voert TPM-commando's uit op een datakanaal.
+//! speaks the control protocol of swtpm (`tpm_ioctl.h`, big-endian) on a
+//! control channel, and runs TPM commands on a data channel.
 //!
 //! Gebruik:
 //!   yorvm-tpm --state DIR [--ctrl tcp:127.0.0.1:0] [--server tcp:127.0.0.1:0]
@@ -17,7 +17,7 @@
 //! Bij de start schrijft het één regel op stdout:
 //!   YORVM-TPM ctrl=<poort> data=<poort>
 //! Elk kanaal neemt precies één verbinding aan (van QEMU) en sluit daarna
-//! de luisterpoort. Het programma stopt zodra QEMU het controlekanaal sluit
+//! the listening port. The program stops as soon as QEMU closes the control channel
 //! of CMD_SHUTDOWN stuurt.
 
 use std::ffi::{CStr, c_char, c_int, c_uchar};
@@ -109,7 +109,7 @@ const PTM_INIT_FLAG_DELETE_VOLATILE: u32 = 1;
 
 // --- Toestand ----------------------------------------------------------------
 
-/// libtpms is niet thread-safe: alle aanroepen (behalve annuleren) hieronder.
+/// libtpms is not thread-safe: all calls (except cancelling) below.
 static TPM: Mutex<()> = Mutex::new(());
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static LOCALITY: AtomicU32 = AtomicU32::new(0);
@@ -122,7 +122,7 @@ fn debug(msg: impl FnOnce() -> String) {
     }
 }
 
-/// Bestand voor een NVRAM-blob ("permall", "volatilestate", "savestate").
+/// File for an NVRAM blob ("permall", "volatilestate", "savestate").
 fn blob_path(name: &str) -> Option<PathBuf> {
     let safe: String = name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     if safe.is_empty() {
@@ -131,7 +131,7 @@ fn blob_path(name: &str) -> Option<PathBuf> {
     Some(STATE_DIR.get()?.join(format!("tpm2-{safe}.bin")))
 }
 
-/// Atomisch schrijven: eerst een tijdelijk bestand, dan hernoemen.
+/// Atomic write: first a temporary file, then rename.
 fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     {
@@ -163,7 +163,7 @@ extern "C" fn cb_loaddata(data: *mut *mut c_uchar, length: *mut u32, _n: u32, na
             debug(|| format!("geladen {name} ({} bytes)", bytes.len()));
             TPM_SUCCESS
         }
-        // libtpms verwacht TPM_RETRY als er (nog) niets bewaard is.
+        // libtpms expects TPM_RETRY if (still) nothing is kept.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => TPM_RETRY,
         Err(_) => TPM_FAIL,
     }
@@ -218,7 +218,7 @@ fn setup_libtpms() -> Result<(), String> {
     let _g = TPM.lock().unwrap();
     let rc = unsafe { TPMLIB_ChooseTPMVersion(TPMLIB_TPM_VERSION_2) };
     if rc != TPM_SUCCESS {
-        return Err(format!("libtpms kent geen TPM 2.0 (0x{rc:x})"));
+        return Err(format!("libtpms does not know TPM 2.0 (0x{rc:x})"));
     }
     let rc = unsafe { TPMLIB_RegisterCallbacks(&mut cb) };
     if rc != TPM_SUCCESS {
@@ -227,7 +227,7 @@ fn setup_libtpms() -> Result<(), String> {
     Ok(())
 }
 
-/// PTM_BLOB_TYPE (1, 2, 3) naar TPMLIB_StateType (1, 2, 4).
+/// PTM_BLOB_TYPE (1, 2, 3) to TPMLIB_StateType (1, 2, 4).
 fn state_type(t: u32) -> Option<c_int> {
     match t {
         1 => Some(1),
@@ -246,7 +246,7 @@ fn terminate() {
 
 // --- Datakanaal --------------------------------------------------------------
 
-/// Foutantwoord van een TPM 2.0 (tag TPM_ST_NO_SESSIONS).
+/// Error answer of a TPM 2.0 (tag TPM_ST_NO_SESSIONS).
 fn failure_response(rc: u32) -> [u8; 10] {
     let mut r = [0u8; 10];
     r[0..2].copy_from_slice(&0x8001u16.to_be_bytes());
@@ -255,7 +255,7 @@ fn failure_response(rc: u32) -> [u8; 10] {
     r
 }
 
-/// TPM-commando's uitvoeren tot de verbinding sluit.
+/// Run TPM commands until the connection closes.
 fn serve_data(mut s: impl Read + Write) {
     let mut resp: *mut c_uchar = std::ptr::null_mut();
     let mut respbufsize: u32 = 0;
@@ -306,10 +306,10 @@ fn serve_data(mut s: impl Read + Write) {
 
 // --- Controlekanaal ----------------------------------------------------------
 
-/// Lezer van het controlekanaal. Op POSIX kan er bij CMD_SET_DATAFD een
+/// Reader of the control channel. On POSIX a CMD_SET_DATAFD can come with an
 /// bestandsdescriptor meekomen.
 trait Ctrl: Read + Write {
-    /// Lees de 4 bytes van het commando (met eventueel een fd).
+    /// Read the 4 bytes of the command (with possibly an fd).
     fn read_cmd(&mut self) -> std::io::Result<(u32, Option<i32>)> {
         let mut b = [0u8; 4];
         self.read_exact(&mut b)?;
@@ -489,7 +489,7 @@ fn serve_ctrl(c: &mut impl Ctrl) -> std::io::Result<()> {
                 c.write_all(&be(rc))?;
             }
             CMD_CANCEL_TPM_CMD => {
-                // Bewust zonder slot: annuleert een lopend commando.
+                // Deliberately without a slot: cancels a running command.
                 let rc = unsafe { TPMLIB_CancelCommand() };
                 c.write_all(&be(rc))?;
             }
@@ -618,7 +618,7 @@ fn parse_args() -> Result<Args, String> {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--state" => state = it.next().map(PathBuf::from),
-            "--ctrl" => ctrl = it.next().ok_or("--ctrl zonder waarde")?,
+            "--ctrl" => ctrl = it.next().ok_or("--ctrl without value")?,
             "--server" => server = it.next(),
             "--version" => {
                 let v = unsafe { TPMLIB_GetVersion() };
@@ -629,7 +629,7 @@ fn parse_args() -> Result<Args, String> {
             other => return Err(format!("onbekende optie {other}")),
         }
     }
-    let state = state.ok_or("--state ontbreekt")?;
+    let state = state.ok_or("--state is missing")?;
     if ctrl.starts_with("tcp:") && server.is_none() {
         server = Some("tcp:127.0.0.1:0".into());
     }
@@ -637,12 +637,12 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn tcp_listen(spec: &str) -> Result<TcpListener, String> {
-    let addr = spec.strip_prefix("tcp:").ok_or_else(|| format!("alleen tcp:HOST:POORT: {spec}"))?;
-    // Alleen lokaal: een TPM hoort niet op het netwerk.
+    let addr = spec.strip_prefix("tcp:").ok_or_else(|| format!("only tcp:HOST:PORT: {spec}"))?;
+    // Local only: a TPM does not belong on the network.
     if !(addr.starts_with("127.") || addr.starts_with("[::1]") || addr.starts_with("localhost:")) {
-        return Err(format!("alleen lokale adressen toegestaan: {addr}"));
+        return Err(format!("only local addresses allowed: {addr}"));
     }
-    TcpListener::bind(addr).map_err(|e| format!("kan {addr} niet openen: {e}"))
+    TcpListener::bind(addr).map_err(|e| format!("cannot open {addr}: {e}"))
 }
 
 fn run() -> Result<(), String> {
@@ -669,7 +669,7 @@ fn run() -> Result<(), String> {
             return Ok(());
         }
         #[cfg(not(unix))]
-        return Err(format!("unix-sockets bestaan hier niet: {path}"));
+        return Err(format!("unix sockets do not exist here: {path}"));
     }
 
     let ctrl_l = tcp_listen(&args.ctrl)?;
@@ -680,7 +680,7 @@ fn run() -> Result<(), String> {
         data_l.local_addr().map_err(|e| e.to_string())?.port()
     );
     let _ = std::io::stdout().flush();
-    // Datakanaal in een eigen draad (QEMU verbindt het tijdens de start).
+    // Data channel in its own thread (QEMU connects it during the start).
     std::thread::spawn(move || {
         if let Ok((s, _)) = data_l.accept() {
             drop(data_l);

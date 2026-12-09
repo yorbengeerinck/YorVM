@@ -18,7 +18,7 @@ fn vm_starts_with_yorvm_tpm() {
     }
     let loc = QemuLocator::default();
     if loc.system(Arch::X86_64).is_err() || loc.img().is_err() || loc.uefi(Arch::X86_64, false).is_none() {
-        eprintln!("QEMU of UEFI ontbreekt, overgeslagen");
+        eprintln!("QEMU or UEFI is missing, skipped");
         return;
     }
     assert!(matches!(loc.tpm(Arch::X86_64), Some(yorvm_core::qemu::TpmBin::Yorvm(_))));

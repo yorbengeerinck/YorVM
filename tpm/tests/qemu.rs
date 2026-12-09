@@ -1,13 +1,13 @@
-//! yorvm-tpm met een echte QEMU en UEFI-firmware (OVMF): de firmware start de
-//! TPM (TPM2_Startup), meet de opstart (PCR_Extend) en de TPM-staat wordt
+//! yorvm-tpm with a real QEMU and UEFI firmware (OVMF): the firmware starts the
+//! TPM (TPM2_Startup), measures the boot (PCR_Extend) and the TPM state is
 //! bewaard. Twee wegen:
 //!
 //! - Unix-socket + CMD_SET_DATAFD: werkt met elke QEMU (Linux/macOS).
-//! - TCP + `data-addr`: de Windows-weg, met de QEMU-build van YorVM
-//!   (`patches/qemu`). Zet `YORVM_QEMU_TPM` op het pad van zo'n
+//! - TCP + `data-addr`: the Windows path, with the QEMU build of YorVM
+//!   (`patches/qemu`). Set `YORVM_QEMU_TPM` to the path of such a
 //!   qemu-system-x86_64 om die test te draaien.
 //!
-//! Overgeslagen als QEMU of OVMF ontbreekt.
+//! Skipped when QEMU or OVMF is missing.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ fn which(bin: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(bin)).find(|p| p.exists())
 }
 
-/// Start yorvm-tpm; geeft het proces, de eerste regel en het logbestand.
+/// Start yorvm-tpm; returns the process, the first line and the log file.
 fn start_tpm(dir: &Path, unix: bool) -> (std::process::Child, String, PathBuf) {
     let log = dir.join("tpm.log");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_yorvm-tpm"));
@@ -89,7 +89,7 @@ fn boot_and_check(qemu: &Path, tpm_args: Vec<String>, dir: &Path, log: &Path) {
 #[test]
 fn firmware_uses_tpm_over_unix_socket() {
     let (Some(qemu), Some(_)) = (which("qemu-system-x86_64"), ovmf()) else {
-        eprintln!("QEMU of OVMF ontbreekt, overgeslagen");
+        eprintln!("QEMU or OVMF is missing, skipped");
         return;
     };
     if !cfg!(unix) {
@@ -116,7 +116,7 @@ fn firmware_uses_tpm_over_unix_socket() {
 #[test]
 fn firmware_uses_tpm_over_tcp_like_on_windows() {
     let Some(qemu) = std::env::var_os("YORVM_QEMU_TPM").map(PathBuf::from) else {
-        eprintln!("YORVM_QEMU_TPM niet gezet (QEMU met data-addr-patch), overgeslagen");
+        eprintln!("YORVM_QEMU_TPM not set (QEMU with data-addr patch), skipped");
         return;
     };
     if ovmf().is_none() {
@@ -149,7 +149,7 @@ fn only_local_addresses() {
         .output()
         .unwrap();
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("alleen lokale adressen"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("only local addresses"));
 }
 
 fn tempfile_dir() -> PathBuf {

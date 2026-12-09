@@ -226,7 +226,7 @@ fn qemu_enumerates_keyboard_through_usbip_bridge() {
     )
     .expect("brug start");
 
-    // Wachten tot de firmware het apparaat configureerde en uitleest.
+    // Wait until the firmware configured and read the device.
     let t0 = Instant::now();
     loop {
         let (cfg, ints) = {
@@ -240,7 +240,7 @@ fn qemu_enumerates_keyboard_through_usbip_bridge() {
             let _ = child.kill();
             let mut err = String::new();
             let _ = child.stderr.take().unwrap().read_to_string(&mut err);
-            panic!("firmware zag het toetsenbord niet: {:?} / qemu: {err}", log.lock().unwrap().events);
+            panic!("firmware did not see the keyboard: {:?} / qemu: {err}", log.lock().unwrap().events);
         }
         std::thread::sleep(Duration::from_millis(200));
     }
