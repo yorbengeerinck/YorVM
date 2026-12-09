@@ -1,17 +1,16 @@
-# UEFI-firmware met Secure Boot (Microsoft-sleutels)
+# UEFI firmware with Secure Boot (Microsoft keys)
 
-Zodat Windows 11 op **elke** host dezelfde Secure Boot krijgt. Op Linux zit
-deze firmware in het pakket `ovmf`; de QEMU-builds voor Windows en macOS
-leveren alleen firmware met een lege sleutelopslag (Secure Boot zonder
-sleutels controleert niets).
+So that Windows 11 gets the same Secure Boot on **every** host. On Linux this
+firmware is in the `ovmf` package; the QEMU builds for Windows and macOS only
+ship firmware with an empty key store (Secure Boot without keys checks nothing).
 
-| Bestand | Inhoud |
+| File | Contents |
 |---|---|
-| `x86_64/OVMF_CODE_4M.secboot.fd` | EDK2/OVMF met Secure Boot en SMM |
-| `x86_64/OVMF_VARS_4M.ms.fd` | NVRAM-sjabloon met de Microsoft-sleutels (PK/KEK/db) ingeschreven |
+| `x86_64/OVMF_CODE_4M.secboot.fd` | EDK2/OVMF with Secure Boot and SMM |
+| `x86_64/OVMF_VARS_4M.ms.fd` | NVRAM template with the Microsoft keys (PK/KEK/db) enrolled |
 
-Bron: Ubuntu 24.04 (noble), pakket `ovmf` versie 2024.02-2ubuntu0.10, geïnstalleerd via apt
-(ondertekend pakket). Controle: `firmware/x86_64/SHA256SUMS`.
+Source: Ubuntu 24.04 (noble), package `ovmf` version 2024.02-2ubuntu0.10, installed via apt
+(signed package). Check: `firmware/x86_64/SHA256SUMS`.
 
-Licentie: EDK2 is BSD-2-Clause-Patent. Broncode:
-https://github.com/tianocore/edk2 en `apt source edk2` (Ubuntu).
+License: EDK2 is BSD-2-Clause-Patent. Source code:
+https://github.com/tianocore/edk2 and `apt source edk2` (Ubuntu).

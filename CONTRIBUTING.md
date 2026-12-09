@@ -1,14 +1,14 @@
-# Afspraken voor YorVM
+# Rules for YorVM
 
-Deze afspraken gelden voor elke wijziging, door wie ook.
+These rules apply to every change, by whoever makes it.
 
-1. **Pariteit:** elke functie werkt op Windows, macOS en Linux, op x86_64 én
-   ARM64. Zie [docs/PARITY.md](docs/PARITY.md) en werk die tabel bij in
-   dezelfde commit.
-2. **Niets apart installeren:** alles wat een gebruiker anders zelf moet
-   installeren of instellen, regelt de installer of de app (met hooguit één
-   toestemmingsvenster van het OS). Zie `core/src/hostsetup.rs`.
-3. **Testen met echte QEMU** waar dat kan (`cargo test -p yorvm-core`).
-4. **Taal:** Nederlands in de app en de documentatie, zonder lange streepjes
-   (de Engelse em- en en-dash).
-5. **Commits** op naam van Yorben Geerinck, zonder co-auteurs.
+1. **Parity:** every feature works on Windows, macOS and Linux, on x86_64 and
+   ARM64. See [docs/PARITY.md](docs/PARITY.md) and update that table in the
+   same commit.
+2. **Install nothing separately:** everything a user would otherwise have to
+   install or set up is handled by the installer or the app (with at most one
+   permission window from the OS). See `core/src/hostsetup.rs`.
+3. **Test with real QEMU** where possible (`cargo test -p yorvm-core`).
+4. **Language:** English in the app and the documentation, without long dashes
+   (the English em and en dashes).
+5. **Commits** under the name of Yorben Geerinck, without co-authors.

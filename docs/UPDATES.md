@@ -1,11 +1,11 @@
-# Automatische updates van YorVM
+# Automatic updates of YorVM
 
-YorVM controleert bij het opstarten of er een nieuwe versie is en toont dan een balk "Nu bijwerken". Een update wordt alleen geïnstalleerd als de handtekening klopt met de publieke sleutel in `app/src-tauri/tauri.conf.json`.
+When it starts, YorVM checks whether there is a new version and then shows a bar "Update now". An update is only installed if its signature matches the public key in `app/src-tauri/tauri.conf.json`.
 
-## Wat er nodig is
+## What is needed
 
-1. **Geheime sleutel** (`yorvm-updater.key`) + wachtwoord. Die staan **niet** in de repo, maar in `YorVM-geheimen` op je bureaublad. Bewaar ze ook ergens veilig (wachtwoordmanager). Kwijt = nooit meer updates kunnen uitbrengen voor bestaande installaties.
-2. **Ondertekende builds**: bouw met de sleutel in de omgeving en de extra config:
+1. **Secret key** (`yorvm-updater.key`) + password. These are **not** in the repo, but in `YorVM-geheimen` on your desktop. Keep them safe somewhere else too (password manager). Lost = you can never release updates for existing installations again.
+2. **Signed builds**: build with the key in the environment and the extra config:
 
    ```powershell
    $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw "$HOME\Desktop\YorVM-geheimen\yorvm-updater.key"
@@ -14,15 +14,15 @@ YorVM controleert bij het opstarten of er een nieuwe versie is en toont dan een 
    npx tauri build --config src-tauri/tauri.updater.conf.json
    ```
 
-   Dat maakt naast de installer ook een `.sig`-bestand.
-3. **Een publieke plek voor `latest.json`**. De app kijkt nu naar
-   `https://github.com/geerinckyorben-ux/YorVM/releases/latest/download/latest.json`.
-   Bij een **privé**-repo kan de app daar niet bij. Updates werken dus pas als de releases publiek staan, op GitHub of later op je eigen website. Pas dan `endpoints` aan in `tauri.conf.json`.
+   Next to the installer this also makes a `.sig` file.
+3. **A public place for `latest.json`**. The app now looks at
+   `https://github.com/yorbengeerinck/YorVM/releases/latest/download/latest.json`.
+   With a **private** repo the app cannot reach it. Updates therefore only work once the releases are public, on GitHub or later on your own website. Then adjust `endpoints` in `tauri.conf.json`.
 
-## In GitHub Actions (optioneel, later)
+## In GitHub Actions (optional, later)
 
-Voeg twee secrets toe (Settings → Secrets and variables → Actions):
-`TAURI_SIGNING_PRIVATE_KEY` (inhoud van het .key-bestand) en `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-Geef ze in `release.yml` als `env:` mee aan de tauri-action-stap, en voeg `--config src-tauri/tauri.updater.conf.json` toe aan `args`. tauri-action maakt dan zelf `latest.json` aan bij de release.
+Add two secrets (Settings → Secrets and variables → Actions):
+`TAURI_SIGNING_PRIVATE_KEY` (contents of the .key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Pass them in `release.yml` as `env:` to the tauri-action step, and add `--config src-tauri/tauri.updater.conf.json` to `args`. tauri-action then creates `latest.json` itself with the release.
 
-Zonder sleutel bouwt alles gewoon zoals voorheen, alleen zonder updatebestanden.
+Without a key everything builds as before, just without update files.
