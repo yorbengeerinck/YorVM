@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# End-to-end test zoals een gebruiker: systeeminstelling, dan een VM met
-# "Bridged: wifi" starten via yorvm-cli (zelfde code als de app). Als root.
+# End-to-end test as a user would do it: system setting, then a VM with
+# "Bridged: wifi" started via yorvm-cli (same code as the app). As root.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="$ROOT/target/debug"
 NS=yvap; WL=yvwl0; AP=yvap0
 export YORVM_HOME=$(mktemp -d)
-export YORVM_WIFI_IFACES=$WL   # veth meldt zich niet als wifi
+export YORVM_WIFI_IFACES=$WL   # the veth does not announce itself as wifi
 cleanup() {
   [ -n "${CLI:-}" ] && kill "$CLI" 2>/dev/null || true
   pkill -f "yorvm-wifibridge --iface $WL" 2>/dev/null || true
@@ -37,10 +37,10 @@ LOG=$(mktemp)
 ip netns exec $NS dnsmasq --no-daemon --interface=$AP --bind-interfaces --port=0 \
   --dhcp-range=192.168.77.100,192.168.77.150,1h --log-dhcp --dhcp-leasefile=/dev/null >"$LOG" 2>&1 &
 
-# 1. Systeeminstelling (zoals "Nu regelen" of het .deb-pakket)
+# 1. System setting (as "Set up now" or the .deb package does)
 sh "$ROOT/core/scripts/linux-setup.sh" --wifibridge="$BIN/yorvm-wifibridge" >/dev/null
 getcap /usr/local/libexec/yorvm/yorvm-wifibridge
-# 2. VM met bridged via wifi
+# 2. VM with bridged via wifi
 "$BIN/yorvm-cli" create linux-x86 "Wifi Test" >/dev/null
 CFG="$YORVM_HOME/wifi-test/vm.json"
 python3 - "$CFG" "$WL" <<'PY'
@@ -52,11 +52,11 @@ PY
 CLI=$!
 for i in $(seq 1 90); do
   if grep -q "DHCPACK" "$LOG"; then
-    echo "OK: VM (via YorVM, bridged op wifi) kreeg een adres:"; grep DHCPACK "$LOG" | head -1
-    ip netns exec $NS nft list ruleset | grep -o 'packets [0-9]*' | sed 's/^/Vreemde MAC tegengehouden: /'
+    echo "OK: VM (via YorVM, bridged over wifi) got an address:"; grep DHCPACK "$LOG" | head -1
+    ip netns exec $NS nft list ruleset | grep -o 'packets [0-9]*' | sed 's/^/Foreign MAC blocked: /'
     exit 0
   fi
-  if ! kill -0 $CLI 2>/dev/null; then echo "MISLUKT: yorvm-cli stopte"; cat "$YORVM_HOME/cli.log"; exit 1; fi
+  if ! kill -0 $CLI 2>/dev/null; then echo "FAILED: yorvm-cli stopped"; cat "$YORVM_HOME/cli.log"; exit 1; fi
   sleep 1
 done
-echo "MISLUKT"; grep -E "DHCP(DISCOVER|OFFER)" "$LOG" | head -4; cat "$YORVM_HOME/cli.log"; exit 1
+echo "FAILED"; grep -E "DHCP(DISCOVER|OFFER)" "$LOG" | head -4; cat "$YORVM_HOME/cli.log"; exit 1

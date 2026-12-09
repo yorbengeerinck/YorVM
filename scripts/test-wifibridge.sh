@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# End-to-end test van bridged-via-wifi (Linux, als root).
-# Bootst een wifi-toegangspunt na in een eigen netwerk-namespace:
-#  - DHCP-server (dnsmasq) zoals een thuisrouter
-#  - filter dat, net als echte wifi, alleen frames met het MAC-adres van de
-#    "wifi-kaart" doorlaat
-# Een lege VM (iPXE) vraagt via YorVM's wifibridge een adres aan.
+# End-to-end test of bridged-via-wifi (Linux, as root).
+# Recreates a wifi access point in its own network namespace:
+#  - DHCP server (dnsmasq) like a home router
+#  - a filter that, just like real wifi, only lets through frames with the MAC address of the
+#    "wifi card"
+# An empty VM (iPXE) asks for an address via YorVM's wifibridge.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="$ROOT/target/debug"
@@ -24,11 +24,11 @@ ip link set $AP netns $NS
 ip link set $WL up
 ip -n $NS addr add 192.168.77.1/24 dev $AP
 ip -n $NS link set $AP up
-# Net als echte wifi-hardware: frames komen met volledige controlesom binnen
-# (bij een virtuele veth-kaart rekent de kernel die anders pas later uit).
+# As with real wifi hardware: frames arrive with a full checksum
+# (with a virtual veth card the kernel would otherwise calculate it later).
 ip netns exec $NS ethtool -K $AP tx off >/dev/null 2>&1 || true
 WLMAC=$(cat /sys/class/net/$WL/address)
-# "Wifi": alleen frames van de wifi-kaart zelf
+# "Wifi": only frames from the wifi card itself
 ip netns exec $NS nft -f - <<NFT
 table netdev wifi {
   chain in {
@@ -40,7 +40,7 @@ NFT
 LOG=$(mktemp)
 ip netns exec $NS dnsmasq --no-daemon --interface=$AP --bind-interfaces --port=0 \
   --dhcp-range=192.168.77.100,192.168.77.150,1h --log-dhcp --dhcp-leasefile=/dev/null >"$LOG" 2>&1 &
-# Switch (zoals in YorVM) via een klein hulpje van de testbinary
+# Switch (as in YorVM) via a small helper of the test binary
 PORTFILE=$(mktemp)
 "$BIN/yorvm-cli" switch >"$PORTFILE" &
 SWITCH=$!
@@ -56,12 +56,12 @@ QEMU=$!
 (timeout 15 tcpdump -n -e -c 6 -i $WL "udp port 67 or udp port 68" >/tmp/td.txt 2>&1 &)
 for i in $(seq 1 90); do
   if grep -q "DHCPACK.*$VMMAC" "$LOG"; then
-    echo "OK: VM kreeg via wifi-bridge een adres van de 'router':"
+    echo "OK: the VM got an address from the 'router' via the wifi bridge:"
     grep "DHCPACK.*$VMMAC" "$LOG" | head -1
     DROPS=$(ip netns exec $NS nft list ruleset | grep -o 'packets [0-9]*' | head -1)
-    echo "Frames met een vreemd MAC tegengehouden door de 'wifi': $DROPS"
+    echo "Frames with a foreign MAC blocked by the 'wifi': $DROPS"
     exit 0
   fi
   sleep 1
 done
-echo "MISLUKT: geen DHCPACK voor $VMMAC"; grep -E "DHCP(DISCOVER|OFFER|REQUEST|ACK|NAK)" "$LOG"; ip netns exec $NS nft list ruleset | grep counter; exit 1
+echo "FAILED: no DHCPACK for $VMMAC"; grep -E "DHCP(DISCOVER|OFFER|REQUEST|ACK|NAK)" "$LOG"; ip netns exec $NS nft list ruleset | grep counter; exit 1

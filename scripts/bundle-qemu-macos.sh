@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Verzamelt QEMU (+ swtpm) voor de macOS-app van YorVM en maakt het verplaatsbaar.
-# Resultaat: app/src-tauri/qemu/{bin,lib,share}  -> YorVM.app/Contents/Resources/qemu
+# Collects QEMU (+ swtpm) for the macOS app of YorVM and makes it relocatable.
+# Result: app/src-tauri/qemu/{bin,lib,share}  -> YorVM.app/Contents/Resources/qemu
 #
-# Gebruik:  bash scripts/bundle-qemu-macos.sh
-# Optioneel: APPLE_SIGNING_IDENTITY="Developer ID Application: ..." voor echte signing;
-#            zonder wordt ad-hoc gesigneerd (werkt lokaal, niet voor distributie).
+# Usage:  bash scripts/bundle-qemu-macos.sh
+# Optional: APPLE_SIGNING_IDENTITY="Developer ID Application: ..." for real signing;
+#           without it the build is ad-hoc signed (works locally, not for distribution).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,9 +14,9 @@ IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 
 brew list qemu >/dev/null 2>&1 || brew install qemu
 brew list dylibbundler >/dev/null 2>&1 || brew install dylibbundler
-brew list swtpm >/dev/null 2>&1 || brew install swtpm || echo "swtpm niet beschikbaar; Windows 11 gebruikt dan de setup-bypass"
-# Bridged netwerk: socket_vmnet gaat mee in de app; YorVM zet de dienst zelf op.
-brew list socket_vmnet >/dev/null 2>&1 || brew install socket_vmnet || echo "socket_vmnet niet beschikbaar; bridged netwerk dan niet"
+brew list swtpm >/dev/null 2>&1 || brew install swtpm || echo "swtpm not available; Windows 11 then uses the setup bypass"
+# Bridged network: socket_vmnet is shipped in the app; YorVM starts the service itself.
+brew list socket_vmnet >/dev/null 2>&1 || brew install socket_vmnet || echo "socket_vmnet not available; no bridged network then"
 
 PREFIX="$(brew --prefix)"
 rm -rf "$DEST"
@@ -32,28 +32,28 @@ VMNET="$(brew --prefix socket_vmnet 2>/dev/null)/bin/socket_vmnet"
 if [ -x "$VMNET" ]; then
   cp "$VMNET" "$DEST/bin/socket_vmnet"
   chmod u+w "$DEST/bin/socket_vmnet"
-  # Draait als root via launchd: alleen systeemframeworks, geen Homebrew-dylibs.
-  otool -L "$DEST/bin/socket_vmnet" | grep -q "$PREFIX" && { echo "FOUT: socket_vmnet hangt af van Homebrew"; exit 1; }
+  # Runs as root via launchd: only system frameworks, no Homebrew dylibs.
+  otool -L "$DEST/bin/socket_vmnet" | grep -q "$PREFIX" && { echo "ERROR: socket_vmnet depends on Homebrew"; exit 1; }
   codesign --force --timestamp=none -s "$IDENTITY" "$DEST/bin/socket_vmnet"
 fi
 
-# Homebrew-dylibs meenemen en de verwijzingen ombuigen naar ../lib
+# Bundle the Homebrew dylibs and rewrite the references to ../lib
 for b in "${BINS[@]}"; do
   dylibbundler -cd -of -b -x "$DEST/bin/$b" -d "$DEST/lib" -p "@executable_path/../lib/" >/dev/null
 done
 
-# Firmware (edk2), keymaps en ROMs
+# Firmware (edk2), keymaps and ROMs
 cp -R "$PREFIX/share/qemu/." "$DEST/share/"
 
-# GPL-informatie
+# GPL information
 cp "$(brew --prefix qemu)/LICENSE" "$DEST/QEMU-LICENSE" 2>/dev/null || true
 cat > "$DEST/QEMU-LICENSE-INFO.txt" <<EOF
-Deze map bevat $("$DEST/bin/qemu-img" --version | head -1), gelicentieerd onder de GNU GPL v2.
-Broncode: https://www.qemu.org/download/#source
+This folder contains $("$DEST/bin/qemu-img" --version | head -1), licensed under the GNU GPL v2.
+Source code: https://www.qemu.org/download/#source
 EOF
 
-# Signeren: dylibs gewoon, binaries met het hypervisor-entitlement.
-# Zonder dit entitlement weigert macOS Hypervisor.framework en valt YorVM terug op emulatie.
+# Signing: dylibs as they are, binaries with the hypervisor entitlement.
+# Without this entitlement macOS refuses Hypervisor.framework and YorVM falls back to emulation.
 for l in "$DEST"/lib/*.dylib; do
   codesign --force --timestamp=none -s "$IDENTITY" "$l"
 done
@@ -61,7 +61,7 @@ for b in "${BINS[@]}"; do
   codesign --force --timestamp=none --options runtime --entitlements "$ENT" -s "$IDENTITY" "$DEST/bin/$b"
 done
 
-# Controle: draait de gebundelde QEMU zonder Homebrew-paden?
+# Check: does the bundled QEMU run without Homebrew paths?
 "$DEST/bin/qemu-system-x86_64" -L "$DEST/share" --version | head -1
-otool -L "$DEST/bin/qemu-system-aarch64" | grep -q "$PREFIX" && { echo "FOUT: nog verwijzingen naar $PREFIX"; exit 1; }
-echo "QEMU gebundeld in $DEST ($(du -sh "$DEST" | cut -f1))"
+otool -L "$DEST/bin/qemu-system-aarch64" | grep -q "$PREFIX" && { echo "ERROR: still references to $PREFIX"; exit 1; }
+echo "QEMU bundled in $DEST ($(du -sh "$DEST" | cut -f1))"
