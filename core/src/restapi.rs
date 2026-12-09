@@ -1,22 +1,22 @@
-//! Lokale REST-API om YorVM te besturen vanuit scripts (zoals `vmrest` bij
-//! VMware). Standaard uit; aanzetten doe je zelf in de voorkeuren.
+//! Local REST API to control YorVM from scripts (like `vmrest` in
+//! VMware). Off by default; you turn it on yourself in the preferences.
 //!
-//! Veiligheid:
-//! - Luistert alleen op 127.0.0.1, nooit op het netwerk.
-//! - Elke aanvraag heeft `Authorization: Bearer <token>` nodig (128 bit,
-//!   vergelijking zonder tijdverschil). Het token staat in `api.json` in de
-//!   data-map van YorVM, waar alleen jouw account bij kan.
-//! - De `Host`-kop moet 127.0.0.1 of localhost met de juiste poort zijn en
-//!   een `Origin`-kop wordt geweigerd. Zo kan een webpagina in je browser de
-//!   API niet bereiken, ook niet via DNS-rebinding.
-//! - Aanvragen zijn klein (64 KiB) en elke VM-naam wordt gecontroleerd.
+//! Security:
+//! - Listens on 127.0.0.1 only, never on the network.
+//! - Every request needs `Authorization: Bearer <token>` (128 bit,
+//!   compared without timing differences). The token is in `api.json` in the
+//!   data folder of YorVM, which only your account can reach.
+//! - The `Host` header must be 127.0.0.1 or localhost with the right port, and an
+//!   `Origin` header is refused. That way a web page in your browser cannot reach the
+//!   API, also not via DNS rebinding.
+//! - Requests are small (64 KiB) and every VM name is checked.
 //!
-//! Eindpunten (JSON):
+//! Endpoints (JSON):
 //! - `GET  /v1/vms`, `GET /v1/vms/{id}`
 //! - `POST /v1/vms/{id}/start|stop|force-stop|pause|resume|reset`
 //! - `GET  /v1/vms/{id}/snapshots`, `POST /v1/vms/{id}/snapshots` met `{"name":"x"}`
-//! - `POST /v1/vms/{id}/snapshots/{naam}/apply`, `DELETE /v1/vms/{id}/snapshots/{naam}`
-//! - `GET  /v1/vms/{id}/screen` (VNC-poorten en wachtwoord; voor toegang op afstand)
+//! - `POST /v1/vms/{id}/snapshots/{name}/apply`, `DELETE /v1/vms/{id}/snapshots/{name}`
+//! - `GET  /v1/vms/{id}/screen` (VNC ports and password; for remote access)
 
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ use crate::{Error, Result};
 pub const DEFAULT_PORT: u16 = 47890;
 const MAX_BODY: usize = 64 * 1024;
 
-/// Wat de app moet kunnen voor de API. Alle functies mogen blokkeren.
+/// What the app must provide for the API. All functions may block.
 pub trait ApiBackend: Send + Sync + 'static {
     fn list(&self) -> std::result::Result<Value, ApiError>;
     fn get(&self, id: &str) -> std::result::Result<Value, ApiError>;
@@ -45,10 +45,10 @@ pub trait ApiBackend: Send + Sync + 'static {
     fn snapshots(&self, id: &str) -> std::result::Result<Value, ApiError>;
     /// create, apply, delete
     fn snapshot(&self, id: &str, action: &str, name: &str) -> std::result::Result<Value, ApiError>;
-    /// Schermen van een draaiende VM: `{ws_port, password, extra_ws_ports}`.
-    /// Nodig voor toegang op afstand (de tunnel loopt naar die poorten).
+    /// Screens of a running VM: `{ws_port, password, extra_ws_ports}`.
+    /// Needed for remote access (the tunnel runs to those ports).
     fn screen(&self, _id: &str) -> std::result::Result<Value, ApiError> {
-        Err(ApiError::NotFound("geen scherm".into()))
+        Err(ApiError::NotFound("no screen".into()))
     }
 }
 
@@ -58,7 +58,7 @@ pub enum ApiError {
     Bad(String),
 }
 
-/// Instellingen van de API, bewaard in `api.json`.
+/// Settings of the API, kept in `api.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApiConfig {
     pub enabled: bool,
@@ -67,7 +67,7 @@ pub struct ApiConfig {
 }
 
 impl ApiConfig {
-    /// Leest de instellingen; maakt ze (uitgeschakeld, met een nieuw token) als ze ontbreken.
+    /// Reads the settings; creates them (disabled, with a new token) if they are missing.
     pub fn load(root: &Path) -> Result<Self> {
         let f = root.join("api.json");
         if let Ok(s) = std::fs::read_to_string(&f) && let Ok(c) = serde_json::from_str::<ApiConfig>(&s) && c.token.len() == 32 && c.port >= 1024 {
@@ -86,7 +86,7 @@ impl ApiConfig {
         Ok(())
     }
 
-    /// Nieuw token (het oude werkt dan niet meer).
+    /// New token (the old one then no longer works).
     pub fn rotate(&mut self) {
         self.token = crate::share::new_token();
     }
@@ -100,14 +100,14 @@ fn restrict_to_owner(f: &Path) {
 
 #[cfg(not(unix))]
 fn restrict_to_owner(_f: &Path) {
-    // Op Windows erft het bestand de rechten van de gebruikersmap (AppData).
+    // On Windows the file inherits the rights of the user folder (AppData).
 }
 
 fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Controleert Host, Origin en token. Geeft de HTTP-status bij een afwijzing.
+/// Checks Host, Origin and token. Returns the HTTP status on a refusal.
 pub fn check_headers(host: Option<&str>, origin: Option<&str>, auth: Option<&str>, port: u16, token: &str) -> std::result::Result<(), (u16, &'static str)> {
     let host_ok = host.is_some_and(|h| {
         let h = h.to_ascii_lowercase();
@@ -117,21 +117,21 @@ pub fn check_headers(host: Option<&str>, origin: Option<&str>, auth: Option<&str
         return Err((403, "verkeerde Host"));
     }
     if origin.is_some() {
-        return Err((403, "aanvragen vanuit een webpagina worden geweigerd"));
+        return Err((403, "requests from a web page are refused"));
     }
     let given = auth.and_then(|a| a.strip_prefix("Bearer ")).unwrap_or("");
     if !same(given, token) {
-        return Err((401, "token ontbreekt of klopt niet"));
+        return Err((401, "token missing or wrong"));
     }
     Ok(())
 }
 
-/// Alleen letters, cijfers en - _ . in namen en id's.
+/// Only letters, digits and - _ . in names and ids.
 fn safe_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-/// Verwerkt één aanvraag. Los van HTTP, dus eenvoudig te testen.
+/// Handles one request. Separate from HTTP, so easy to test.
 pub fn handle(backend: &dyn ApiBackend, method: &str, path: &str, body: &[u8]) -> (u16, Value) {
     let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
     let body_json = || -> std::result::Result<Value, (u16, Value)> {
@@ -159,7 +159,7 @@ pub fn handle(backend: &dyn ApiBackend, method: &str, path: &str, body: &[u8]) -
         ("POST", ["v1", "vms", id, "snapshots"]) if safe_name(id) => match body_json() {
             Ok(b) => match b["name"].as_str().filter(|n| safe_name(n)) {
                 Some(n) => out(backend.snapshot(id, "create", n)),
-                None => (400, json!({ "error": "geef een geldige naam op" })),
+                None => (400, json!({ "error": "give a valid name" })),
             },
             Err(e) => e,
         },
@@ -169,7 +169,7 @@ pub fn handle(backend: &dyn ApiBackend, method: &str, path: &str, body: &[u8]) -
     }
 }
 
-/// Draaiende API-server. Stopt bij `drop`.
+/// Running API server. Stops on `drop`.
 pub struct ApiServer {
     port: u16,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -179,7 +179,7 @@ pub struct ApiServer {
 impl ApiServer {
     pub fn start(port: u16, token: String, backend: Arc<dyn ApiBackend>) -> Result<ApiServer> {
         let listener = std::net::TcpListener::bind(("127.0.0.1", port))
-            .map_err(|e| Error::Invalid(format!("API-poort {port} is niet beschikbaar: {e}")))?;
+            .map_err(|e| Error::Invalid(format!("API port {port} is not available: {e}")))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
@@ -242,7 +242,7 @@ async fn serve(req: Request<hyper::body::Incoming>, backend: Arc<dyn ApiBackend>
     let path = req.uri().path().to_string();
     let body = match Limited::new(req.into_body(), MAX_BODY).collect().await {
         Ok(b) => b.to_bytes(),
-        Err(_) => return reply(413, json!({ "error": "aanvraag te groot" })),
+        Err(_) => return reply(413, json!({ "error": "request too large" })),
     };
     let result = tokio::task::spawn_blocking(move || handle(backend.as_ref(), &method, &path, &body)).await;
     match result {
@@ -266,7 +266,7 @@ mod tests {
             Ok(json!([{ "id": "a", "running": false }]))
         }
         fn get(&self, id: &str) -> std::result::Result<Value, ApiError> {
-            if id == "weg" { Err(ApiError::NotFound("VM niet gevonden".into())) } else { Ok(json!({ "id": id })) }
+            if id == "weg" { Err(ApiError::NotFound("VM not found".into())) } else { Ok(json!({ "id": id })) }
         }
         fn action(&self, id: &str, action: &str, body: &Value) -> std::result::Result<Value, ApiError> {
             self.calls.lock().unwrap().push(format!("{id}:{action}:{body}"));
@@ -281,7 +281,7 @@ mod tests {
         }
     }
 
-    /// De API via de gateway van toegang op afstand (TLS, token, Host-kop).
+    /// The API via the gateway of remote access (TLS, token, Host header).
     #[test]
     fn api_over_remote_gateway() {
         use crate::remote::*;
@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(handle(&m, "POST", "/v1/vms/a/snapshots", br#"{"name":"../x"}"#).0, 400);
         assert_eq!(handle(&m, "POST", "/v1/vms/a/snapshots/s1/apply", b"").0, 200);
         assert_eq!(handle(&m, "DELETE", "/v1/vms/a/snapshots/s1", b"").0, 200);
-        // Onbekend of onveilig.
+        // Unknown or unsafe.
         assert_eq!(handle(&m, "GET", "/v1/vms/..%2Fx", b"").0, 404);
         assert_eq!(handle(&m, "GET", "/v1/vms/a%20b", b"").0, 404);
         assert_eq!(handle(&m, "PUT", "/v1/vms/a/start", b"").0, 404);
