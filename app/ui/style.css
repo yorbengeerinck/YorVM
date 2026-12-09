@@ -1,5 +1,5 @@
-/* YorVM: sober en functioneel. Neutrale grijzen, een accentkleur, randen in
-   plaats van schaduwen, geen verlopen of glans. */
+/* YorVM: sober and functional. Neutral greys, one accent colour, borders instead
+   of shadows, no gradients or gloss. */
 :root {
   --bg: #f7f7f8; --panel: #ffffff; --side: #f1f1f3; --text: #18181b; --muted: #6e6e78;
   --line: #e4e4e7; --line-strong: #d4d4d8; --hover: rgb(0 0 0 / .045);
@@ -31,12 +31,12 @@
 :root[data-side="narrow"] { --side-w: 204px; }
 :root[data-side="wide"] { --side-w: 312px; }
 * { box-sizing: border-box; }
-/* Nooit schuifbalken: alles moet passen. Lange lijsten scrollen nog wel (wiel,
-   touchpad), maar zonder zichtbare balk; horizontaal schuiven kan nergens. */
+/* Never scrollbars: everything must fit. Long lists still scroll (wheel,
+   touchpad), but without a visible bar; horizontal scrolling is nowhere. */
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 html, body, main, dialog, .tab, .nets-layout { overflow-x: hidden; }
-/* Het venster zelf scrolt nooit (zoals elke gewone app); alleen de inhoud rechts kan schuiven. */
+/* The window itself never scrolls (like any normal app); only the content on the right can scroll. */
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .row > *, .grid > *, .nets-layout > *, .side-actions > * { min-width: 0; }
 .row { flex-wrap: wrap; }
@@ -52,7 +52,7 @@ body { margin: 0; display: flex; height: 100%; background: var(--bg); color: var
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* Zijbalk */
+/* Sidebar */
 .sidebar { width: var(--side-w); flex-shrink: 0; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 10px 10px; gap: 4px; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; letter-spacing: -.01em; padding: 2px 6px 12px; }
 .logo { width: 12px; height: 12px; background: var(--accent); }
@@ -69,7 +69,7 @@ body { margin: 0; display: flex; height: 100%; background: var(--bg); color: var
 .nav-link:hover { background: var(--hover); color: var(--text); }
 .host-line { font-size: 11px; color: var(--muted); padding: 8px 8px 2px; line-height: 1.5; }
 
-/* Inhoud */
+/* Content */
 main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px 32px 32px; }
 h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
@@ -95,7 +95,7 @@ dd { margin: 0; word-break: break-word; font-variant-numeric: tabular-nums; }
 .snap-list li { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); gap: 8px; }
 .danger-zone { margin-top: 24px; }
 
-/* Bediening */
+/* Controls */
 button { font: inherit; height: 30px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap; }
 button:hover { background: color-mix(in srgb, var(--text) 5%, var(--panel)); }
 button:active { background: color-mix(in srgb, var(--text) 9%, var(--panel)); }
@@ -131,11 +131,11 @@ dialog h2 { font-size: 16px; margin-bottom: 18px; }
 form .check, .tab .check, dialog .check { margin: 2px 0 16px; color: var(--text); font-size: 13px; }
 .check input { width: auto; height: auto; accent-color: var(--accent); }
 
-/* Scherm van de VM */
+/* VM screen */
 .screen-card { margin-bottom: 14px; padding: 10px; }
 .screen-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .screen {
-  /* Altijd 16:9, zo groot als past in het venster (zowel breedte als hoogte). */
+  /* Always 16:9, as large as fits in the window (both width and height). */
   width: min(100%, max(560px, calc((100vh - 280px) * 16 / 9)));
   aspect-ratio: 16 / 9;
   margin: 0 auto;
@@ -144,7 +144,7 @@ form .check, .tab .check, dialog .check { margin: 2px 0 16px; color: var(--text)
 .screen:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; margin: 0; border-radius: 0; }
 .detail > .warning { margin: 0 0 16px; }
 
-/* --- Golf 1 --- */
+/* --- Phase 1 --- */
 .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: -4px 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .clip-panel { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 textarea { resize: vertical; }
@@ -171,7 +171,7 @@ h3 { font-size: 14px; margin: 14px 0 4px; }
 .spinner { width: 16px; height: 16px; border: 2px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* --- Golf 2 --- */
+/* --- Phase 2 --- */
 .update-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; margin: -6px 0 16px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .plain-list { list-style: none; padding: 0; margin: 6px 0; }
 .plain-list li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
@@ -181,7 +181,7 @@ h3 { font-size: 14px; margin: 14px 0 4px; }
 .snap-tree ul { margin: 0 0 0 18px; border-left: 2px solid var(--line); padding-left: 10px; }
 .snap-node { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; }
 .snap-node .when { font-size: 11px; color: var(--muted); }
-.snap-node.current .name::after { content: "  huidige stand"; color: var(--accent); font-size: 11px; }
+.snap-node.current .name::after { content: "  current state"; color: var(--accent); font-size: 11px; }
 .check.big { font-size: 13px; color: var(--text); margin: 4px 0 14px; }
 details { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 summary { cursor: pointer; }
@@ -199,7 +199,7 @@ dialog { max-height: 92vh; overflow-y: auto; }
 .pf-table select { min-width: 0; }
 .update-banner button { white-space: nowrap; }
 
-/* Zelftest */
+/* Self-test */
 .selftest-list { list-style: none; padding: 0; margin: 12px 0; max-height: 50vh; overflow: auto; }
 .selftest-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 8px 30px; border-radius: var(--radius-sm); position: relative; }
 .selftest-list li + li { margin-top: 4px; }
@@ -234,21 +234,21 @@ body.compact .grid { gap: 10px; }
 
 .meter { font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 4px 8px; margin-bottom: 6px; border-radius: 2px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: copy; font-variant-numeric: tabular-nums; }
 
-/* --- Meerdere schermen --- */
+/* --- Multiple screens --- */
 .extra-screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-top: 12px; }
 .extra-screens:empty { display: none; }
 .extra-tile { display: flex; flex-direction: column; gap: 6px; }
 .extra-bar { display: flex; justify-content: space-between; align-items: center; }
 .extra-tile .screen { width: 100%; }
-/* Extra schermen in de app: naast het eerste, alles past in het venster. */
+/* Extra screens in the app: next to the first one, everything fits in the window. */
 .screens-row.multi { display: grid; gap: 12px; align-items: start; justify-items: center; }
 .screens-row.multi .extra-tile { width: 100%; align-items: center; }
 .screens-row.multi .extra-bar { width: 100%; }
-/* Schermen in een eigen venster nemen geen plaats in het raster: onderaan, smal. */
+/* Screens in their own window take no place in the grid: at the bottom, narrow. */
 .screens-row.multi .extra-tile.away { grid-column: 1 / -1; order: 99; }
 .screens-row.multi .extra-tile.away .extra-bar { display: none; }
 .screens-row.multi .extra-away { padding: 6px 10px; }
-/* Elk scherm zo groot dat alle rijen samen in het venster passen (16:9). */
+/* Each screen as large that all rows together fit in the window (16:9). */
 .screens-row.multi > .screen { width: 100%; margin-top: 26px; max-width: calc(((100vh - 300px) / var(--rows, 1) - 32px) * 16 / 9); }
 .screens-row.multi .extra-screens { display: contents; }
 .screens-row.multi .extra-tile .screen { max-width: calc(((100vh - 300px) / var(--rows, 1) - 32px) * 16 / 9); }
@@ -265,7 +265,7 @@ button.on { background: var(--accent); color: var(--accent-text); border-color: 
 .net-types dt { color: var(--accent); font-weight: 600; }
 .net-types dd { color: var(--muted); }
 
-/* Seamless: het scherm in de app maakt plaats voor de losse vensters. */
+/* Seamless: the screen in the app makes room for the loose windows. */
 .seamless-note { display: none; }
 .screen-card.seamless-on .seamless-note { display: flex; gap: 10px; align-items: center; padding: 24px 0; }
 .screen-card.seamless-on .screens-row { display: none; }
@@ -273,7 +273,7 @@ button.on { background: var(--accent); color: var(--accent-text); border-color: 
 .pull-row { padding: 6px 0; border-bottom: 1px solid var(--line, #ddd); align-items: center; }
 .pull-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Klein venster: knoppen onder elkaar en een smallere zijbalk, zodat de VM meer ruimte krijgt (19 nov.). */
+/* Small window: buttons stacked and a narrower sidebar, so the VM gets more room (19 Nov.). */
 @media (max-width: 1100px) {
   :root { --side-w: 196px; }
   :root[data-side="wide"] { --side-w: 236px; }
