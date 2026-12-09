@@ -1,137 +1,135 @@
-# Beeld zonder VNC (golf 3, taak 3): onderzoek en plan
+# Image without VNC (phase 3, task 3): research and plan
 
-Stand: 13 november 2026. Aanleiding: de metingen in SMOOTH-IMAGE.md. JavaScript
-is niet de rem (JS onder 10%), compressie ook niet. QEMU levert via VNC niet meer
-dan ongeveer 10 tot 16 MB/s. Met Scherp halen we zo ongeveer 25 fps op video.
+Status: 13 November 2026. Reason: the measurements in SMOOTH-IMAGE.md. JavaScript
+is not the brake (JS under 10%), compression is not either. Via VNC QEMU delivers no more
+than about 10 to 16 MB/s. With Sharp we reach about 25 fps on video this way.
 
-## 1. Wat de meegeleverde QEMU (11.1.3, Windows x64) kan
+## 1. What the bundled QEMU (11.1.3, Windows x64) can do
 
-Nagekeken in het programma zelf (`-display help`, `-device help` en de teksten in
+Checked in the program itself (`-display help`, `-device help` and the texts in
 `qemu-system-x86_64.exe`):
 
-| Onderdeel | Aanwezig | Betekenis |
+| Component | Present | Meaning |
 |---|---|---|
-| `-display dbus` met `p2p=yes` | ja | beeld en invoer via een privé D-Bus-verbinding |
-| `org.qemu.Display1.Listener.Win32.Map` / `ScanoutMap` / `UpdateMap` | ja | **framebuffer als gedeeld geheugen op Windows** |
-| QMP `get-win32-socket` | ja | de app krijgt een eigen socket, zonder poort |
-| `Listener.Win32.D3d11` / `ScanoutTexture2d` | ja, in de code | beeld als GPU-textuur; vraagt een build met ANGLE (EGL), en die DLL's ontbreken |
-| `virtio-vga-gl`, `virtio-gpu-gl`, `libvirglrenderer-1.dll` | ja | 3D voor Linux-gasten; vraagt een OpenGL-weergave |
-| `egl-headless` | ja | vraagt EGL, die op deze Windows-build ontbreekt |
-| SPICE (`libspice-server-1.dll`, `qxl`) | ja | ook een netwerkprotocol: zelfde soort route als VNC |
+| `-display dbus` with `p2p=yes` | yes | image and input via a private D-Bus connection |
+| `org.qemu.Display1.Listener.Win32.Map` / `ScanoutMap` / `UpdateMap` | yes | **framebuffer as shared memory on Windows** |
+| QMP `get-win32-socket` | yes | the app gets its own socket, without a port |
+| `Listener.Win32.D3d11` / `ScanoutTexture2d` | yes, in the code | image as GPU texture; needs a build with ANGLE (EGL), and those DLLs are missing |
+| `virtio-vga-gl`, `virtio-gpu-gl`, `libvirglrenderer-1.dll` | yes | 3D for Linux guests; needs an OpenGL display |
+| `egl-headless` | yes | needs EGL, which is missing from this Windows build |
+| SPICE (`libspice-server-1.dll`, `qxl`) | yes | also a network protocol: same kind of route as VNC |
 
-Conclusie: de **2D-route via gedeeld geheugen werkt met de QEMU die we al meeleveren.**
-Er is geen nieuwe QEMU-build nodig. SPICE valt af: dat is net als VNC een protocol
-voor bureaublad op afstand, met coderen en versturen.
+Conclusion: the **2D route via shared memory works with the QEMU we already bundle.**
+No new QEMU build is needed. SPICE falls away: like VNC it is a protocol
+for remote desktop, with encoding and sending.
 
-## 2. Hoe de nieuwe route werkt
+## 2. How the new route works
 
 ```
-Gast tekent in framebuffer
-  -> QEMU (display dbus, p2p) meldt ScanoutMap(handle, breedte, hoogte, stride) één keer
-  -> per wijziging UpdateMap(x, y, b, h): alleen "dit rechthoekje is veranderd"
-  -> YorVM (Rust) leest de pixels rechtstreeks uit hetzelfde geheugen (MapViewOfFile)
-  -> doorgeven aan het venster (zie 3)
+Guest draws into framebuffer
+  -> QEMU (display dbus, p2p) reports ScanoutMap(handle, width, height, stride) once
+  -> per change UpdateMap(x, y, w, h): only "this rectangle has changed"
+  -> YorVM (Rust) reads the pixels directly from the same memory (MapViewOfFile)
+  -> pass on to the window (see 3)
 ```
 
-Er wordt niets gecodeerd of gecomprimeerd, en er gaat niets over TCP. Per beeld
-gaat er alleen een kort bericht met een rechthoek. Dit is hetzelfde principe als bij
-VMware: de host leest het geheugen van de gast rechtstreeks.
+Nothing is encoded or compressed, and nothing goes over TCP. Per image only a short
+message with a rectangle is sent. This is the same principle as with
+VMware: the host reads the guest's memory directly.
 
-VNC kan in de eerste fase gewoon blijven draaien naast D-Bus (QEMU staat `-vnc`
-naast `-display dbus` toe), voor toetsenbord, muis, klembord en resolutie. Zo
-verandert er per stap maar één ding.
+VNC can keep running alongside D-Bus in the first phase (QEMU allows `-vnc`
+next to `-display dbus`), for keyboard, mouse, clipboard and resolution. That way
+only one thing changes per step.
 
-## 3. Het lastigste stuk: van Rust naar het venster
+## 3. The hardest part: from Rust to the window
 
-De app is een WebView2-venster (Tauri). Er zijn twee manieren om de pixels daarin te krijgen:
+The app is a WebView2 window (Tauri). There are two ways to get the pixels into it:
 
-**A. WebView2 SharedBuffer (aanbevolen eerst).** Rust maakt met
-`CreateSharedBuffer` een gedeeld geheugenblok dat JavaScript als ArrayBuffer ziet,
-zonder kopie door het berichtenkanaal. Per wijziging kopieert Rust de veranderde
-rechthoek uit het geheugen van QEMU naar dat blok. Een vol beeld van 1272x715 is
-3,6 MB, en het kopiëren daarvan kost minder dan een milliseconde. JS krijgt een kort
-bericht en zet de rechthoek met WebGL (`texSubImage2D`) op het scherm.
-Voordeel: de rest van de interface blijft HTML. Nadeel: alleen voor Windows (op
-Linux en macOS is iets anders nodig), en het gaat via `with_webview` en
-`webview2-com`, buiten de gewone Tauri-API om.
+**A. WebView2 SharedBuffer (recommended first).** Rust creates with
+`CreateSharedBuffer` a shared memory block that JavaScript sees as an ArrayBuffer,
+without a copy through the message channel. Per change Rust copies the changed
+rectangle from QEMU's memory into that block. A full image of 1272x715 is
+3.6 MB, and copying it takes less than a millisecond. JS gets a short
+message and puts the rectangle on the screen with WebGL (`texSubImage2D`).
+Advantage: the rest of the interface stays HTML. Disadvantage: only for Windows (Linux and macOS need
+something different), and it goes via `with_webview` and `webview2-com`, outside the
+normal Tauri API.
 
-**B. Eigen venster bovenop de WebView.** Rust tekent met Direct3D in een eigen
-venster op de plek van het schermvak. Dit is het snelst en lijkt het meest op
-VMware, maar meldingen en dialogen van de HTML-interface vallen dan achter het
-beeld, en positie en grootte moeten altijd gelijk lopen. Pas doen als A niet volstaat.
+**B. Own window on top of the WebView.** Rust draws with Direct3D in its own
+window at the position of the screen area. This is the fastest and looks most like
+VMware, but notifications and dialogs of the HTML interface then fall behind the
+image, and position and size must always match. Only do this if A is not enough.
 
-## 4. Stappenplan
+## 4. Step plan
 
-Elke stap eindigt met een meting. We gaan pas verder als de meting goed is.
+Each step ends with a measurement. We only continue when the measurement is good.
 
-**Stap 0: proefmeting (klein, beslist alles).** Een losse Rust-testtool die QEMU start
-met `-display dbus,p2p=yes` naast de bestaande VNC. Via QMP `get-win32-socket` en
-`add_client` verbindt ze, ontvangt `ScanoutMap` en telt `UpdateMap` per seconde
-tijdens dezelfde video.
-- Haalt QEMU zo 50 tot 60 updates per seconde: dan zat de rem in de VNC-route en
-  loont de verbouwing.
-- Blijft het rond 25: dan zit de rem dieper (het bijhouden van gewijzigde stukken
-  bij WHPX, of de hoofdlus van QEMU), en helpt een andere route niet. Dan stoppen we
-  hier en hebben we niets kapotgemaakt.
-- Bouwsteen: de Rust-crate `qemu-display` (van de maker van de D-Bus-weergave), die
-  `ScanoutMap` op Windows al afhandelt. Of die op Windows goed bouwt en werkt, is
-  nog niet nagekeken; dat is deel van stap 0.
+**Step 0: trial measurement (small, decides everything).** A separate Rust test tool that starts QEMU
+with `-display dbus,p2p=yes` next to the existing VNC. Via QMP `get-win32-socket` and
+`add_client` it connects, receives `ScanoutMap` and counts `UpdateMap` per second
+during the same video.
+- If QEMU reaches 50 to 60 updates per second this way: then the brake was in the VNC route and
+  the rebuild is worth it.
+- If it stays around 25: then the brake sits deeper (tracking changed parts under WHPX,
+  or the main loop of QEMU), and another route does not help. Then we stop
+  here and have broken nothing.
+- Building block: the Rust crate `qemu-display` (from the maker of the D-Bus display), which
+  already handles `ScanoutMap` on Windows. Whether that builds and works well on Windows
+  has not yet been checked; that is part of step 0.
 
-**Stap 1: beeld via SharedBuffer in de app (middelgroot).** Achter een schakelaar in
-Voorkeuren ("Beeldroute: VNC / Direct (test)"). Invoer, klembord en resolutie blijven
-via VNC. De meetregel krijgt dezelfde velden (fps, reactie), zodat we VNC en Direct
-op dezelfde video kunnen vergelijken.
+**Step 1: image via SharedBuffer in the app (medium).** Behind a switch in Preferences
+("Image route: VNC / Direct (test)"). Input, clipboard and resolution stay
+via VNC. The measurement line gets the same fields (fps, response), so we can
+compare VNC and Direct on the same video.
 
-**Stap 2: invoer en resolutie via D-Bus (middelgroot).** D-Bus heeft eigen
-interfaces voor Keyboard, Mouse en het doorgeven van de venstergrootte (`SetUIInfo`)
-en Clipboard. Daarna is VNC alleen nog een terugvaloptie. Pas als stap 1 bewezen is.
+**Step 2: input and resolution via D-Bus (medium).** D-Bus has its own
+interfaces for Keyboard, Mouse and passing the window size (`SetUIInfo`)
+and Clipboard. After that VNC is only a fallback option. Only once step 1 is proven.
 
-**Stap 3: Linux en macOS.** Hetzelfde ontwerp met `Listener.Unix.Map` (gedeeld
-geheugen via een fd). Alleen de weg naar het venster verschilt per OS.
+**Step 3: Linux and macOS.** The same design with `Listener.Unix.Map` (shared
+memory via an fd). Only the route to the window differs per OS.
 
-## 5. Beveiliging (waarom dit ook veiliger is)
+## 5. Security (why this is also safer)
 
-- **Geen poort meer.** VNC luistert nu op 127.0.0.1 met een wachtwoord. Elk proces op
-  de pc kan proberen te verbinden. De D-Bus-socket gaat via QMP rechtstreeks naar
-  YorVM; er is niets om op te verbinden.
-- **QEMU controleert de ontvanger.** Voor de gedeelde mapping vraagt QEMU de PID van
-  de andere kant op en dupliceert het handle alleen naar dat proces.
-- **Alleen pixels.** De gast levert nog steeds alleen een framebuffer af, net als bij
-  VNC. Er komt geen nieuwe gastcode in de host, wat bij 3D wel zo is (zie 6).
-- Aandachtspunt: de mapping alleen-lezen openen in YorVM, en afmetingen en stride
-  uit `ScanoutMap` controleren tegen de grootte van de mapping, voordat we lezen.
-  Dat is invoer van buitenaf (QEMU, en daarachter de gast).
+- **No port anymore.** VNC now listens on 127.0.0.1 with a password. Any process on
+  the PC can try to connect. The D-Bus socket goes via QMP directly to
+  YorVM; there is nothing to connect to.
+- **QEMU checks the receiver.** For the shared mapping QEMU asks for the PID of
+  the other side and duplicates the handle only to that process.
+- **Pixels only.** The guest still only delivers a framebuffer, as with
+  VNC. No new guest code enters the host, which is the case with 3D (see 6).
+- Point of attention: open the mapping read-only in YorVM, and check width, height and stride
+  from `ScanoutMap` against the size of the mapping before reading.
+  That is input from outside (QEMU, and behind it the guest).
 
-## 6. En 3D, het tekenen door de GPU in plaats van de processor?
+## 6. And 3D, drawing by the GPU instead of the processor?
 
-Eerlijk antwoord: voor een **Windows-gast op een Windows-host** bestaat er nu geen
-bruikbare route.
+Honest answer: for a **Windows guest on a Windows host** no usable route exists now.
 
-- **Gastdrivers zijn experimenteel en alleen voor Linux-hosts.** Er zijn
-  community-drivers voor 3D in Windows-gasten via virtio-gpu (Yttrium viogpu3d,
-  vgpu3d, vmlab-win3d). Ze zijn allemaal test-ondertekend: testmodus is nodig en
-  Secure Boot moet uit. Ze steunen op Venus/virglrenderer met Vulkan en dma-buf op
-  een **Linux**-host. Bij Yttrium is een crashlus van DWM gemeld op Windows 11 24H2.
-- **Op een Windows-host** ontbreken hier EGL/ANGLE, en Venus vraagt dma-buf, dat
-  Windows niet heeft.
-- **Hyper-V GPU-P** (GPU-partitionering, zoals Easy-GPU-PV) geeft echte DirectX in
-  een Windows-gast. Maar het werkt alleen met Hyper-V-VM's, niet met QEMU/WHPX, en
-  Hyper-V zit niet in Windows 11 Home.
+- **Guest drivers are experimental and only for Linux hosts.** There are
+  community drivers for 3D in Windows guests via virtio-gpu (Yttrium viogpu3d,
+  vgpu3d, vmlab-win3d). They are all test-signed: test mode is needed and
+  Secure Boot must be off. They rely on Venus/virglrenderer with Vulkan and dma-buf on a **Linux**
+  host. For Yttrium a DWM crash loop has been reported on Windows 11 24H2.
+- **On a Windows host** EGL/ANGLE is missing here, and Venus needs dma-buf, which
+  Windows does not have.
+- **Hyper-V GPU-P** (GPU partitioning, like Easy-GPU-PV) gives real DirectX in
+  a Windows guest. But it only works with Hyper-V VMs, not with QEMU/WHPX, and
+  Hyper-V is not included in Windows 11 Home.
 
-Wat wel klopt: bij jouw meting tekende de gast 64 fps met de processor (TestUFO in de
-VM). Het tekenen is nu dus niet de rem, het vervoer naar het venster wel. Daarom
-eerst taak 3. 3D blijft op de kaart voor golf 4:
-- Linux-gasten: virgl via `virtio-vga-gl`; eerst testen in "apart venster" met
+What is correct: in your measurement the guest drew 64 fps with the processor (TestUFO in the
+VM). So drawing is not the brake now, the transport to the window is. That is why
+task 3 comes first. 3D stays on the list for phase 4:
+- Linux guests: virgl via `virtio-vga-gl`; first test in "separate window" with
   `-display gtk,gl=on`.
-- Windows-gasten op een Linux-host: een van de drivers hierboven, zodra er een
-  ondertekende versie is.
-- Een aparte Hyper-V-route voor Windows Pro: GPU-P.
+- Windows guests on a Linux host: one of the drivers above, once a signed version exists.
+- A separate Hyper-V route for Windows Pro: GPU-P.
 
-## Bronnen
+## Sources
 - QEMU D-Bus display: https://qemu.readthedocs.io/en/master/interop/dbus-display.html
-- Gedeeld geheugen op win32: https://qemu.googlesource.com/qemu/+/48dddba1763b2134e81ae6765b19184fd907f142
+- Shared memory on win32: https://qemu.googlesource.com/qemu/+/48dddba1763b2134e81ae6765b19184fd907f142
 - WebView2 SharedBuffer: https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.postsharedbuffertoscript
 - vgpu3d: https://github.com/fastchain/vgpu3d
 - Yttrium viogpu3d: https://github.com/milesbuckton/yttrium-virtio-gpu
-- Crashlus DWM: https://github.com/arehnman/yttrium-virtio-gpu/issues/21
+- DWM crash loop: https://github.com/arehnman/yttrium-virtio-gpu/issues/21
 - vmlab-win3d: https://github.com/VMLabDev/vmlab-win3d
