@@ -235,7 +235,7 @@ pub fn test_start(store: &Store, id: &str, loc: &QemuLocator, host: &HostInfo, t
         (Verdict::Fail, "The VM stopped right after starting. See the log below.".to_string())
     } else {
         match screen {
-            Screen::Active => (Verdict::Ok, format!("De VM draait en toont beeld na {seconds} seconden.")),
+            Screen::Active => (Verdict::Ok, format!("The VM runs and shows an image after {seconds} seconds.")),
             Screen::Blue => (Verdict::Fail, "The VM is running but shows a blue screen: Windows does not start well on this hardware.".into()),
             Screen::Black => (Verdict::Warn, "The VM is running but the screen stays black. That can be a slow start, or the wrong firmware.".into()),
             Screen::Unknown => (Verdict::Warn, "The VM is running but the screen could not be read.".into()),

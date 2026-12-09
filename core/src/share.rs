@@ -258,7 +258,7 @@ mod tests {
         let r = http(p, &format!("PUT /{token}/lezen/nieuw.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc"));
         assert!(r.starts_with("HTTP/1.1 405"), "{r}");
         assert!(!ro.path().join("nieuw.txt").exists());
-        // Uit de map breken lukt niet
+        // Breaking out of the folder does not work
         let r = http(p, &format!("GET /{token}/werk/../../../../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
         assert!(!r.contains("root:"), "{r}");
         // De wortel (Windows: Netwerk, \\10.0.2.2@poort) geeft een uitleg, geen mappen of token.

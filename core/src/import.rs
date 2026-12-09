@@ -273,7 +273,7 @@ pub fn import(plan: &ImportPlan, name: &str, store: &Store, loc: &QemuLocator) -
     if plan.encrypted {
         return Err(Error::Invalid("the source is encrypted; decrypt it in the original app first".into()));
     }
-    let mut vm = templates::find(tpl).expect("template bestaat").instantiate(name);
+    let mut vm = templates::find(tpl).expect("template exists").instantiate(name);
     if let Some(c) = plan.cpus {
         vm.cpus = c.clamp(1, 256);
     }
@@ -481,7 +481,7 @@ pub fn check_disks(loc: &QemuLocator, plan: &mut ImportPlan) {
     match validate_disk(loc, plan, &src) {
         Ok((fmt, info)) => {
             let chain = if info.backing_file.is_some() { " With a disk chain; YorVM merges it into one disk." } else { "" };
-            plan.report.push(item("Disk", CompatStatus::Native, format!("{} van {} GB.{chain}", fmt.to_uppercase(), info.virtual_gb())));
+            plan.report.push(item("Disk", CompatStatus::Native, format!("{}, {} GB.{chain}", fmt.to_uppercase(), info.virtual_gb())));
         }
         Err(e) => plan.report.push(item("Disk", CompatStatus::Unsupported, e.to_string())),
     }

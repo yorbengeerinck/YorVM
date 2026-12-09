@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(handle(&m, "GET", "/v1/vms/weg", b"").0, 404);
         assert_eq!(handle(&m, "POST", "/v1/vms/a/start", br#"{"window":true}"#).0, 200);
         assert_eq!(handle(&m, "POST", "/v1/vms/a/start", b"{kapot").0, 400);
-        assert_eq!(handle(&m, "POST", "/v1/vms/a/snapshots", br#"{"name":"voor-update"}"#).0, 200);
+        assert_eq!(handle(&m, "POST", "/v1/vms/a/snapshots", br#"{"name":"before-update"}"#).0, 200);
         assert_eq!(handle(&m, "POST", "/v1/vms/a/snapshots", br#"{"name":"../x"}"#).0, 400);
         assert_eq!(handle(&m, "POST", "/v1/vms/a/snapshots/s1/apply", b"").0, 200);
         assert_eq!(handle(&m, "DELETE", "/v1/vms/a/snapshots/s1", b"").0, 200);
@@ -323,7 +323,7 @@ mod tests {
         assert_eq!(handle(&m, "PUT", "/v1/vms/a/start", b"").0, 404);
         assert_eq!(handle(&m, "POST", "/v1/vms/a/formatteer", b"").0, 404);
         let calls = m.calls.lock().unwrap().clone();
-        assert_eq!(calls, vec![r#"a:start:{"window":true}"#, "a:snap-create:voor-update", "a:snap-apply:s1", "a:snap-delete:s1"]);
+        assert_eq!(calls, vec![r#"a:start:{"window":true}"#, "a:snap-create:before-update", "a:snap-apply:s1", "a:snap-delete:s1"]);
     }
 
     #[test]

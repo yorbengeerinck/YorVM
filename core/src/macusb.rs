@@ -61,7 +61,7 @@ pub fn raw_path(disk: &str) -> PathBuf {
 const PREPARE: &str = r#"#!/bin/sh
 set -eu
 disk="$1"; user="$2"
-case "$disk" in disk[0-9]*) ;; *) echo "ongeldige schijf" >&2; exit 2 ;; esac
+case "$disk" in disk[0-9]*) ;; *) echo "invalid disk" >&2; exit 2 ;; esac
 /usr/sbin/diskutil unmountDisk force "/dev/$disk"
 /usr/sbin/chown "$user" "/dev/$disk" "/dev/r$disk"
 "#;
@@ -69,7 +69,7 @@ case "$disk" in disk[0-9]*) ;; *) echo "ongeldige schijf" >&2; exit 2 ;; esac
 /// Prepare the stick for the VM (one macOS window for your password).
 pub fn prepare(disk: &str) -> Result<()> {
     if !disk.starts_with("disk") || !disk[4..].chars().all(|c| c.is_ascii_digit()) {
-        return Err(Error::Invalid(format!("ongeldige schijf {disk}")));
+        return Err(Error::Invalid(format!("invalid disk {disk}")));
     }
     let user = std::env::var("USER").map_err(|_| Error::Invalid("gebruikersnaam onbekend".into()))?;
     crate::hostsetup::run_script_elevated(crate::host::HostOs::MacOs, "yorvm-usbdisk.sh", PREPARE, &[disk.to_string(), user])

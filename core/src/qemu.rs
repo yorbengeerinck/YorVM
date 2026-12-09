@@ -967,7 +967,7 @@ pub fn parse_tpm_banner(line: &str) -> Option<TpmEndpoint> {
 }
 
 /// Start swtpm for a VM. Stops by itself (`--terminate`) as soon as QEMU
-/// verbinding sluit. De TPM-staat blijft bewaard in `state_dir`.
+/// connection closes. The TPM state is kept in `state_dir`.
 pub fn spawn_swtpm(swtpm: &Path, state_dir: &Path) -> Result<(Child, PathBuf)> {
     std::fs::create_dir_all(state_dir)?;
     let sock = state_dir.join("swtpm.sock");

@@ -205,7 +205,7 @@ pub fn start_with(
         crate::pci::check(&crate::pci::host_root(), &vm.pci_devices).map_err(Error::Invalid)?;
     }
     // With the exchange folder that is simply an extra
-    // gedeelde map.
+    // shared folder.
     let with_exchange;
     let vm = if vm.exchange {
         with_exchange = crate::exchange::with_exchange_share(vm, &dir)?;
@@ -325,7 +325,7 @@ pub fn start_with(
     // Management Mode not supported by this hypervisor"). Met Secure Boot zou
     // such a VM therefore always falls back to the slow TCG. That is why on WHPX the
     // normal UEFI; for the Windows 11 installation then the
-    // antwoordbestand in (zie hieronder, vm.secure_boot && !secure).
+    // answer file in (see below, vm.secure_boot && !secure).
     let smm_ok = smm_supported(host, vm.arch);
     let mut secure = false;
     if vm.uses_uefi() {
