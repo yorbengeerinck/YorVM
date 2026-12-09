@@ -14,6 +14,12 @@ ignore = [
   { id = "RUSTSEC-2024-0370", reason = "transitief via Tauri/GTK3 op Linux, geen fix beschikbaar" },
   # glib 0.18: unsound VariantStrIter. YorVM gebruikt dat type nergens; zelfde GTK3-keten.
   { id = "RUSTSEC-2024-0429", reason = "transitief via Tauri/GTK3 op Linux, API niet gebruikt" },
+  # zbus/zvariant: onderhoudsmelding, geen kwetsbaarheid. Komt via tauri-plugin-single-instance (D-Bus); geen fix beschikbaar.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant: transitief via tauri-plugin-single-instance, geen veilige upgrade" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: transitief via tauri-plugin-single-instance, geen veilige upgrade" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names: transitief via tauri-plugin-single-instance, geen veilige upgrade" },
+  # chrono: onderhoudsmelding, geen kwetsbaarheid. Komt via dav-server (WebDAV voor gedeelde mappen); geen veilige upgrade.
+  { id = "RUSTSEC-2026-0543", reason = "chrono: transitief via dav-server (WebDAV), geen veilige upgrade" },
 ]
 unmaintained = "all"
 yanked = "deny"
