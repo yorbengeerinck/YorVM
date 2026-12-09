@@ -1,5 +1,5 @@
-//! Een VM volledig opstarten: firmware, TPM, scherm, QEMU, en daarna
-//! controleren wat er echt draait. Gedeeld door de app en de CLI.
+//! Start a VM completely: firmware, TPM, screen, QEMU, and then
+//! check what really runs. Shared by the app and the CLI.
 
 use std::path::PathBuf;
 use std::process::Child;
@@ -17,23 +17,23 @@ use crate::vm::{NetMode, VmConfig};
 use crate::yornet::{YorNetKind, YorNetManager, YorNetStore};
 use crate::{Error, Result};
 
-/// Extra's bij het starten die niet in de VM-config staan.
+/// Extras when starting that are not in the VM config.
 #[derive(Default, Clone, Copy)]
 pub struct StartContext<'a> {
-    /// Wachtwoord van een versleutelde VM (wordt nergens bewaard).
+    /// Password of an encrypted VM (is not stored anywhere).
     pub password: Option<&'a str>,
-    /// Beheer van de YorNet-netwerken (switches en routers).
+    /// Management of the YorNet networks (switches and routers).
     pub nets: Option<&'a YorNetManager>,
 }
 
-/// Een gedeelde map zoals de VM hem ziet.
+/// A shared folder as the VM sees it.
 #[derive(Debug, Clone, Serialize)]
 pub struct ShareView {
     pub name: String,
     pub read_only: bool,
-    /// WebDAV-adres in de VM (Windows, Linux, macOS), als de VM via NAT de host bereikt.
+    /// WebDAV address in the VM (Windows, Linux, macOS), if the VM reaches the host via NAT.
     pub webdav_url: Option<String>,
-    /// Mount-opdracht voor Linux-guests via virtio-9p (als de host dat ondersteunt).
+    /// Mount command for Linux guests via virtio-9p (if the host supports it).
     pub mount_9p: Option<String>,
 }
 
@@ -44,7 +44,7 @@ pub enum DisplayMode {
     Headless,
 }
 
-/// Hoe de TPM-eis is ingevuld.
+/// How the TPM requirement was filled in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TpmMode {
@@ -52,9 +52,9 @@ pub enum TpmMode {
     None,
     /// Echte virtuele TPM 2.0 via swtpm.
     Emulated,
-    /// swtpm ontbreekt: Windows-setup slaat de controles over via autounattend.xml.
+    /// swtpm is missing: Windows setup skips the checks via autounattend.xml.
     Bypass,
-    /// swtpm ontbreekt en er wordt niet vanaf ISO gestart: geen TPM.
+    /// swtpm is missing and it does not start from an ISO: no TPM.
     Missing,
 }
 
@@ -62,7 +62,7 @@ pub enum TpmMode {
 pub struct VncInfo {
     pub ws_port: u16,
     pub password: String,
-    /// Websocket-poorten van scherm 2 en verder (zelfde wachtwoord).
+    /// Websocket ports of screen 2 and up (same password).
     #[serde(default)]
     pub extra_ws_ports: Vec<u16>,
 }
@@ -71,31 +71,31 @@ pub struct VncInfo {
 pub struct RuntimeInfo {
     pub qmp_port: u16,
     pub vnc: Option<VncInfo>,
-    /// Socket van het seamless-kanaal (alleen bij beeld in de app).
+    /// Socket of the seamless channel (only with the image in the app).
     #[serde(default)]
     pub seamless_port: Option<u16>,
-    /// Poort op 127.0.0.1 naar SSH (poort 22) in de VM, voor "Terminal (SSH)".
+    /// Port on 127.0.0.1 to SSH (port 22) in the VM, for "Terminal (SSH)".
     #[serde(default)]
     pub ssh_port: Option<u16>,
-    /// Accelerator die QEMU echt gebruikt.
+    /// Accelerator that QEMU really uses.
     pub accelerator: Option<String>,
-    /// Native accelerator verwacht maar niet gekregen (b.v. WHPX staat uit).
+    /// Native accelerator expected but not obtained (e.g. WHPX is off).
     pub accel_fallback: bool,
-    /// Waarom de native accelerator weigerde (laatste regels van zijn log,
-    /// dat bewaard blijft als qemu-<accel>.log in de VM-map).
+    /// Why the native accelerator refused (last lines of its log,
+    /// which is kept as qemu-<accel>.log in the VM folder).
     #[serde(default)]
     pub accel_fallback_reason: Option<String>,
     pub tpm: TpmMode,
     pub secure_boot: bool,
     #[serde(default)]
     pub shares: Vec<ShareView>,
-    /// Gebruikte audio-backend (b.v. "pa"), of geen geluid.
+    /// Audio backend used (e.g. "pa"), or no sound.
     pub audio: Option<String>,
-    /// USB-doorgifte werkt met deze QEMU.
+    /// USB passthrough works with this QEMU.
     pub usb_host: bool,
-    /// Hoe USB doorgegeven wordt: "host" (libusb) of "redir" (Windows: UsbDk).
+    /// How USB is passed on: "host" (libusb) or "redir" (Windows: UsbDk).
     pub usb_mode: Option<String>,
-    /// Deze start is een automatische installatie.
+    /// This start is an automatic installation.
     pub unattended: bool,
 }
 
@@ -103,24 +103,24 @@ pub struct RunningVm {
     pub qemu: Child,
     pub swtpm: Option<Child>,
     pub info: RuntimeInfo,
-    /// Hoe het scherm getoond wordt (nodig om na een reboot opnieuw te starten).
+    /// How the screen is shown (needed to start again after a reboot).
     pub mode: DisplayMode,
-    /// Gezet als de guest (of de Herstarten-knop) om een reboot vroeg. QEMU
-    /// sluit dan af; de app start de VM daarna als nieuw proces.
+    /// Set when the guest (or the Restart button) asked for a reboot. QEMU
+    /// then shuts down; the app then starts the VM as a new process.
     pub restart_requested: Arc<AtomicBool>,
-    /// Logbestand van QEMU.
+    /// Log file of QEMU.
     pub log: PathBuf,
-    /// WebDAV-server voor gedeelde mappen (stopt samen met de VM).
+    /// WebDAV server for shared folders (stops together with the VM).
     pub share_server: Option<crate::share::ShareServer>,
-    /// Windows: uitleningen per USB-apparaat (QEMU-id -> usbredirect of USB/IP-brug).
+    /// Windows: loans per USB device (QEMU id -> usbredirect or USB/IP bridge).
     pub usb_redirs: std::collections::HashMap<String, crate::usbredir::Redirector>,
-    /// macOS: USB-sticks die als schijf aan de VM hangen (QEMU-id -> "diskN").
+    /// macOS: USB sticks attached to the VM as a disk (QEMU id -> "diskN").
     pub usb_disks: std::collections::HashMap<String, String>,
 }
 
 impl RunningVm {
-    /// USB-apparaten teruggeven aan de host (Windows: usbredirect stoppen,
-    /// macOS: sticks opnieuw koppelen).
+    /// Give USB devices back to the host (Windows: stop usbredirect,
+    /// macOS: attach the sticks again).
     fn release_usb(&mut self) {
         for (_, mut r) in self.usb_redirs.drain() {
             r.stop();
@@ -138,12 +138,12 @@ impl Drop for RunningVm {
 }
 
 impl RunningVm {
-    /// Moet deze (gestopte) VM opnieuw gestart worden omdat het een reboot was?
+    /// Must this (stopped) VM be started again because it was a reboot?
     pub fn wants_restart(&self) -> bool {
         self.restart_requested.load(Ordering::SeqCst)
     }
 
-    /// Is QEMU nog actief? Ruimt swtpm op als QEMU gestopt is.
+    /// Is QEMU still active? Cleans up swtpm when QEMU has stopped.
     pub fn alive(&mut self) -> bool {
         let alive = matches!(self.qemu.try_wait(), Ok(None));
         if !alive
@@ -158,8 +158,8 @@ impl RunningVm {
     }
 }
 
-/// Kan de eerste versneller voor deze guest SMM (nodig voor Secure Boot)?
-/// WHPX kan het niet (QEMU weigert dan te starten).
+/// Can the first accelerator for this guest do SMM (needed for Secure Boot)?
+/// WHPX cannot (QEMU then refuses to start).
 pub fn smm_supported(host: &HostInfo, arch: crate::vm::Arch) -> bool {
     !(arch == crate::vm::Arch::X86_64
         && host.accelerators_for(arch).first() == Some(&crate::host::Accelerator::Whpx))
@@ -176,7 +176,7 @@ pub fn start(
     start_with(store, loc, host, vm, boot_iso, mode, StartContext::default())
 }
 
-/// IP-adres van de host zoals de VM het ziet (voor WebDAV), als er een NAT-kaart is.
+/// IP address of the host as the VM sees it (for WebDAV), if there is a NAT card.
 fn host_ip_for_guest(vm: &VmConfig, nets: &YorNetStore) -> Option<String> {
     vm.nics().into_iter().find_map(|n| match n {
         NetMode::Nat => Some("10.0.2.2".to_string()),
@@ -196,15 +196,15 @@ pub fn start_with(
     ctx: StartContext,
 ) -> Result<RunningVm> {
     let dir = store.vm_dir(&vm.id);
-    // PCI-doorgifte: alleen Linux-host, en alleen als de apparaten echt klaar zijn
-    // (anders zou QEMU met een vage VFIO-fout stoppen).
+    // PCI passthrough: only Linux host, and only if the devices are really ready
+    // (otherwise QEMU would stop with a vague VFIO error).
     if !vm.pci_devices.is_empty() {
         if host.os != crate::host::HostOs::Linux {
-            return Err(Error::Invalid("PCI-doorgifte kan alleen op een Linux-host. Haal de PCI-apparaten weg in de instellingen.".into()));
+            return Err(Error::Invalid("PCI passthrough is only possible on a Linux host. Remove the PCI devices in the settings.".into()));
         }
         crate::pci::check(&crate::pci::host_root(), &vm.pci_devices).map_err(Error::Invalid)?;
     }
-    // Met uitwisselmap erbij is dat voor de rest van de start gewoon een extra
+    // With the exchange folder that is simply an extra
     // gedeelde map.
     let with_exchange;
     let vm = if vm.exchange {
@@ -213,9 +213,9 @@ pub fn start_with(
     } else {
         vm
     };
-    // Gewoon "Starten": is de schijf nog leeg en zit er een ISO in, dan start
-    // de VM vanzelf van de ISO (installatie). Specialisten kunnen een
-    // geïnstalleerde VM eenmalig van de ISO starten (boot_iso = true).
+    // Plain "Start": if the disk is still empty and there is an ISO, it starts
+    // the VM by itself from the ISO (installation). Specialists can
+    // start an installed VM once from the ISO (boot_iso = true).
     let boot_iso = vm.iso.is_some() && (boot_iso || crate::disk::is_blank(&store.disk_path(&vm.id)));
     let mut opts = LaunchOptions::simple(qemu::free_port()?, Display::Headless);
     opts.boot_from_iso = boot_iso;
@@ -223,7 +223,7 @@ pub fn start_with(
     opts.clipboard = vm.clipboard && qemu::supports_chardev(loc, vm.arch, "qemu-vdagent");
     opts.vnc_refresh_ms = qemu::vnc_refresh_ms(loc);
 
-    // --- Apparaten die van de host en de QEMU-build afhangen ---
+    // --- Devices that depend on the host and the QEMU build ---
     use crate::devices;
     opts.usb_host = devices::supports_device(loc, vm.arch, "usb-host");
     let redir_backend = crate::usbredir::backend(loc, host, vm.arch);
@@ -233,7 +233,7 @@ pub fn start_with(
             opts.usb_redir_ports.insert(d.qemu_id(), qemu::free_port()?);
         }
     }
-    // macOS: USB-sticks (opslag) als schijf; macOS houdt die anders zelf vast.
+    // macOS: USB sticks (storage) as disk; macOS otherwise keeps them to itself.
     let mut mac_disks = std::collections::HashMap::new();
     if host.os == crate::host::HostOs::MacOs {
         for d in &vm.usb_devices {
@@ -248,37 +248,37 @@ pub fn start_with(
     opts.virtfs = !vm.shares.is_empty() && devices::supports_virtfs(loc, host, vm.arch);
     for sf in &vm.shares {
         if !sf.path.is_dir() {
-            return Err(Error::Invalid(format!("gedeelde map '{}' bestaat niet (meer): {}", sf.name, sf.path.display())));
+            return Err(Error::Invalid(format!("shared folder '{}' does not exist (any more): {}", sf.name, sf.path.display())));
         }
     }
 
-    // --- YorNet: switch en router starten (of hergebruiken) ---
+    // --- YorNet: start (or reuse) switch and router ---
     let net_store = YorNetStore::at(store.root());
     for n in vm.nics() {
         if let NetMode::Yornet(id) = n {
-            let mgr = ctx.nets.ok_or_else(|| Error::Invalid("YorNet-netwerken werken alleen vanuit de app".into()))?;
+            let mgr = ctx.nets.ok_or_else(|| Error::Invalid("YorNet networks only work from the app".into()))?;
             let net = net_store.get(id)?;
             opts.yornet_ports.insert(id.clone(), mgr.ensure(&net, loc, host)?);
         }
     }
 
-    // --- Bridged: TAP-adapter/brug/dienst automatisch klaarzetten ---
+    // --- Bridged: set up the TAP adapter/bridge/service automatically ---
     for (i, n) in vm.nics().into_iter().enumerate() {
         if let NetMode::Bridged(value) = n {
             crate::hostsetup::ensure_bridge(host, loc, &vm.id, i, value)?;
             if host.os == crate::host::HostOs::Linux && crate::hostsetup::is_wifi(value) {
-                let mgr = ctx.nets.ok_or_else(|| Error::Invalid("bridged via wifi werkt alleen vanuit de app".into()))?;
+                let mgr = ctx.nets.ok_or_else(|| Error::Invalid("bridged over wifi only works from the app".into()))?;
                 opts.yornet_ports.insert(format!("wifi:{value}"), mgr.ensure_wifi(value)?);
             }
         }
     }
 
-    // --- Versleutelde schijf: wachtwoord in een tijdelijk bestand, gewist na de start ---
+    // --- Encrypted disk: password in a temporary file, deleted after the start ---
     let key = store.key_for(vm, ctx.password, loc)?;
     opts.secret_file = key.as_ref().map(|k| k.path().to_path_buf());
 
-    // --- Gedeelde mappen: WebDAV-server vóór QEMU, zodat het YorVM-station in de
-    //     guest meteen de juiste adressen kent ---
+    // --- Shared folders: WebDAV server before QEMU, so that the YorVM station in the
+    //     guest knows the right addresses straight away ---
     let host_ip = host_ip_for_guest(vm, &net_store);
     let mut share_server = match (&host_ip, vm.shares.is_empty()) {
         (Some(_), false) => Some(crate::share::ShareServer::start(
@@ -293,10 +293,10 @@ pub fn start_with(
         _ => Vec::new(),
     };
 
-    // --- YorVM-station in de guest ---
-    // Altijd, ook bij Linux-guests: daarop staan install-linux.sh (seamless,
-    // schermindeling) en yorvm-check.sh, en bij WebDAV de gedeelde mappen (F57).
-    // Windows-guest krijgt bovendien de virtio-win-cd.
+    // --- YorVM station in the guest ---
+    // Always, also with Linux guests: it holds install-linux.sh (seamless,
+    // screen layout) and yorvm-check.sh, and with WebDAV the shared folders (F57).
+    // A Windows guest also gets the virtio-win CD.
     let needs_tools = vm.guest_station;
     if needs_tools {
         let td = dir.join("guest-tools");
@@ -307,7 +307,7 @@ pub fn start_with(
         opts.extra_cd = crate::guest::virtio_win(store.root());
     }
 
-    // --- Automatische installatie (alleen de eerste start vanaf de ISO) ---
+    // --- Automatic installation (only the first start from the ISO) ---
     let mut unattended = false;
     if boot_iso && vm.unattended_pending {
         if let Some(p) = crate::unattend::prepared(&dir) {
@@ -316,15 +316,15 @@ pub fn start_with(
             unattended = true;
         }
     } else if !vm.unattended_pending {
-        // Installatie voorbij: bestanden met wachtwoordgegevens opruimen.
+        // Installation over: clean up files with password data.
         crate::unattend::cleanup(&dir);
     }
 
     // --- Firmware ---
-    // Secure Boot in OVMF vereist SMM, en WHPX ondersteunt geen SMM ("System
+    // Secure Boot in OVMF requires SMM, and WHPX does not support SMM ("System
     // Management Mode not supported by this hypervisor"). Met Secure Boot zou
-    // zo'n VM dus altijd op het trage TCG terugvallen. Daarom op WHPX de
-    // gewone UEFI; voor de Windows 11-installatie springt dan het
+    // such a VM therefore always falls back to the slow TCG. That is why on WHPX the
+    // normal UEFI; for the Windows 11 installation then the
     // antwoordbestand in (zie hieronder, vm.secure_boot && !secure).
     let smm_ok = smm_supported(host, vm.arch);
     let mut secure = false;
@@ -335,9 +335,9 @@ pub fn start_with(
             loc.uefi(vm.arch, false)
         }
         .or_else(|| vm.firmware.clone().map(|c| qemu::Firmware { vars_template: c.clone(), code: c, secure: false }))
-        .ok_or_else(|| Error::Qemu("UEFI-firmware niet gevonden voor deze architectuur".into()))?;
+        .ok_or_else(|| Error::Qemu("UEFI firmware not found for this architecture".into()))?;
         secure = fw.secure;
-        // Elke VM krijgt een eigen kopie van de NVRAM (bootvolgorde, sleutels).
+        // Each VM gets its own copy of the NVRAM (boot order, keys).
         let vars = dir.join(if secure { "efivars-secure.fd" } else { "efivars.fd" });
         if !vars.exists() {
             std::fs::copy(&fw.vars_template, &vars)?;
@@ -346,12 +346,12 @@ pub fn start_with(
         opts.secure_boot = secure;
     }
 
-    // --- Antwoordbestand (alleen nodig bij Windows-installatie zonder TPM/SB) ---
-    // Niet afhangen van hoe er gestart werd: met een lege schijf start de
-    // firmware sowieso van de ISO (tweede opstartbron), en dan draait
-    // Windows Setup net zo goed. Zit er een ISO in de VM, dan kan er dus
-    // een installatie lopen. Setup leest dit bestand alleen tijdens de
-    // installatie; daarna doet het niets.
+    // --- Answer file (only needed with a Windows installation without TPM/SB) ---
+    // Do not depend on how it was started: with an empty disk the
+    // firmware starts from the ISO anyway (second boot source), and then
+    // Windows Setup runs just as well. If there is an ISO in the VM, an
+    // installation can run. Setup only reads this file during the
+    // installation; afterwards it does nothing.
     let install_media = boot_iso || vm.iso.is_some();
     let swtpm_bin = if vm.tpm { loc.tpm(vm.arch) } else { None };
     let tpm_mode = match (vm.tpm, swtpm_bin.is_some(), install_media) {
@@ -360,12 +360,12 @@ pub fn start_with(
         (true, false, true) => TpmMode::Bypass,
         (true, false, false) => TpmMode::Missing,
     };
-    // Bij de start van een Windows-installatie die de gebruiker zelf doorloopt
-    // (opstart van de ISO) gaat er altijd een antwoordbestand mee dat na de
-    // eerste aanmelding de drivers installeert. Windows bewaart het zelf voor de
-    // latere stappen, dus op volgende starten is het niet meer nodig. De
-    // Windows 11-omweg zit er alleen in als de VM geen TPM of Secure Boot kan
-    // bieden, en blijft zolang er een ISO in de VM zit (zoals voorheen).
+    // At the start of a Windows installation that the user goes through
+    // (booting from the ISO) an answer file always goes along that, after the
+    // first sign-in, installs the drivers. Windows keeps it itself for the
+    // later steps, so on later starts it is no longer needed. The
+    // Windows 11 workaround is only in it if the VM cannot offer a TPM or Secure Boot,
+    // and stays as long as there is an ISO in the VM (as before).
     let needs_bypass = tpm_mode == TpmMode::Bypass || (vm.secure_boot && !secure);
     let first_install_boot = boot_iso && vm.windows_guest;
     if !unattended && ((install_media && needs_bypass) || first_install_boot) {
@@ -375,8 +375,8 @@ pub fn start_with(
         opts.unattend_dir = Some(ud);
     }
 
-    // --- Accelerator: eerst native alleen; weigert QEMU die, dan TCG. ---
-    // Zo weten we zeker welke versnelling echt actief is.
+    // --- Accelerator: native only first; if QEMU refuses that, then TCG. ---
+    // That way we know for sure which acceleration is really active.
     let candidates = host.accelerators_for(vm.arch);
     let mut last_err = None;
     let mut fallback_reason: Option<String> = None;
@@ -398,7 +398,7 @@ pub fn start_with(
                     None if opts.usb_host => Some("host".into()),
                     None => None,
                 };
-                // Windows: apparaten uitlenen aan de VM (UsbDk of usbipd-win).
+                // Windows: lend devices to the VM (UsbDk or usbipd-win).
                 if let Some(b) = redir_backend {
                     for d in &vm.usb_devices {
                         if let Some(port) = opts.usb_redir_ports.get(&d.qemu_id())
@@ -409,7 +409,7 @@ pub fn start_with(
                 }
                 run.info.unattended = unattended;
                 if unattended {
-                    // Eenmalig: na deze start gewoon van de schijf.
+                    // Once: after this start simply from the disk.
                     let mut saved = store.get(&vm.id)?;
                     saved.unattended_pending = false;
                     store.save(&saved)?;
@@ -430,17 +430,17 @@ pub fn start_with(
                         .collect();
                     run.share_server = server;
                 }
-                drop(key); // QEMU heeft het wachtwoord gelezen; bestand weg.
+                drop(key); // QEMU has read the password; file gone.
                 return Ok(run);
             }
-            // Fout wachtwoord e.d.: een andere accelerator helpt niet.
+            // Wrong password etc.: another accelerator does not help.
             Err(e @ Error::Invalid(_)) => {
                 last_err = Some(e);
                 break;
             }
             Err(e) => {
-                // De volgende poging overschrijft qemu.log: dit log apart
-                // bewaren en de reden onthouden, anders is ze onvindbaar.
+                // The next attempt overwrites qemu.log: keep this log apart
+                // and remember the reason, otherwise it cannot be found.
                 if i + 1 < candidates.len() {
                     let _ = std::fs::copy(dir.join("qemu.log"), dir.join(format!("qemu-{}.log", accel.qemu_name())));
                     if fallback_reason.is_none() {
@@ -451,11 +451,11 @@ pub fn start_with(
             }
         }
     }
-    // Niet gestart: USB-sticks meteen teruggeven aan macOS.
+    // Not started: give the USB sticks back to macOS straight away.
     for disk in mac_disks.values() {
         crate::macusb::release(disk);
     }
-    Err(last_err.unwrap_or_else(|| Error::Qemu("geen accelerator beschikbaar".into())))
+    Err(last_err.unwrap_or_else(|| Error::Qemu("no accelerator available".into())))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -504,8 +504,8 @@ fn attempt(
     if matches!(opts.display, Display::InApp { .. }) {
         opts.seamless_port = Some(qemu::free_port()?);
     }
-    // Terminal (SSH): bij Linux- en andere niet-Windows-guests met NAT meteen een
-    // doorgang naar poort 22 klaarzetten (geen QMP nodig bij het klikken).
+    // Terminal (SSH): with Linux and other non-Windows guests with NAT, set up straight away a
+    // passage to port 22 (no QMP needed when clicking).
     let has_ssh_forward = vm.port_forwards.iter().any(|p| p.guest_port == 22 && p.protocol == crate::vm::Protocol::Tcp);
     if !vm.windows_guest && vm.network == crate::vm::NetMode::Nat && !has_ssh_forward {
         opts.ssh_port = Some(qemu::free_port()?);
@@ -542,12 +542,12 @@ fn attempt(
     };
 
     // Windows-ISO's vragen "Press any key to boot from CD or DVD" en vallen na
-    // een paar seconden zonder toets terug. YorVM drukt die toets zelf, alleen
-    // kort na de start: Setup verschijnt pas veel later. Dit gebeurt over de
-    // verbinding die al open is (elke extra QMP-verbinding kost op Windows een
+    // a few seconds without a key. YorVM presses that key itself, only
+    // shortly after the start: Setup only appears much later. This happens over the
+    // connection that is already open (every extra QMP connection costs on Windows a
     // lekkend socket in QEMU).
     let mut key_presses = 0u64;
-    // Met -kernel heeft de cd al bootindex 2 (F37); nog eens 2 zetten weigert QEMU.
+    // With -kernel the CD already has bootindex 2 (F37); setting 2 again is refused by QEMU.
     if opts.boot_from_iso && opts.direct_kernel.is_none() {
         q.boot_iso_only_once()?;
         if vm.windows_guest && opts.direct_kernel.is_none() {
@@ -572,16 +572,16 @@ fn attempt(
             for _ in 0..key_presses {
                 std::thread::sleep(Duration::from_secs(1));
                 if q.send_key("ret").is_err() {
-                    break; // VM al gestopt
+                    break; // VM already stopped
                 }
             }
         });
     }
 
-    // Luister naar gebeurtenissen: vraagt de guest om een reboot, onthoud dat.
+    // Listen to events: if the guest asks for a reboot, remember that.
     let restart_requested = Arc::new(AtomicBool::new(false));
     if let Some(ev_port) = opts.events_port {
-        // Eerst verbinden (hier, synchroon), zodat geen enkele reboot gemist wordt.
+        // Connect first (here, synchronously), so no reboot is missed.
         let mut ev = Qmp::connect(ev_port)?;
         let flag = restart_requested.clone();
         std::thread::spawn(move || {
@@ -630,18 +630,18 @@ fn kill(c: &mut Option<Child>) {
     }
 }
 
-/// Uitleg voor de gebruiker als de native accelerator niet werkte.
+/// Explanation for the user if the native accelerator did not work.
 pub fn accel_help(host: &HostInfo) -> &'static str {
     use crate::host::HostOs::*;
     match host.os {
-        Windows => "Zet 'Windows Hypervisor Platform' aan via 'Windows-onderdelen in- of uitschakelen' en herstart. Controleer ook of virtualisatie (VT-x/AMD-V) aan staat in het BIOS. Op een ARM-pc (Snapdragon) is minstens Windows 11 24H2 met de updates van mei 2025 nodig.",
-        MacOs => "Hypervisor.framework is niet beschikbaar. Draai je YorVM zelf in een VM, of ontbreekt het hypervisor-entitlement op de QEMU-binary?",
-        Linux => "Geen toegang tot /dev/kvm. Zet virtualisatie aan in het BIOS en voeg je gebruiker toe aan de groep 'kvm'.",
-        _ => "Hardwareversnelling is op dit systeem niet beschikbaar.",
+        Windows => "Turn on 'Windows Hypervisor Platform' via 'Turn Windows features on or off' and restart. Also check that virtualisation (VT-x/AMD-V) is on in the BIOS. On an ARM PC (Snapdragon) at least Windows 11 24H2 with the May 2025 updates is needed.",
+        MacOs => "Hypervisor.framework is not available. Are you running YorVM inside a VM yourself, or is the hypervisor entitlement missing on the QEMU binary?",
+        Linux => "No access to /dev/kvm. Turn on virtualisation in the BIOS and add your user to the group 'kvm'.",
+        _ => "Hardware acceleration is not available on this system.",
     }
 }
 
-/// Map van een VM (voor TPM-staat en NVRAM), handig voor tests.
+/// Folder of a VM (for TPM state and NVRAM), handy for tests.
 pub fn vm_files(store: &Store, id: &str) -> Vec<PathBuf> {
     std::fs::read_dir(store.vm_dir(id))
         .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).collect())
@@ -658,7 +658,7 @@ mod smm_tests {
     fn whpx_has_no_smm_but_tcg_and_kvm_do() {
         let win = HostInfo { os: HostOs::Windows, arch: Some(Arch::X86_64), native_accel: Some(Accelerator::Whpx) };
         assert!(!smm_supported(&win, Arch::X86_64));
-        // ARM-guest op een x64-pc draait onder TCG: geen probleem.
+        // ARM guest on an x64 PC runs under TCG: no problem.
         assert!(smm_supported(&win, Arch::Aarch64));
         let geen = HostInfo { native_accel: None, ..win.clone() };
         assert!(smm_supported(&geen, Arch::X86_64));
