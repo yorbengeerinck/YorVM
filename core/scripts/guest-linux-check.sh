@@ -15,8 +15,8 @@ if [ -e /dev/virtio-ports/com.redhat.spice.0 ]; then
   else res FOUT "Klembord (spice-vdagent)" "installeer en start spice-vdagent"; fi
 else res OVERGESLAGEN "Klembord (spice-vdagent)" "gedeeld klembord staat uit voor deze VM"; fi
 if [ -e /dev/virtio-ports/org.yorvm.seamless.0 ]; then
-  [ -w /dev/virtio-ports/org.yorvm.seamless.0 ] && res OK "Seamless-poort" "beschrijfbaar" || res FOUT "Seamless-poort" "geen schrijfrecht: sudo sh installeer-linux.sh"
-  [ -x /usr/local/bin/yorvm-seamless ] && res OK "Seamless-agent geinstalleerd" "/usr/local/bin/yorvm-seamless" || res FOUT "Seamless-agent geinstalleerd" "sudo sh installeer-linux.sh"
+  [ -w /dev/virtio-ports/org.yorvm.seamless.0 ] && res OK "Seamless-poort" "beschrijfbaar" || res FOUT "Seamless-poort" "geen schrijfrecht: sudo sh install-linux.sh"
+  [ -x /usr/local/bin/yorvm-seamless ] && res OK "Seamless-agent geinstalleerd" "/usr/local/bin/yorvm-seamless" || res FOUT "Seamless-agent geinstalleerd" "sudo sh install-linux.sh"
   pgrep -f yorvm-seamless >/dev/null 2>&1 && res OK "Seamless-agent draait" "" || res FOUT "Seamless-agent draait" "meld je af en weer aan"
   case "${XDG_SESSION_TYPE:-}" in
     x11) res OK "Sessie X11" "" ;;

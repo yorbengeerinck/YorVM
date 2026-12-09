@@ -3,7 +3,7 @@
 Bron: de vergelijking van Yorben (14 nov. 2026) plus wat in de GUI van beide
 staat maar niet in die lijst (gemarkeerd met **NIEUW**). Per functie: wat
 YorVM nu heeft, hoe we het zelf bouwen op QEMU, en waar het per host niet kan
-(regel uit PARITEIT.md: kan het op een platform echt niet, dan zegt de app dat
+(regel uit PARITY.md: kan het op een platform echt niet, dan zegt de app dat
 eerlijk en waarom).
 
 Status: ✅ heeft YorVM al · 🟡 deels · ❌ ontbreekt.
@@ -164,4 +164,4 @@ Platforms: L = Linux-host (KVM), W = Windows-host (WHPX), M = macOS (HVF).
 7. Guest-agent: opdrachten/bestanden, guest-info, tijd, klembord per richting.
 8. Media-beheer, groepen, logboek, schermafdruk, video-opname.
 9. Migratie, record/replay, verharding, beperkte VM, VNC/RDP voor derden.
-10. Bij elke stap: test-alles.ps1, zelftest en TESTLIJST bijwerken.
+10. Bij elke stap: test-all.ps1, zelftest en TESTLIST bijwerken.

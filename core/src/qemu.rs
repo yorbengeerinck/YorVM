@@ -207,7 +207,7 @@ pub struct ExtraScreen {
 
 /// QEMU-id van de VNC-server voor scherm `head` (scherm 1 heet "default").
 pub fn vnc_id(head: usize) -> String {
-    format!("scherm{}", head + 1)
+    format!("screen{}", head + 1)
 }
 
 /// Opties die per start verschillen (niet opgeslagen in de VM-config).
@@ -697,7 +697,7 @@ pub fn build_args(vm: &VmConfig, disk: &Path, host: &HostInfo, opts: &LaunchOpti
             push("-display");
             push("none");
             push("-vnc");
-            // Snelle klok van de VNC-server (QEMU-patch 0004, zie docs/VLOEIEND-BEELD.md).
+            // Snelle klok van de VNC-server (QEMU-patch 0004, zie docs/SMOOTH-IMAGE.md).
             let refresh = opts.vnc_refresh_ms.map(|n| format!(",refresh={n}")).unwrap_or_default();
             push(&format!("127.0.0.1:{vnc_display},websocket=127.0.0.1:{ws_port},password=on,lossy=on{refresh}"));
             for (i, s) in extra.iter().enumerate() {
@@ -1075,7 +1075,7 @@ mod tests {
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");
         assert!(a.contains("-vga none -device virtio-vga,id=gpu0,max_outputs=2,xres=1920,yres=1080"));
         assert!(a.contains("-vnc 127.0.0.1:12,websocket=127.0.0.1:6080,password=on,lossy=on "));
-        assert!(a.contains("-vnc 127.0.0.1:13,websocket=127.0.0.1:6081,password=on,lossy=on,id=scherm2,display=gpu0,head=1"));
+        assert!(a.contains("-vnc 127.0.0.1:13,websocket=127.0.0.1:6081,password=on,lossy=on,id=screen2,display=gpu0,head=1"));
         // Seamless-kanaal, ook zonder klembord (dan met eigen virtio-serial).
         o.seamless_port = Some(7001);
         let a = build_args(&vm, Path::new("d.qcow2"), &host, &o).join(" ");

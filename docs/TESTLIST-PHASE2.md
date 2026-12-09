@@ -2,8 +2,8 @@
 
 Stand: 11 november 2026, Windows 11 x64 (AMD Ryzen 7 7840HS). Alles hieronder
 staat in de tabel nog als 🧪. Zodra een punt gelukt is, wordt het ✅ in
-FEATURES.md en docs/PARITEIT.md, met de datum. Mislukt het, dan komt de fout
-in docs/FOUTEN.md.
+FEATURES.md en docs/PARITY.md, met de datum. Mislukt het, dan komt de fout
+in docs/BUGS.md.
 
 Voorbereiding: de nieuwste app (`cd app; npm run tauri build`, installeren) en
 `powershell -ExecutionPolicy Bypass -File diagnose\yorvm-golf2.ps1` voor de
@@ -20,7 +20,7 @@ installatie). Maak je account aan.
 - `C:\ProgramData\YorVM\yorvm-guest.log` bestaat en eindigt op "Setup klaar".
 - Het scherm hapert minder dan voorheen?
 
-Mislukt: stuur `yorvm-guest.log` en zeg of "YorVM drivers installeren.cmd" op het
+Mislukt: stuur `yorvm-guest.log` en zeg of "Install YorVM drivers.cmd" op het
 YORVMTOOLS-station staat.
 
 **Resultaat 11 november 2026 (Windows 11 25H2, WHPX, TPM 2.0):** `yorvm-guest.log`

@@ -217,7 +217,7 @@ pub fn test_start(store: &Store, id: &str, loc: &QemuLocator, host: &HostInfo, t
     let accelerator = run.info.accelerator.clone();
     let mut screen = Screen::Unknown;
     if !died {
-        let shot = tmp.join("scherm.ppm");
+        let shot = tmp.join("screen.ppm");
         if let Ok(mut q) = crate::qmp::Qmp::connect(run.info.qmp_port) {
             if q.execute("screendump", Some(serde_json::json!({ "filename": shot.to_string_lossy() }))).is_ok() {
                 screen = analyze_ppm(&std::fs::read(&shot).unwrap_or_default());

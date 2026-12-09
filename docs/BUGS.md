@@ -580,11 +580,11 @@ Symptoom: bij een ingesteld doel (30 of 60) ongeveer 22 fps, terwijl Onbeperkt o
 
 ### F35 aanvulling: de VNC-server van QEMU kijkt maar elke 30 ms (2026-11-13)
 
-Symptoom: nooit een vaste 30 fps, gemiddeld 26, ook als de gast meer aanbiedt. Oorzaak (gemeten met QEMU-tracing): vaste klok van 30 ms in de VNC-server en een afremming naar 80 ms na elke lege tik. Oplossing: `patches/qemu/0004-vnc-refresh-option.patch` (optie `refresh=N`), door YorVM meegegeven op Windows met de eigen QEMU-build. Gemeten: Onbeperkt van gemiddeld 26 naar ruim 60 fps. Zie docs/VLOEIEND-BEELD.md.
+Symptoom: nooit een vaste 30 fps, gemiddeld 26, ook als de gast meer aanbiedt. Oorzaak (gemeten met QEMU-tracing): vaste klok van 30 ms in de VNC-server en een afremming naar 80 ms na elke lege tik. Oplossing: `patches/qemu/0004-vnc-refresh-option.patch` (optie `refresh=N`), door YorVM meegegeven op Windows met de eigen QEMU-build. Gemeten: Onbeperkt van gemiddeld 26 naar ruim 60 fps. Zie docs/SMOOTH-IMAGE.md.
 
 ## F36. Seamless: YorVM krijgt geen vensters door (2026-11-13)
 
-Symptoom: knop Seamless meldt dat er geen vensters binnenkomen, terwijl de controle in de VM toont dat de seamless-agent draait. Oorzaak: de agent draait als gewone gebruiker (alleen die ziet de vensters), maar Windows laat alleen SYSTEM en beheerders naar de virtio-poort schrijven (CreateFile gaf foutcode 5, toegang geweigerd). De agent logde die fout niet. Oplossing: een relay als SYSTEM (taak "YorVM seamless relay") houdt de poort open; de agent schrijft via een lokale pijp die alleen schrijven van aangemelde gebruikers toelaat. Fouten bij het openen komen nu met foutcode in het logboek, en "Controleer YorVM.cmd" toont of seamless verbonden is.
+Symptoom: knop Seamless meldt dat er geen vensters binnenkomen, terwijl de controle in de VM toont dat de seamless-agent draait. Oorzaak: de agent draait als gewone gebruiker (alleen die ziet de vensters), maar Windows laat alleen SYSTEM en beheerders naar de virtio-poort schrijven (CreateFile gaf foutcode 5, toegang geweigerd). De agent logde die fout niet. Oplossing: een relay als SYSTEM (taak "YorVM seamless relay") houdt de poort open; de agent schrijft via een lokale pijp die alleen schrijven van aangemelde gebruikers toelaat. Fouten bij het openen komen nu met foutcode in het logboek, en "Check YorVM.cmd" toont of seamless verbonden is.
 
 ## F37. Automatische Linux-installatie start niet: "The bootindex 0 has already been used" (2026-11-14)
 
@@ -619,7 +619,7 @@ Gevonden bij het zelf testen: kruisje vlak na Starten sloot YorVM meteen, want d
 
 Symptoom: na het openen (gemaximaliseerd) stond er bovenaan een lege strook en was onderaan de zijbalk (Zelftest, Voorkeuren) afgesneden; de pagina zelf liet zich verschuiven. Oorzaak: twee dingen samen. De pagina mocht als geheel scrollen (alleen horizontaal was dicht), en het maximaliseren gebeurde vanuit JavaScript nadat de pagina al getekend was, waardoor de webview even een andere maat had dan het venster. Oplossing: html en body scrollen nooit meer (alleen het inhoudsdeel rechts mag schuiven, zoals in elke app), en het venster start onzichtbaar: YorVM zet eerst de vorige grootte of maximaliseert in Rust, en toont het venster pas daarna. De grootte wordt bewaard in window.json.
 
-## F43. test-alles.ps1: twee valse fouten (2026-11-14)
+## F43. test-all.ps1: twee valse fouten (2026-11-14)
 
 - "VNC refresh=N": QEMU vond zijn toetsenbordkaarten niet omdat het script QEMU zonder -L startte (de app geeft die map wel mee). Het script geeft nu -L ...\qemu\share mee.
 - "Automatische tests (cargo): 0 geslaagd": de echte uitvoer ging verloren. Het script bewaart die nu in diagnose\cargo-test.txt en toont de eerste foutregel en de exitcode.
@@ -629,25 +629,25 @@ Symptoom: na het openen (gemaximaliseerd) stond er bovenaan een lege strook en w
 
 Symptoom: alle schermen lieten hetzelfde zien, en de VM rekende met een enorm beeld (5120x2160) zodat de tekst piepklein werd. Oorzaak: YorVM gaf de VM wel meerdere uitgangen, maar zei de VM nooit hoe ze te gebruiken; de tekstconsole van Linux toont op elke uitgang hetzelfde, en een bureaublad zonder instructie kiest zelf. Oplossing: per scherm een keuze (uitbreiden, dupliceren, uit), bewaard in de VM en via het YorVM-kanaal (dezelfde virtio-poort als seamless, nu in beide richtingen) naar de agent in de VM gestuurd; die zet het om in xrandr (X11) of gdctl (GNOME op Wayland). In een tekstconsole kan uitbreiden niet: dat staat bij de keuze uitgelegd. Met 3 of 4 schermen staan ze nu in een vierkant van 2 x 2.
 
-## F45. test-alles.ps1: ARM-tests crashen met 0xC0000409 (2026-11-15)
+## F45. test-all.ps1: ARM-tests crashen met 0xC0000409 (2026-11-15)
 
 Symptoom: 88 geslaagd, 2 mislukt (tests/arm.rs: "QEMU stopte meteen (exit code: 0xc0000409)"). Oorzaak: de tests zochten QEMU naast het testprogramma (target\debug\deps), vonden daar niets en namen een andere QEMU op de pc (C:\Program Files\qemu), zonder onze patch 0002. Emulatie (TCG), nodig voor ARM op een x86-pc, crasht daarin op Windows 11 (F-patch 0002). De app zelf gebruikt altijd de meegeleverde, gepatchte QEMU. Oplossing: het script zet YORVM_QEMU_DIR op app\src-tauri\qemu, zodat de tests dezelfde QEMU gebruiken als de app; met --no-fail-fast draaien ook alle tests na een mislukte, en de namen van mislukte tests staan in het rapport.
 Ook in de code: QemuLocator zoekt bij cargo test en cargo run eerst app\src-tauri\qemu (de meegeleverde, gepatchte QEMU), ook zonder het script.
 
 ## F46. Live snapshot op Windows: "State blocked due to missing dirty memory tracking support" (2026-11-15)
 
-Gevonden door test-alles.ps1 (qemu_smoke, features). Oorzaak: QEMU met WHPX (Windows Hypervisor Platform) kan de toestand van een draaiende VM niet bewaren; savevm (snapshot met werkgeheugen) wordt dus geweigerd. Een snapshot maken van een draaiende VM lukte daardoor op Windows nooit. Oplossing: valt savevm op die blokkade, dan maakt YorVM een snapshot van alleen de schijf (blockdev-snapshot-internal-sync), zoals een stroomonderbreking op dat moment, en zegt dat in een melding. Zo'n snapshot terugzetten kan alleen met de VM uit; YorVM legt dat uit in plaats van een QEMU-fout te tonen. Op Linux (KVM) en macOS blijft het werkgeheugen gewoon mee bewaard.
+Gevonden door test-all.ps1 (qemu_smoke, features). Oorzaak: QEMU met WHPX (Windows Hypervisor Platform) kan de toestand van een draaiende VM niet bewaren; savevm (snapshot met werkgeheugen) wordt dus geweigerd. Een snapshot maken van een draaiende VM lukte daardoor op Windows nooit. Oplossing: valt savevm op die blokkade, dan maakt YorVM een snapshot van alleen de schijf (blockdev-snapshot-internal-sync), zoals een stroomonderbreking op dat moment, en zegt dat in een melding. Zo'n snapshot terugzetten kan alleen met de VM uit; YorVM legt dat uit in plaats van een QEMU-fout te tonen. Op Linux (KVM) en macOS blijft het werkgeheugen gewoon mee bewaard.
 
 ## F47. Hervatten werkt niet; "Display output is not active"; REST-API telt 1 VM bij 2 (2026-11-15)
 
 - De VM stond stil en Hervatten deed niets zichtbaars. Hervatten stuurde altijd `cont`; viel de guest zelf in slaap (Windows-energiebeheer), dan helpt alleen `system_wakeup`. Nu kiest YorVM zelf, wacht tot de VM echt draait, maakt het scherm van de guest wakker met een kleine muisbeweging, en zegt anders waarom (b.v. schijffout bij een volle schijf). De badge toont "slaapstand" of "schijffout" in plaats van altijd "gepauzeerd".
-- Windows-VM's zetten hun scherm niet meer uit en gaan niet meer in slaap (powercfg in "YorVM drivers installeren.cmd").
-- test-alles.ps1 telde de VM's verkeerd: PowerShell 5.1 geeft een JSON-lijst als één object terug. Nu uitgepakt, met de namen erbij.
+- Windows-VM's zetten hun scherm niet meer uit en gaan niet meer in slaap (powercfg in "Install YorVM drivers.cmd").
+- test-all.ps1 telde de VM's verkeerd: PowerShell 5.1 geeft een JSON-lijst als één object terug. Nu uitgepakt, met de namen erbij.
 - Tests op Windows vonden qemu-img, qemu-io en de BIOS-bestanden niet (die staan niet in PATH): de tests gebruiken nu de locator en -L, zoals de app.
 
 ## F48. OVA-import: "disk1.vmdk lijkt een raw-schijf" (2026-11-15)
 
-Gevonden door test-alles.ps1 op Windows. Oorzaak: de eigen tar-lezer van YorVM kende alleen het eenvoudigste tar-formaat. tar op Windows (en GNU tar met --sparse) slaat een schijfbestand met gaten op als "sparse" met een pax-kop: alleen de gevulde stukken plus een kaart. YorVM schreef die kaart en stukken achter elkaar weg, zodat de VMDK onleesbaar werd. Ook OVA's met schijven boven 8 GB (pax-grootte of base-256) en lange bestandsnamen zouden mislukken. Oplossing: de lezer kent nu pax-koppen (pad en grootte), GNU-lange namen, base-256-groottes en GNU sparse 0.1 en 1.0, en bouwt het bestand met de gaten correct terug. Getest met een zelfgemaakte tar en met echte GNU tar --sparse --format=pax.
+Gevonden door test-all.ps1 op Windows. Oorzaak: de eigen tar-lezer van YorVM kende alleen het eenvoudigste tar-formaat. tar op Windows (en GNU tar met --sparse) slaat een schijfbestand met gaten op als "sparse" met een pax-kop: alleen de gevulde stukken plus een kaart. YorVM schreef die kaart en stukken achter elkaar weg, zodat de VMDK onleesbaar werd. Ook OVA's met schijven boven 8 GB (pax-grootte of base-256) en lange bestandsnamen zouden mislukken. Oplossing: de lezer kent nu pax-koppen (pad en grootte), GNU-lange namen, base-256-groottes en GNU sparse 0.1 en 1.0, en bouwt het bestand met de gaten correct terug. Getest met een zelfgemaakte tar en met echte GNU tar --sparse --format=pax.
 
 ## F49. Verkenner, Netwerk: "Geen toegang tot \\10.0.2.2@46680" (2026-11-15)
 
@@ -659,7 +659,7 @@ Zelf nagespeeld in de app (golf2-test, Windows 11, scherm met 150% schaal):
 - Na een klik buiten de seamless-vensters werkte geen enkele klik meer in de VM, ook niet in de app en ook niet na Seamless uit; pas na opnieuw verbinden wel. Oorzaak: noVNC legt bij het indrukken van de muisknop een onzichtbare laag over het hele venster tot de knop loslaat. Laat je los in een ander venster (een seamless-venster of het hoofdvenster), dan blijft die laag liggen en eet hij elke klik op. Oplossing: bij het verlaten van een venster (blur, verborgen) en bij een klik op die laag wordt de vangst losgelaten; in het hoofdvenster, de seamless-vensters en de schermvensters.
 - De vensters stonden op de juiste plek, maar de VM had een kleinere resolutie dan je scherm: de taakbalk van de VM hing midden op je bureaublad en het scherm in de app toonde alles nog eens dubbel. Oplossing: bij Seamless krijgt de VM de resolutie van je scherm (en na Seamless uit weer die van het vak in de app), het scherm in de app maakt plaats voor een melding met de knop "Seamless uit", en het hoofdvenster wordt geminimaliseerd zodra de vensters van de VM er zijn.
 - Vervolg (zelfde dag): de taakbalk van de VM bleef midden op het scherm. Gemeten: de VM sprong bij Seamless naar 1280x800 in plaats van 1920x1200. Vermoedelijke oorzaak: de virtuele grafische kaart kreeg xres=1920,yres=1080 mee en de Windows-driver weigert een resolutie daarboven (1200 hoog) en valt terug op 1280x800. De kaart krijgt nu minstens de maat van het grootste scherm van de computer. Geldt pas na een herstart van de VM. Nog te bevestigen op de laptop. Ook: YorVM opnieuw openen toont nu altijd het hoofdvenster (niet een los seamless-venster), en de vensters dragen de titel uit de VM.
-- Echte oorzaak gevonden en bevestigd op de laptop (16 nov.): in de Windows-VM ontbrak de dienst "VioGpu Resolution Service" (vgpusrv) van de beelddriver. Zonder die dienst volgt Windows de gevraagde resolutie niet en kiest het een standaardmaat (1280x720, 1280x800). De installer van virtio-win registreert de dienst niet. Na "vgpusrv.exe -i" (als beheerder, vanaf de driver-cd, map viogpudo\w11\amd64) volgt de VM het vak weer op een pixel na en staat de taakbalk bij Seamless onderaan. "YorVM drivers installeren.cmd" doet dit nu zelf en "Controleer YorVM.cmd" meldt het als de dienst ontbreekt.
+- Echte oorzaak gevonden en bevestigd op de laptop (16 nov.): in de Windows-VM ontbrak de dienst "VioGpu Resolution Service" (vgpusrv) van de beelddriver. Zonder die dienst volgt Windows de gevraagde resolutie niet en kiest het een standaardmaat (1280x720, 1280x800). De installer van virtio-win registreert de dienst niet. Na "vgpusrv.exe -i" (als beheerder, vanaf de driver-cd, map viogpudo\w11\amd64) volgt de VM het vak weer op een pixel na en staat de taakbalk bij Seamless onderaan. "Install YorVM drivers.cmd" doet dit nu zelf en "Check YorVM.cmd" meldt het als de dienst ontbreekt.
 
 ## F51. Windows-VM start met "Display output is not active" (640x480) (2026-11-16)
 
@@ -677,7 +677,7 @@ Oplossing: de agent meldt nu alle zichtbare vensters met de eigenaar (o) en een 
 Symptoom: Seamless was niet klikbaar of sleepbaar terwijl YorVM op het externe scherm (Q24G2) stond. De VM kreeg 1707x920, terwijl het werkgebied van dat scherm anders is. Een losgetrokken venster opende midden op het scherm, dus boven het VM-scherm in YorVM, en leek nog in de VM te zitten.
 Oorzaak: de positie en maat van het Seamless-venster kwamen uit window.screen van de webpagina. Met twee schermen met een andere schaal (laptop 150 %, Q24G2 100 %) klopt dat niet: het venster, de uitgesneden vorm en de klikbare plekken lagen niet op dezelfde plek als het beeld. Bij een test op het laptopscherm (door Claude met computer use) werkten klikken, menu's en slepen wel. Dat wees naar de schermberekening. Losgetrokken vensters werden altijd gecentreerd.
 Oplossing: de kern berekent het nu zelf in fysieke pixels. seamless_cover legt het Seamless-venster over het werkgebied van het scherm waarop YorVM staat en geeft de VM die maat. seamless_place zet een losgetrokken venster eerst op een ander scherm, dan naast YorVM, en anders midden op het scherm terwijl YorVM zich minimaliseert. Terugsturen telt pas vanaf 1,5 s na het lostrekken en alleen vanaf een rustpositie buiten het VM-scherm.
-Nog te doen: menu's in Seamless werden in die test afgesneden. Dat hoort de nieuwe agent (F52) op te lossen, dus "YorVM drivers installeren.cmd" opnieuw uitvoeren in de VM.
+Nog te doen: menu's in Seamless werden in die test afgesneden. Dat hoort de nieuwe agent (F52) op te lossen, dus "Install YorVM drivers.cmd" opnieuw uitvoeren in de VM.
 
 ## F54. Na Venster lostrekken reageert het scherm in YorVM niet meer (2026-11-16)
 
@@ -699,9 +699,9 @@ Oplossing: kern en agent houden nu 256 vensters bij (regel tot 256 KB). Een losg
 
 ## F57. Linux-VM heeft geen YorVM-station (YORVMTOOLS ontbreekt) (2026-11-19)
 
-Symptoom: in een Ubuntu-VM stond installeer-linux.sh nergens. lsblk toonde alleen de schijf (vda) en de installatie-cd (sr0, 2,7 GB), geen USB-stick met het label YORVMTOOLS.
+Symptoom: in een Ubuntu-VM stond install-linux.sh nergens. lsblk toonde alleen de schijf (vda) en de installatie-cd (sr0, 2,7 GB), geen USB-stick met het label YORVMTOOLS.
 Oorzaak: het YorVM-station werd bij Linux-guests alleen aangekoppeld als gedeelde mappen via WebDAV nodig waren (Windows-host zonder 9p). Zonder gedeelde mappen kreeg een Linux-VM het station dus nooit, terwijl de testlijst (4b) en FEATURES het wel veronderstellen.
-Oplossing: het station zit nu bij elke VM (launch.rs). Het is een kleine alleen-lezen USB-stick met installeer-linux.sh en yorvm-check.sh. Een bestaande VM krijgt het bij de volgende start. In Linux staat het daarna als /dev/sda (lsblk) en vaak onder /media/<gebruiker>/YORVMTOOLS; anders `sudo mount -o ro /dev/sda1 /mnt`.
+Oplossing: het station zit nu bij elke VM (launch.rs). Het is een kleine alleen-lezen USB-stick met install-linux.sh en yorvm-check.sh. Een bestaande VM krijgt het bij de volgende start. In Linux staat het daarna als /dev/sda (lsblk) en vaak onder /media/<gebruiker>/YORVMTOOLS; anders `sudo mount -o ro /dev/sda1 /mnt`.
 Bevestigd (19 nov.): na de herstart stond de stick als sda (504 MB) met sda1 in lsblk. Aankoppelen moet op de partitie: `sudo mount -o ro /dev/sda1 /mnt`. Met `/dev/sda` (de hele schijf) geeft mount "wrong fs type" (eerst fout in de docs, nu verbeterd).
 
 ## F58. VM-scherm toont "Display output is not active" na het vergroten van het YorVM-venster (Linux-tekstconsole) (2026-11-19) (aangepast, nog te bevestigen)
@@ -721,9 +721,9 @@ Terugscrollen in de console: Shift+PageUp en Shift+PageDown (het muiswiel werkt 
 
 ## F60. Seamless in Linux: misleidende melding bij een Wayland-sessie (2026-11-19)
 
-Symptoom: in een Ubuntu-VM met bureaublad (GNOME) zei YorVM bij Seamless en Venster lostrekken: "Voer in de VM Controleer YorVM.cmd uit". Dat is een Windows-bestand. yorvm-check.sh meldde "Sessie X11: FOUT, Wayland".
+Symptoom: in een Ubuntu-VM met bureaublad (GNOME) zei YorVM bij Seamless en Venster lostrekken: "Voer in de VM Check YorVM.cmd uit". Dat is een Windows-bestand. yorvm-check.sh meldde "Sessie X11: FOUT, Wayland".
 Oorzaak: Ubuntu start standaard een Wayland-sessie, en Wayland geeft de vensterlijst niet vrij. De agent kan dan niets melden. De melding in YorVM sprak alleen over Windows.
-Oplossing: de melding voor Linux-VM's legt nu uit dat een X11-sessie nodig is (afmelden, tandwiel) en verwijst naar installeer-linux.sh, yorvm-check.sh en docs/LINUX-GUEST.md. Schermindeling (uitbreiden, dupliceren, uit) werkt wel in Wayland (gdctl), Seamless niet.
+Oplossing: de melding voor Linux-VM's legt nu uit dat een X11-sessie nodig is (afmelden, tandwiel) en verwijst naar install-linux.sh, yorvm-check.sh en docs/LINUX-GUEST.md. Schermindeling (uitbreiden, dupliceren, uit) werkt wel in Wayland (gdctl), Seamless niet.
 Bevestigd (19 nov.): na installeren van het bureaublad meldt yorvm-check.sh voor het klembord, de agent, x11-utils en de schermen OK.
 Correctie (19 nov.): "Ubuntu on Xorg" bestaat in Ubuntu 25.10 en nieuwer niet meer (GNOME is daar alleen Wayland), dus ook niet in 26.04. De melding en de docs verwijzen nu naar een ander X11-bureaublad: `sudo apt install xfce4` en kies "Xfce Session". Bron: aankondiging van Canonical, "Ubuntu 25.10 drops support for GNOME on Xorg" (discourse.ubuntu.com).
 

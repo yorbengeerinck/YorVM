@@ -294,7 +294,7 @@ pub fn start_with(
     };
 
     // --- YorVM-station in de guest ---
-    // Altijd, ook bij Linux-guests: daarop staan installeer-linux.sh (seamless,
+    // Altijd, ook bij Linux-guests: daarop staan install-linux.sh (seamless,
     // schermindeling) en yorvm-check.sh, en bij WebDAV de gedeelde mappen (F57).
     // Windows-guest krijgt bovendien de virtio-win-cd.
     let needs_tools = vm.guest_station;

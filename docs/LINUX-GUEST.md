@@ -1,7 +1,7 @@
 # Linux-VM: YorVM-hulpprogramma's
 
 Wat dit is, hoe je het installeert en wat er werkt. Voor Windows-VM's staat het
-vergelijkbare verhaal in docs/TESTLIJST-ALLES.md (4a) en docs/FOUTEN.md.
+vergelijkbare verhaal in docs/TESTLIST-ALL.md (4a) en docs/BUGS.md.
 
 ## Het YorVM-station
 
@@ -11,7 +11,7 @@ bestaande VM komt de stick bij de eerstvolgende start. Inhoud voor Linux:
 
 | Bestand | Wat het doet |
 |---|---|
-| `installeer-linux.sh` | installeert de hulpprogramma's (hieronder) |
+| `install-linux.sh` | installeert de hulpprogramma's (hieronder) |
 | `yorvm-check.sh` | controleert of alles goed staat en maakt een rapport |
 | `yorvm-seamless.sh` | de agent voor seamless en de schermindeling (wordt door het installatiescript geplaatst) |
 | `shares.txt` | lijst gedeelde mappen (alleen bij WebDAV) |
@@ -70,7 +70,7 @@ krijgen ze zelf; een VM die je met de hand installeerde niet.
 
 ```
 sudo apt install x11-utils x11-xserver-utils
-sudo sh /media/$USER/YORVMTOOLS/installeer-linux.sh
+sudo sh /media/$USER/YORVMTOOLS/install-linux.sh
 ```
 
 Daarna afmelden en aanmelden. Voor seamless kies je op het inlogscherm een
@@ -92,13 +92,13 @@ is een open taak.
 | Venster lostrekken en Seamless | ja | nee, nog niet (Wayland geeft de vensterlijst niet vrij) |
 | Klembord (spice-vdagent) | ja | ja |
 
-Op Wayland zegt de app dit eerlijk (pariteitsregel, docs/PARITEIT.md).
+Op Wayland zegt de app dit eerlijk (pariteitsregel, docs/PARITY.md).
 
 ## Veelvoorkomende problemen
 
 - **Geen `sda` in `lsblk`:** de VM draait nog met een oude YorVM of is niet
   opnieuw gestart sinds F57. Sluit de VM af en start ze opnieuw.
-- **`installeer-linux.sh` niet gevonden:** het station is niet aangekoppeld, zie
+- **`install-linux.sh` niet gevonden:** het station is niet aangekoppeld, zie
   hierboven (`mount`).
 - **Wachtwoord vergeten:** YorVM bewaart het niet (het wordt na de automatische
   installatie bewust gewist). Maak een nieuwe VM met een wachtwoord dat je

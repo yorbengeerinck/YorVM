@@ -1,6 +1,6 @@
 #!/bin/sh
 # YorVM: hulpprogramma's in een Linux-VM installeren. Uitvoeren als root vanaf
-# het YorVM-station:  sudo sh /media/$USER/YORVMTOOLS/installeer-linux.sh
+# het YorVM-station:  sudo sh /media/$USER/YORVMTOOLS/install-linux.sh
 set -e
 d=$(dirname "$0")
 install -m 755 "$d/yorvm-seamless.sh" /usr/local/bin/yorvm-seamless

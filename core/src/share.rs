@@ -175,7 +175,7 @@ async fn route(req: Request<hyper::body::Incoming>, handlers: &HashMap<String, D
 }
 
 const HINT_FILE_URL: &str = "Gedeelde%20mappen%20staan%20onder%20Deze%20pc.txt";
-const HINT_TEXT: &str = "De gedeelde mappen van YorVM staan in de Verkenner onder \"Deze pc\", als netwerkstation met de naam van de map.\r\n\r\nStaan ze er niet? Voer op het station YORVMTOOLS \"Controleer YorVM.cmd\" uit; dat zegt wat er ontbreekt.\r\n";
+const HINT_TEXT: &str = "De gedeelde mappen van YorVM staan in de Verkenner onder \"Deze pc\", als netwerkstation met de naam van de map.\r\n\r\nStaan ze er niet? Voer op het station YORVMTOOLS \"Check YorVM.cmd\" uit; dat zegt wat er ontbreekt.\r\n";
 
 /// Antwoord op de wortel van de server: een map met alleen een uitlegbestand.
 fn root_hint(method: &hyper::Method, is_root: bool) -> Response<Body> {

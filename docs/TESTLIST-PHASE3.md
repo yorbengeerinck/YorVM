@@ -73,7 +73,7 @@ Invoke-RestMethod -Headers $h "$u/vms"
 Verwacht: 401. Zet daarna in 2a het nieuwe token in `$t` als je verder wilt.
 2. Vink "REST-API aan" uit. Verwacht: het commando faalt met "kan geen verbinding maken".
 
-## Test 3. Slepen naar de uitwisselmap  [gelukt op 12 nov., beide kanten; zie docs/UITWISSELMAP.md]
+## Test 3. Slepen naar de uitwisselmap  [gelukt op 12 nov., beide kanten; zie docs/EXCHANGE-FOLDER.md]
 
 1. Zet de VM uit. Instellingen, tabblad "Scherm & geluid", vink "Bestanden
    slepen: uitwisselmap" aan, Opslaan. De VM moet een NAT-netwerkkaart hebben.

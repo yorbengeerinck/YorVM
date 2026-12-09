@@ -37,7 +37,7 @@ async function connect() {
     if (n === 1) {
       const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
       r.ports.slice(1).forEach((_, i) => {
-        if (W) new W(`scherm-r${String(remote + vmId).replace(/[^a-zA-Z0-9]/g, '')}-${i + 2}`, { url: `scherm.html?remote=${encodeURIComponent(remote)}&vm=${encodeURIComponent(vmId)}&n=${i + 2}`, title: `${vmId} on ${remote} · screen ${i + 2}`, width: 1100, height: 660 });
+        if (W) new W(`screen-r${String(remote + vmId).replace(/[^a-zA-Z0-9]/g, '')}-${i + 2}`, { url: `screen.html?remote=${encodeURIComponent(remote)}&vm=${encodeURIComponent(vmId)}&n=${i + 2}`, title: `${vmId} on ${remote} · screen ${i + 2}`, width: 1100, height: 660 });
       });
     }
   } else {

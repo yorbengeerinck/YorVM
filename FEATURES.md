@@ -16,7 +16,7 @@ Doel: alles wat VMware Workstation en VirtualBox kunnen, gratis, op elk platform
 
 ## Functievergelijking
 
-Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk platform kan alles).
+Per OS en architectuur: zie [docs/PARITY.md](docs/PARITY.md) (regel: elk platform kan alles).
 
 ✅ = werkt en getest · 🧪 = gebouwd, nog niet op echte hardware getest · 🗺️ = roadmap
 
@@ -53,12 +53,12 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | Gedeelde mappen | ✅ | ✅ | ✅ virtio-9p (Linux-guests) + WebDAV (elke guest, elke host); bij automatische installatie meteen gekoppeld |
 | Guest-drivers (zoals Guest Additions / VMware Tools) | handmatig | handmatig of automatisch | 🧪 Windows: virtio-win wordt opgehaald en vanzelf geïnstalleerd, ook bij een zelf doorlopen installatie (sinds 11 nov.; nog te bevestigen op een echte installatie); Linux: standaard aanwezig |
 | USB-doorgifte | ✅ (Extension Pack) | ✅ | 🧪 bij start en live, zonder extra pakket. Windows: apparaat wordt uitgeleend (UsbDk op x64, usbipd-win op ARM64; geen driverwissel), installer regelt alles |
-| Slepen en neerzetten van bestanden | ✅ | ✅ | 🧪 sleep op het venster; bestanden komen in een uitwisselmap die de VM als gedeelde map ziet (aan te zetten per VM; bewezen op Windows 11 in beide richtingen, zie docs/UITWISSELMAP.md) |
+| Slepen en neerzetten van bestanden | ✅ | ✅ | 🧪 sleep op het venster; bestanden komen in een uitwisselmap die de VM als gedeelde map ziet (aan te zetten per VM; bewezen op Windows 11 in beide richtingen, zie docs/EXCHANGE-FOLDER.md) |
 | Automatische schermresolutie | ✅ | ✅ | 🧪 (VNC SetDesktopSize + virtio-GPU) |
 | Geluid | ✅ | ✅ | 🧪 (HDA op x86, USB-audio op ARM; backend per OS automatisch) |
-| 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 4; niet gebouwd. Windows-guests: alleen experimentele, test-ondertekende drivers; op een Windows-host ontbreken ook EGL/ANGLE in QEMU (zie docs/BEELD-ZONDER-VNC.md) |
+| 3D-versnelling | ✅ (beperkt) | ✅ | 🗺️ golf 4; niet gebouwd. Windows-guests: alleen experimentele, test-ondertekende drivers; op een Windows-host ontbreken ook EGL/ANGLE in QEMU (zie docs/IMAGE-WITHOUT-VNC.md) |
 | Meerdere schermen | ✅ | ✅ | 🧪 tot 4 per VM (Linux-guests): naast elkaar (2) of in een vierkant (3-4) in de app, of elk in een eigen venster; eigen VNC-server per uitgang van de virtio-GPU. Per scherm uitbreiden, dupliceren of uit (agent in de VM: xrandr op X11, gdctl op GNOME/Wayland). Windows-guests: één scherm, de driver viogpudo kent er maar één (MAX_VIEWS = 1) |
-| Seamless / Unity-modus | ✅ | ✅ (Windows) | ✅ (16 nov. 2026, Windows-guest) twee modi: "Venster lostrekken" (een programma als eigen venster op je bureaublad, met zijn menu's en dialogen) en "Seamless" (alle VM-vensters tussen je eigen vensters, zoals VirtualBox), ook met meerdere schermen. Agent in de guest: Windows (via "YorVM drivers installeren.cmd") en Linux met X11 (installeer-linux.sh); Linux nog te testen (4b, uitleg in docs/LINUX-GUEST.md), Wayland en macOS-guests nog niet |
+| Seamless / Unity-modus | ✅ | ✅ (Windows) | ✅ (16 nov. 2026, Windows-guest) twee modi: "Venster lostrekken" (een programma als eigen venster op je bureaublad, met zijn menu's en dialogen) en "Seamless" (alle VM-vensters tussen je eigen vensters, zoals VirtualBox), ook met meerdere schermen. Agent in de guest: Windows (via "Install YorVM drivers.cmd") en Linux met X11 (install-linux.sh); Linux nog te testen (4b, uitleg in docs/LINUX-GUEST.md), Wayland en macOS-guests nog niet |
 | Terminal naar de VM | ❌ | ❌ | 🧪 knop "Terminal (SSH)" bij Linux-VM's: zet de port forwarding naar poort 22 zelf op en opent een terminal op de host (Windows Terminal, Terminal op macOS, terminal op Linux). Plakken en eigen toetsenbord werken, ook zonder grafische omgeving |
 | Versleutelde VM's | ✅ | ✅ | ✅ qcow2 + LUKS (AES-256), wachtwoord nooit opgeslagen |
 | Snapshot-boom (vertakkingen) visueel | ✅ | ✅ | ✅ |
@@ -74,7 +74,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 1 (klaar):** hernoemen naar YorVM, instellingen wijzigen, klonen (volledig/gekoppeld), import uit VirtualBox/VMware/OVA/Hyper-V, export naar alle formaten, port forwarding, netwerk uit, schijfcontrole en -herstel, vangnet-snapshots, gedeeld klembord, eigen QEMU-argumenten.
 
-**Golf 2 (gebouwd; het bewijs op echte hardware loopt, zie [docs/TESTLIJST-GOLF2.md](docs/TESTLIJST-GOLF2.md)):** YorNet (eigen virtuele netwerken + editor), meerdere netwerkkaarten, bridged netwerk, USB-doorgifte, gedeelde mappen, geluid, automatische schermresolutie, versleutelde VM's, snapshot-boom, automatische installatie.
+**Golf 2 (gebouwd; het bewijs op echte hardware loopt, zie [docs/TESTLIST-PHASE2.md](docs/TESTLIST-PHASE2.md)):** YorNet (eigen virtuele netwerken + editor), meerdere netwerkkaarten, bridged netwerk, USB-doorgifte, gedeelde mappen, geluid, automatische schermresolutie, versleutelde VM's, snapshot-boom, automatische installatie.
 
 **Golf 4 (voorlopig, laatste versie van de app):** automatische updates via de Tauri-updater. De ondertekening staat klaar; testen kan pas met een publieke release met `latest.json`.
 
@@ -82,7 +82,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 
 **Golf 3, vloeiend scherm in de app.** Het scherm in de app loopt nu via VNC
 (QEMU naar noVNC). Dat hapert soms, ook met de virtio-beelddriver in de
-guest. Gebouwd: meting in de app (knop Meting), beeldprofielen Snel/Gebalanceerd/Scherp, `lossy=on` in QEMU-VNC, een vast tempo naar keuze en een QEMU-patch waardoor de VNC-server de VM volgt (`refresh=N`, patches/qemu/0004). **Stand (13 nov.):** gemeten op Windows 11 (WHPX): doel 30 is stabiel; het plafond ligt rond 37 beelden per seconde en zit in Windows in de VM (display-only driver), niet in QEMU, VNC of de app. Zie docs/VLOEIEND-BEELD.md. Taken:
+guest. Gebouwd: meting in de app (knop Meting), beeldprofielen Snel/Gebalanceerd/Scherp, `lossy=on` in QEMU-VNC, een vast tempo naar keuze en een QEMU-patch waardoor de VNC-server de VM volgt (`refresh=N`, patches/qemu/0004). **Stand (13 nov.):** gemeten op Windows 11 (WHPX): doel 30 is stabiel; het plafond ligt rond 37 beelden per seconde en zit in Windows in de VM (display-only driver), niet in QEMU, VNC of de app. Zie docs/SMOOTH-IMAGE.md. Taken:
 
 1. Meten: beelden per seconde en vertraging in de app tegenover "apart
    venster", per host en hypervisor.
@@ -93,7 +93,7 @@ guest. Gebouwd: meting in de app (knop Meting), beeldprofielen Snel/Gebalanceerd
    en macOS), met 3D via virtio-gpu/virgl of Venus waar de guest het kent.
    Onderzocht op 13 nov. 2026: de meegeleverde QEMU ondersteunt op Windows al
    `-display dbus` met gedeeld geheugen (ScanoutMap). Plan en stap 0 (proefmeting):
-   zie docs/BEELD-ZONDER-VNC.md. VNC blijkt het plafond (ongeveer 25 fps op video).
+   zie docs/IMAGE-WITHOUT-VNC.md. VNC blijkt het plafond (ongeveer 25 fps op video).
 
 **Golf 3, importeren dat gewoon werkt (de tweede troefkaart).** Importeren uit
 VirtualBox, VMware, OVA en Hyper-V bestaat al (golf 1). Het verschil met de
@@ -111,7 +111,7 @@ zegt YorVM eerlijk waarom. Taken:
    andere controller verwachtte (INACCESSIBLE_BOOT_DEVICE), start eerst met
    SATA/AHCI en e1000 en schakelt pas over naar virtio als de drivers erin
    zitten. Dit voorkomt het bekendste migratieprobleem.
-4. **Herstelrecepten.** Elke oplossing uit docs/FOUTEN.md die een gebruiker
+4. **Herstelrecepten.** Elke oplossing uit docs/BUGS.md die een gebruiker
    treft, wordt een herkenbaar recept dat de app zelf voorstelt of toepast,
    alleen als het veilig en omkeerbaar is.
 5. **Snapshotketens en gekoppelde schijven** volledig meenemen (nu: basisschijf

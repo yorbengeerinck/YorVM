@@ -9,4 +9,4 @@ app/src-tauri/binaries/
 app/src-tauri/drivers/
 
 # Lokale tests en uitvoer (scripts, logs, patches om toe te passen)
-/diagnose/
+/diagnostics/

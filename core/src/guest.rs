@@ -8,7 +8,7 @@
 //!   en de actuele lijst gedeelde mappen. Bij een automatische installatie
 //!   registreert Windows dat script; daarna installeert het zelf de drivers en
 //!   koppelt het bij elke aanmelding de gedeelde mappen als netwerkschijf.
-//!   Bij een gewone installatie volstaat één dubbelklik op "YorVM drivers installeren.cmd".
+//!   Bij een gewone installatie volstaat één dubbelklik op "Install YorVM drivers.cmd".
 //!
 //! **Linux-guests** (automatische installatie) krijgen een systemd-dienst die
 //! bij elke start alle gedeelde mappen (virtio-9p) koppelt onder /mnt/<naam>.
@@ -172,7 +172,7 @@ struct ShareEntry<'a> {
 pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     std::fs::write(dir.join("yorvm-guest.ps1"), WINDOWS_GUEST_PS1.replace("\r\n", "\n").replace('\n', "\r\n"))?;
-    std::fs::write(dir.join("YorVM drivers installeren.cmd"), WINDOWS_GUEST_CMD)?;
+    std::fs::write(dir.join("Install YorVM drivers.cmd"), WINDOWS_GUEST_CMD)?;
     // Oude naam (tot november 2026) opruimen, zodat er maar één knop staat.
     let _ = std::fs::remove_file(dir.join("Installeer YorVM.cmd"));
     let entries: Vec<ShareEntry> = shares.iter().map(|(n, u)| ShareEntry { name: n, url: u }).collect();
@@ -181,12 +181,12 @@ pub fn write_tools_dir(dir: &Path, shares: &[(String, String)]) -> Result<()> {
     let txt: String = shares.iter().map(|(n, u)| format!("{n} {u}\n")).collect();
     std::fs::write(dir.join("shares.txt"), txt)?;
     std::fs::write(dir.join("yorvm-seamless.sh"), LINUX_SEAMLESS_SH)?;
-    std::fs::write(dir.join("installeer-linux.sh"), LINUX_INSTALL_SH)?;
+    std::fs::write(dir.join("install-linux.sh"), LINUX_INSTALL_SH)?;
     std::fs::write(dir.join("yorvm-check.sh"), LINUX_CHECK_SH)?;
-    std::fs::write(dir.join("Controleer YorVM.cmd"), WINDOWS_CHECK_CMD)?;
+    std::fs::write(dir.join("Check YorVM.cmd"), WINDOWS_CHECK_CMD)?;
     std::fs::write(
         dir.join("LEESMIJ.txt"),
-        "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows: dubbelklik op \"YorVM drivers installeren.cmd\" (als administrator) en daarna op \"Controleer YorVM.cmd\".\r\nLinux: sudo apt install x11-utils, dan sudo sh installeer-linux.sh vanaf dit station, afmelden en aanmelden in een X11-sessie (Ubuntu 25.10+: geen GNOME op Xorg meer, installeer xfce4 en kies Xfce Session). Controle: sh yorvm-check.sh. Staat het station niet onder /media, dan: sudo mount -o ro /dev/sda1 /mnt\r\nMeer uitleg: docs/LINUX-GUEST.md in YorVM.\r\n",
+        "Dit station hoort bij YorVM. Het installeert de drivers voor deze VM en koppelt je gedeelde mappen.\r\nWindows: dubbelklik op \"Install YorVM drivers.cmd\" (als administrator) en daarna op \"Check YorVM.cmd\".\r\nLinux: sudo apt install x11-utils, dan sudo sh install-linux.sh vanaf dit station, afmelden en aanmelden in een X11-sessie (Ubuntu 25.10+: geen GNOME op Xorg meer, installeer xfce4 en kies Xfce Session). Controle: sh yorvm-check.sh. Staat het station niet onder /media, dan: sudo mount -o ro /dev/sda1 /mnt\r\nMeer uitleg: docs/LINUX-GUEST.md in YorVM.\r\n",
     )?;
     Ok(())
 }
@@ -215,8 +215,8 @@ mod tests {
         assert!(ps.contains("timeBeginPeriod(1)") && ps.contains("[switch]$Timer"), "timer voor vloeiend beeld");
         assert!(ps.contains("[switch]$Seamless") && ps.contains("org.yorvm.seamless.0"), "seamless-agent");
         assert!(ps.contains("[switch]$Check"), "controle in de VM");
-        assert!(d.path().join("YorVM drivers installeren.cmd").exists() && !d.path().join("Installeer YorVM.cmd").exists(), "duidelijke naam, oude weg");
-        assert!(d.path().join("Controleer YorVM.cmd").exists() && d.path().join("yorvm-check.sh").exists());
+        assert!(d.path().join("Install YorVM drivers.cmd").exists() && !d.path().join("Installeer YorVM.cmd").exists(), "duidelijke naam, oude weg");
+        assert!(d.path().join("Check YorVM.cmd").exists() && d.path().join("yorvm-check.sh").exists());
         assert!(!ps.contains("\r\r"), "geen dubbele regeleinden (CR CR LF)");
         assert!(windows_first_logon_command().len() < 1024, "FirstLogonCommands-limiet");
         assert!(TOOLS_LABEL.len() <= 11);

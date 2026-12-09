@@ -912,9 +912,9 @@ async function loadRemoteVms(name, ul) {
 async function openRemoteScreen(name, vm) {
   const W = window.__TAURI__?.webviewWindow?.WebviewWindow;
   if (!W) { toast('Opening a separate window does not work in this version.', true); return; }
-  const label = `scherm-r${String(name + vm.id).replace(/[^a-zA-Z0-9]/g, '')}`;
+  const label = `screen-r${String(name + vm.id).replace(/[^a-zA-Z0-9]/g, '')}`;
   new W(label, {
-    url: `scherm.html?remote=${encodeURIComponent(name)}&vm=${encodeURIComponent(vm.id)}&n=1`,
+    url: `screen.html?remote=${encodeURIComponent(name)}&vm=${encodeURIComponent(vm.id)}&n=1`,
     title: `${vm.name} on ${name}`,
     width: 1100, height: 660, minWidth: 480, minHeight: 300,
   });
@@ -1052,10 +1052,10 @@ function noWindowsMsg(vm) {
   if (vm && !vm.windows_guest) {
     return 'Seamless and Tear off window only work in Linux in an X11 session. GNOME in Ubuntu 25.10 and newer runs only on Wayland. Install an X11 desktop in the VM (sudo apt install xfce4), restart, and choose "Xfce Session" at the login screen via the gear icon. Explanation: docs/LINUX-GUEST.md.';
   }
-  return 'YorVM does not receive windows from the VM. Run "Controleer YorVM.cmd" in the VM to see what is missing.';
+  return 'YorVM does not receive windows from the VM. Run "Check YorVM.cmd" in the VM to see what is missing.';
 }
 function seamlessLabel(vmId, id) {
-  return `scherm-sw${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${id}`;
+  return `screen-sw${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${id}`;
 }
 async function seamlessWindows(vmId) {
   let st;
@@ -1287,7 +1287,7 @@ $('pull-close')?.addEventListener('click', () => $('pull-dialog').close());
 // Image and shape are in the same window and the same coordinate system:
 // nothing can shift against each other and the mouse matches automatically.
 const full = { vm: null, timer: null, overlay: null, label: null, key: null, busy: false, seen: false, started: 0 };
-function fullLabel(vmId) { return `scherm-seamless${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}`; }
+function fullLabel(vmId) { return `screen-seamless${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}`; }
 // The VM gets the size of your work area (screen without your own taskbar),
 // so its taskbar sits just above yours.
 function fullMatchScreen() {
@@ -1390,7 +1390,7 @@ let extraVm = null;
 const detached = new Map(); // "<vm-id>:<number>" -> window
 
 function screenLabel(vmId, n) {
-  return `scherm-${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${n}`;
+  return `screen-${String(vmId).replace(/[^a-zA-Z0-9]/g, '')}-${n}`;
 }
 function connectExtra(tile, port, password, vm) {
   const r = new RFB(tile.querySelector('.extra-view'), `ws://127.0.0.1:${port}`, { credentials: { password } });
@@ -1420,7 +1420,7 @@ function updateExtraScreens(vm, vnc) {
     if (extraTiles.has(n)) return;
     const el = document.createElement('div');
     el.className = 'extra-tile';
-    el.innerHTML = `<div class="extra-bar"><span class="muted small">Screen ${n}</span><span class="row"><select class="mini" data-act="mode" title="Like a real PC with several monitors. Works in a graphical desktop with the YorVM helper tools in the VM (installeer-linux.sh); in a text console all screens show the same."><option value="extend">Extend</option><option value="mirror">Duplicate</option><option value="off">Off</option></select><button class="mini" data-act="detach">Separate window</button></span></div><div class="extra-view screen"></div><div class="extra-away muted small hidden">Screen ${n} is in a separate window. <button class="mini" data-act="attach">Bring back</button></div>`;
+    el.innerHTML = `<div class="extra-bar"><span class="muted small">Screen ${n}</span><span class="row"><select class="mini" data-act="mode" title="Like a real PC with several monitors. Works in a graphical desktop with the YorVM helper tools in the VM (install-linux.sh); in a text console all screens show the same."><option value="extend">Extend</option><option value="mirror">Duplicate</option><option value="off">Off</option></select><button class="mini" data-act="detach">Separate window</button></span></div><div class="extra-view screen"></div><div class="extra-away muted small hidden">Screen ${n} is in a separate window. <button class="mini" data-act="attach">Bring back</button></div>`;
     $('extra-screens').append(el);
     const tile = { el, rfb: null };
     extraTiles.set(n, tile);
@@ -1473,7 +1473,7 @@ async function openScreenWindow(vm, n, onClose) {
   const key = `${vm.id}:${n}`;
   const label = screenLabel(vm.id, n);
   const w = new W(label, {
-    url: `scherm.html?vm=${encodeURIComponent(vm.id)}&n=${n}`,
+    url: `screen.html?vm=${encodeURIComponent(vm.id)}&n=${n}`,
     title: `${vm.name} · screen ${n}`,
     width: 1100, height: 660, minWidth: 480, minHeight: 300,
   });
@@ -1514,7 +1514,7 @@ const QUALITY = {
   balanced: { q: 6, c: 1 },
   sharp: { q: 9, c: 2 },
 };
-// A profile without compression (Raw) was tested on 13 Nov 2026 and was slower: see docs/VLOEIEND-BEELD.md.
+// A profile without compression (Raw) was tested on 13 Nov 2026 and was slower: see docs/SMOOTH-IMAGE.md.
 // Fixing the frame rate: noVNC asks for the next image after each image. By sending that
 // request on a fixed pace (e.g. every 33 ms for 30 fps) you get an even tempo instead of peaks and dips.
 // It cannot go faster than the VM draws itself: a setting of 60 gives 60 if the VM manages it.

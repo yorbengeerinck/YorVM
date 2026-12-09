@@ -1,6 +1,6 @@
 # Beeld zonder VNC (golf 3, taak 3): onderzoek en plan
 
-Stand: 13 november 2026. Aanleiding: de metingen in VLOEIEND-BEELD.md. JavaScript
+Stand: 13 november 2026. Aanleiding: de metingen in SMOOTH-IMAGE.md. JavaScript
 is niet de rem (JS onder 10%), compressie ook niet. QEMU levert via VNC niet meer
 dan ongeveer 10 tot 16 MB/s. Met Scherp halen we zo ongeveer 25 fps op video.
 

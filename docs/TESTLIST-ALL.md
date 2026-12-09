@@ -3,14 +3,14 @@
 Een lijst om alles in één ronde te testen. Commando's zijn voor PowerShell op
 de laptop, tenzij er "in de VM" staat. Noteer per punt: gelukt of niet, en bij
 een fout de melding of een schermafdruk. Gelukt wordt ✅ in FEATURES.md (met
-datum), mislukt komt in docs/FOUTEN.md.
+datum), mislukt komt in docs/BUGS.md.
 
 ## Testscripts (worden bij elke nieuwe functie bijgewerkt)
 
 | Waar | Script | Wat het controleert |
 |---|---|---|
-| Op je pc | `powershell -ExecutionPolicy Bypass -File scripts\test-alles.ps1` | automatische tests, meegeleverde QEMU met de patches (TPM, refresh=N), REST-API (ook weigeren zonder token), toegang op afstand (TLS, vingerafdruk, token), schermen van draaiende VM's. Rapport: `diagnose\test-alles.txt` |
-| In een Windows-VM | `Controleer YorVM.cmd` op het YorVM-station | drivers (GPU, serieel, netwerk, balloon), klembord, taken, timer, seamless-agent (en of die bijgewerkt is), logboek, gedeelde mappen, resolutie. Rapport: `YorVM-controle.txt` op het bureaublad |
+| Op je pc | `powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1` | automatische tests, meegeleverde QEMU met de patches (TPM, refresh=N), REST-API (ook weigeren zonder token), toegang op afstand (TLS, vingerafdruk, token), schermen van draaiende VM's. Rapport: `diagnose\test-all.txt` |
+| In een Windows-VM | `Check YorVM.cmd` op het YorVM-station | drivers (GPU, serieel, netwerk, balloon), klembord, taken, timer, seamless-agent (en of die bijgewerkt is), logboek, gedeelde mappen, resolutie. Rapport: `YorVM-controle.txt` op het bureaublad |
 | In een Linux-VM | `sh /media/$USER/YORVMTOOLS/yorvm-check.sh` (station: zie docs/LINUX-GUEST.md) | virtio-gpu, klembord, seamless (poort, agent, X11, x11-utils), schermen, gedeelde mappen, guest-agent |
 
 Afspraak: elke nieuwe functie krijgt een controle in het passende script en een
@@ -23,7 +23,7 @@ regel in deze lijst. Een FOUT in een script is een open taak.
 | Test | Stand | Datum en opmerking |
 |---|---|---|
 | Golf 2 (drivers, geluid, USB, bridged, gedeelde mappen, installeren met draaiende VM) | ✅ | 11 nov. |
-| A. test-alles.ps1 | ✅ | 19 nov.: 121 tests, 14 in orde, 0 fout, 1 overgeslagen (controle in de VM, met de hand) |
+| A. test-all.ps1 | ✅ | 19 nov.: 121 tests, 14 in orde, 0 fout, 1 overgeslagen (controle in de VM, met de hand) |
 | A. Controle in de Windows-VM na nieuwe agent | ⬜ | "Seamless-agent bijgewerkt" nog te bevestigen |
 | 1h klembord heen en terug | ✅ | 16 nov. |
 | 1a, 1b, 1c, 1e, 1f, 1g, 1i | ⬜ | |
@@ -32,12 +32,12 @@ regel in deze lijst. Een FOUT in een script is een open taak.
 | D. Importeren 4a, 4b, 4c, 4d | ✅ | 19 nov.: klein.vmdk, VMware .vmx (ETHHACKPROJ-KALIATTACK, met snapshotketen), nep.vmdk en slecht.qcow2 geweigerd. Melding en teststart-voorkeur werken (F63) |
 | D. Importeren 4e (pfSense en Kali) | ✅ | 19 nov.: pfSense 2.8.1 start met Compatibele processor (F66), WAN 10.0.2.15 via DHCP en LAN 192.168.250.1. Kali start tot het bureaublad. Kali had nog het vaste IP 192.168.50.20 uit VMware, dus geen route (geen fout van YorVM; zet eth0 op DHCP of gebruik 10.0.2.15 met gateway 10.0.2.2) |
 | Multitasken tijdens bezig-meldingen en snellere schijfomzetting (F64) | ⬜ | nieuwe build nodig |
-| 3b vloeiend beeld | 🔶 | gemeten en bijgewerkt (zie docs/VLOEIEND-BEELD.md) |
+| 3b vloeiend beeld | 🔶 | gemeten en bijgewerkt (zie docs/SMOOTH-IMAGE.md) |
 | 3c meerdere schermen, stap 1 tot 6 | ✅ | 19 nov.: 2 schermen, 2x2, eigen venster. Bij 3 schermen blijft het vierde vak leeg (verbeterpunt, nog niet gebouwd) |
 | 3c stap 7 uitbreiden, dupliceren, uit | ⬜ | wacht op Linux-VM met bureaublad |
 | 3d vormgeving | ✅ | 19 nov.: thema, accent, zijbalk, compact, bewaren en venster werken. Klein venster: knoppen onder elkaar en smallere zijbalk (aangepast, nog te controleren op kleine schermen) |
 | 4a Venster lostrekken en Seamless (Windows-VM) | ✅ | 16 nov. |
-| 4b Linux-VM: station, installeren, controle | 🔶 | 19 nov.: station (sda1) zichtbaar, installeer-linux.sh gelukt, yorvm-check.sh 8 in orde 0 fout (via SSH, GNOME Wayland). Seamless in X11 (Xfce) nog open |
+| 4b Linux-VM: station, installeren, controle | 🔶 | 19 nov.: station (sda1) zichtbaar, install-linux.sh gelukt, yorvm-check.sh 8 in orde 0 fout (via SSH, GNOME Wayland). Seamless in X11 (Xfce) nog open |
 | 4c Toegang op afstand | ⏸ | 19 nov.: de scripttest (TLS, token) is OK; koppelen met de hand en "Nieuw certificaat" uitgesteld (kan nu niet getest worden) |
 | 4d PCI-doorgifte | ➖ | vraagt Linux-host met IOMMU |
 | 4e Automatische updates | ➖ | pas na een publieke release |
@@ -45,7 +45,7 @@ regel in deze lijst. Een FOUT in een script is een open taak.
 | 4f stap 3 en 4 (plakken, tweede keer zonder naam) | ⬜ | |
 | 4g Sluiten met draaiende VM's, stap 1, 2, 4, 5, 7 en 8 | ✅ | 19 nov. (stap 1 en 5 eerder). Stap 3 en 6 horen bij de automatische Linux-installatie en wachten daarop |
 | Debian automatisch installeren | ⬜ | |
-| Slepen naar de uitwisselmap (Test 3 in TESTLIJST-GOLF3-nu.md) | ⬜ | |
+| Slepen naar de uitwisselmap (Test 3 in TESTLIST-PHASE3-now.md) | ⬜ | |
 | F58 en F59 (Linux-console, vergroten) | ⬜ | wachten op een nieuwe build |
 
 ### Uitgesteld of niet te testen (overzicht)
@@ -92,20 +92,20 @@ regel in deze lijst. Een FOUT in een script is een open taak.
 
 ## 2. Golf 2
 
-Volg docs/TESTLIJST-GOLF2.md (drivers, scherm, YorNet, bridged, USB,
+Volg docs/TESTLIST-PHASE2.md (drivers, scherm, YorNet, bridged, USB,
 gedeelde mappen, geluid, versleuteling, snapshot-boom, automatische
 installatie). Alleen de punten die daar nog niet afgevinkt zijn.
 
 ## 3. Golf 3
 
-### 3a. Openstaande tests uit TESTLIJST-GOLF3-nu.md
+### 3a. Openstaande tests uit TESTLIST-PHASE3-now.md
 REST-API 2c tot 2f en importeren 4a tot 4e.
 
 ### 3b. Vloeiend beeld
 1. Meting aan (knop Meting), TestUFO in de VM, doel 30.
    Verwacht: bijna elke seconde 29 tot 31 fps.
 2. Onbeperkt. Verwacht: rond 37 fps (plafond van Windows in de VM, zie
-   docs/VLOEIEND-BEELD.md).
+   docs/SMOOTH-IMAGE.md).
 
 ### 3c. Meerdere schermen (Linux-VM)
 1. VM uit, Instellingen, "Scherm & geluid", Aantal schermen 2, Opslaan.
@@ -116,7 +116,7 @@ REST-API 2c tot 2f en importeren 4a tot 4e.
 4. Windows-VM: de keuze staat vast op 1.
 5. Met 2 schermen in de app staan ze naast elkaar en passen ze allebei in het venster, zonder scrollen.
 6. Met 4 schermen: een vierkant van 2 x 2. Met 3 schermen: scherm 1 groot over de hele breedte bovenaan, de twee andere klein naast elkaar eronder (nog te bevestigen in de app). Een scherm in een eigen venster staat als een smalle regel onderaan. Een indeling met 1 groot en 2 kleine staat op de lijst (nog niet gebouwd).
-7. Linux-VM met grafisch bureaublad en de YorVM-hulpprogramma's (installeer-linux.sh): kies per scherm Uitbreiden, Dupliceren of Uit in de balk boven het scherm. Verwacht: uitbreiden geeft een eigen bureaublad rechts van het vorige (sleep een venster ernaar), dupliceren toont hetzelfde als scherm 1, uit maakt het scherm zwart. De keuze blijft na herstarten.
+7. Linux-VM met grafisch bureaublad en de YorVM-hulpprogramma's (install-linux.sh): kies per scherm Uitbreiden, Dupliceren of Uit in de balk boven het scherm. Verwacht: uitbreiden geeft een eigen bureaublad rechts van het vorige (sleep een venster ernaar), dupliceren toont hetzelfde als scherm 1, uit maakt het scherm zwart. De keuze blijft na herstarten.
 
 ### 3d. Vormgeving
 Licht, donker en automatisch (Voorkeuren); ook de titelbalk volgt. YorVM gemaximaliseerd sluiten en opnieuw openen: blijft gemaximaliseerd. Geen lege strook bovenaan, de zijbalk staat volledig in beeld, en scrollen met het muiswiel boven de zijbalk of de titel verschuift het venster nooit. Verwacht: geen blauwe vlakken
@@ -126,7 +126,7 @@ behalve de gekozen accentkleur bij focus, hoekige knoppen, geen emoji.
 
 ### 4a. Venster lostrekken en Seamless (Windows-VM)
 Status: ✅ getest op 16 nov. 2026 (laptop en Q24G2), na de fouten F52 tot F56.
-Voorwaarde: "Controleer YorVM.cmd" in de VM is helemaal OK, ook "Resolutie volgt YorVM (dienst)" en "Seamless-agent bijgewerkt (menu's, dialogen)".
+Voorwaarde: "Check YorVM.cmd" in de VM is helemaal OK, ook "Resolutie volgt YorVM (dienst)" en "Seamless-agent bijgewerkt (menu's, dialogen)".
 
 Venster lostrekken (een programma):
 1. Open Kladblok in de VM. Klik "Venster lostrekken", kies Kladblok, klik Lostrekken. Verwacht: Kladblok als eigen venster met een eigen knop in je taakbalk, op je andere scherm of naast YorVM, nooit boven het VM-scherm in YorVM. Is er geen plek, dan gaat YorVM zelf naar de taakbalk.
@@ -149,8 +149,8 @@ Seamless (hele VM):
 Uitleg en probleemoplossing: docs/LINUX-GUEST.md.
 Voorwaarde: YorVM gebouwd na F57 (station bij elke VM) en de VM opnieuw gestart.
 1. In de VM: `lsblk`. Verwacht: een extra schijf `sda` van ongeveer 504 MB met partitie `sda1` (het YorVM-station), naast de schijf `vda`.
-2. `ls /media/$USER/YORVMTOOLS/`. Verwacht: installeer-linux.sh, yorvm-check.sh, yorvm-seamless.sh, LEESMIJ.txt. Staat het station niet onder /media: `sudo mount -o ro /dev/sda1 /mnt` en kijk in /mnt.
-3. `sudo apt install x11-utils x11-xserver-utils`, dan `sudo sh <station>/installeer-linux.sh`. Seamless vraagt een X11-sessie; Ubuntu 25.10 en nieuwer (ook 26.04) hebben geen "Ubuntu on Xorg" meer. Installeer dan `sudo apt install xfce4`, herstart en kies op het inlogscherm via het tandwiel "Xfce Session".
+2. `ls /media/$USER/YORVMTOOLS/`. Verwacht: install-linux.sh, yorvm-check.sh, yorvm-seamless.sh, LEESMIJ.txt. Staat het station niet onder /media: `sudo mount -o ro /dev/sda1 /mnt` en kijk in /mnt.
+3. `sudo apt install x11-utils x11-xserver-utils`, dan `sudo sh <station>/install-linux.sh`. Seamless vraagt een X11-sessie; Ubuntu 25.10 en nieuwer (ook 26.04) hebben geen "Ubuntu on Xorg" meer. Installeer dan `sudo apt install xfce4`, herstart en kies op het inlogscherm via het tandwiel "Xfce Session".
 4. `sh <station>/yorvm-check.sh`. Verwacht: geen FOUT-regels (virtio-gpu, klembord, seamless-poort en agent, x11-utils).
 5. Schermindeling (3c stap 7): Uitbreiden, Dupliceren en Uit per scherm.
 6. Zelfde stappen als 4a vanaf stap 1 (Venster lostrekken en Seamless).

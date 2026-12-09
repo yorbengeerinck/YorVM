@@ -149,7 +149,7 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     progress("Schermen, seamless en SSH");
     let t0 = Instant::now();
     if qemu_ok {
-        let (screens, seamless, ssh) = golf34_test(loc, host, arch, &tmp);
+        let (screens, seamless, ssh) = phase34_test(loc, host, arch, &tmp);
         items.push(item("screens", "Meerdere schermen (Linux-VM)", t0, screens));
         items.push(item("seamless", "Seamless-kanaal naar de VM", t0, seamless));
         items.push(item("ssh-port", "Terminal (SSH): doorgang naar de VM", t0, ssh));
@@ -324,7 +324,7 @@ fn listening(port: u16) -> bool {
 /// Start een kleine Linux-VM met beeld in de app en twee schermen, zoals de
 /// app dat doet: heeft scherm 2 een eigen websocket, zit het seamless-kanaal
 /// in de VM en luistert de SSH-doorgang?
-fn golf34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Path) -> ((Status, String), (Status, String), (Status, String)) {
+fn phase34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Path) -> ((Status, String), (Status, String), (Status, String)) {
     use crate::launch::{self, DisplayMode};
     let fail = |m: String| ((Status::Fail, m.clone()), (Status::Skip, String::new()), (Status::Skip, String::new()));
     let Ok(store) = crate::store::Store::at(tmp.join("vms34")) else { return fail("tijdelijke map niet aan te maken".into()) };

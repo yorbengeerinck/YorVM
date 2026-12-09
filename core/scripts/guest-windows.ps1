@@ -292,19 +292,19 @@ function Run-Check {
       @('*Balloon*', 'Geheugendriver (balloon)', 'geen balloon-apparaat in deze VM'))) {
     $m = $devs | Where-Object { $_.FriendlyName -like $d[0] } | Select-Object -First 1
     if ($m) { Add-Res $d[1] ($m.Status -eq 'OK') "$($m.FriendlyName): $($m.Status)" }
-    elseif ($d[2] -eq $true) { Add-Res $d[1] $false 'niet gevonden: drivers installeren met "YorVM drivers installeren.cmd"' }
+    elseif ($d[2] -eq $true) { Add-Res $d[1] $false 'niet gevonden: drivers installeren met "Install YorVM drivers.cmd"' }
     else { Add-Res $d[1] $null $d[2] }
   }
   $sa = Get-Service -Name 'spice-agent', 'vdservice' -ErrorAction SilentlyContinue | Select-Object -First 1
   Add-Res 'Klembord (SPICE-agent)' ($sa -and $sa.Status -eq 'Running') $(if ($sa) { "$($sa.Name): $($sa.Status)" } else { 'dienst ontbreekt' })
   $rs = Get-ResolutionService
-  Add-Res 'Resolutie volgt YorVM (dienst)' ($rs -and $rs.Status -eq 'Running') $(if ($rs) { "$($rs.Name): $($rs.Status)" } else { 'dienst ontbreekt: voer "YorVM drivers installeren.cmd" opnieuw uit als administrator' })
+  Add-Res 'Resolutie volgt YorVM (dienst)' ($rs -and $rs.Status -eq 'Running') $(if ($rs) { "$($rs.Name): $($rs.Status)" } else { 'dienst ontbreekt: voer "Install YorVM drivers.cmd" opnieuw uit als administrator' })
   $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   foreach ($t in 'YorVM timer', 'YorVM timer (gebruiker)', 'YorVM gedeelde mappen', 'YorVM seamless', 'YorVM seamless relay') {
     $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
     if ($task) { Add-Res "Taak: $t" $true $task.State }
     elseif ($t -in 'YorVM timer', 'YorVM seamless relay' -and -not $admin) { Add-Res "Taak: $t" $null 'taak van SYSTEM: alleen zichtbaar als beheerder' }
-    else { Add-Res "Taak: $t" $false 'ontbreekt: "YorVM drivers installeren.cmd" opnieuw uitvoeren' }
+    else { Add-Res "Taak: $t" $false 'ontbreekt: "Install YorVM drivers.cmd" opnieuw uitvoeren' }
   }
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)
   $timer = $procs | Where-Object { $_.CommandLine -like '*yorvm-guest.ps1*-Timer*' }
@@ -315,7 +315,7 @@ function Run-Check {
   $inst = Join-Path $dir 'yorvm-guest.ps1'
   $txt = if (Test-Path $inst) { Get-Content $inst -Raw -ErrorAction SilentlyContinue } else { '' }
   $nieuw = $txt -match 'GetAncestor' -and $txt -match 'items\.Count >= 256'
-  Add-Res 'Seamless-agent bijgewerkt (menu''s, dialogen)' $nieuw $(if ($nieuw) { 'ja' } else { 'oude agent: "YorVM drivers installeren.cmd" opnieuw uitvoeren als beheerder' })
+  Add-Res 'Seamless-agent bijgewerkt (menu''s, dialogen)' $nieuw $(if ($nieuw) { 'ja' } else { 'oude agent: "Install YorVM drivers.cmd" opnieuw uitvoeren als beheerder' })
   $logLines = @()
   foreach ($lp in @($log, (Join-Path $env:LOCALAPPDATA 'YorVM\yorvm-guest.log'))) {
     if (Test-Path $lp) { $logLines += @(Get-Content $lp -Tail 300 -ErrorAction SilentlyContinue) }
@@ -332,7 +332,7 @@ function Run-Check {
     $cfg = Get-Content -Raw -Path (Join-Path $tools 'shares.json') | ConvertFrom-Json
     $mapped = (net use | Out-String)
     if (@($cfg.shares).Count -eq 0) { Add-Res 'Gedeelde mappen' $null 'geen mappen ingesteld' }
-    elseif ($admin) { Add-Res 'Gedeelde mappen' $null 'als beheerder ziet Windows je netwerkstations niet: start "Controleer YorVM.cmd" gewoon (dubbelklik) voor deze test' }
+    elseif ($admin) { Add-Res 'Gedeelde mappen' $null 'als beheerder ziet Windows je netwerkstations niet: start "Check YorVM.cmd" gewoon (dubbelklik) voor deze test' }
     else { foreach ($sh in $cfg.shares) {
       $path = ([uri]$sh.url).AbsolutePath.Replace('/', '\')
       Add-Res "Gedeelde map: $($sh.name)" ($mapped -like "*$path*") $(if ($mapped -like "*$path*") { 'gekoppeld' } else { 'niet gekoppeld (meld je af en weer aan)' })

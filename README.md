@@ -81,7 +81,7 @@ cargo run -p yorvm-core --bin yorvm-cli -- snapshot ubuntu create schoon
 
 ## Elk platform kan alles
 
-Elke functie werkt op Windows, macOS en Linux, op x86_64 en ARM64. De volledige vergelijking, met de enkele beperkingen die van het OS of QEMU zelf komen en het plan per beperking: **[docs/PARITEIT.md](docs/PARITEIT.md)**. Afspraken voor nieuwe functies: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+Elke functie werkt op Windows, macOS en Linux, op x86_64 en ARM64. De volledige vergelijking, met de enkele beperkingen die van het OS of QEMU zelf komen en het plan per beperking: **[docs/PARITY.md](docs/PARITY.md)**. Afspraken voor nieuwe functies: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 ## Beveiliging en updates
 

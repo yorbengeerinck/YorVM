@@ -12,8 +12,8 @@ drie dingen die samen moeilijk te kopiëren zijn:
 1. **Native eerst, overal** (WHPX, KVM, HVF; TCG alleen als laatste redmiddel).
 2. **Importeren dat werkt**: een bestaande VM start met zo weinig handwerk als
    kan, en anders een eerlijk rapport.
-3. **Gemeten kennis**: de testmatrix (docs/PARITEIT.md) en het foutenlogboek
-   (docs/FOUTEN.md) bevatten alleen wat echt is uitgeprobeerd.
+3. **Gemeten kennis**: de testmatrix (docs/PARITY.md) en het foutenlogboek
+   (docs/BUGS.md) bevatten alleen wat echt is uitgeprobeerd.
 
 ## Wat we bewust niet doen
 

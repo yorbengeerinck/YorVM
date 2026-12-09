@@ -78,7 +78,7 @@ geëmuleerd en is daardoor trager. Dat geldt op elk platform op dezelfde manier.
    de app waarschuwt daarvoor in de lijst met netwerkkaarten. Op Windows is
    geen MAC-vertaling zoals `yorvm-wifibridge` op Linux. *Gemeten op 11 november
    2026:* met de Realtek RZ616 (Wi-Fi 6E) werkt overbruggen: de VM kreeg een eigen
-   adres van de router (docs/TESTLIJST-GOLF2.md punt 4). Met andere wifi-drivers
+   adres van de router (docs/TESTLIST-PHASE2.md punt 4). Met andere wifi-drivers
    nog te testen; een eigen oplossing is pas nodig als dat vaak mislukt.
 4. **Bridged op Windows ARM64:** te bevestigen of de meegeleverde TAP-driver
    ARM64 bevat. *Plan:* anders de ARM64-driver uit het OpenVPN-pakket voor ARM64.

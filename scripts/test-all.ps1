@@ -1,11 +1,11 @@
-# YorVM: test everything on this computer (belongs to docs/TESTLIJST-ALLES.md).
+# YorVM: test everything on this computer (belongs to docs/TESTLIST-ALL.md).
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\test-alles.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts\test-alles.ps1 -NoCargo
+#   powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\test-all.ps1 -NoCargo
 #
 # Checks: the automatic tests of the core, the bundled QEMU (with the
 # YorVM patches), the REST API, remote access and the screens of running
-# VMs. The check INSIDE a VM is done there with "Controleer YorVM.cmd"
+# VMs. The check INSIDE a VM is done there with "Check YorVM.cmd"
 # (Windows) or yorvm-check.sh (Linux) on the YorVM station.
 # Every new feature adds a check here.
 param([switch]$NoCargo)
@@ -129,11 +129,11 @@ else {
   Add-Res 'QEMU under YorVM' ($los.Count -eq 0) $(if ($los.Count -eq 0) { "$($qp.Count) process(es), all under YorVM" } else { "$($los.Count) loose process(es): PID $($los.ProcessId -join ', ')" })
 }
 
-Add-Res 'Check in the VM' $null 'Windows: "Controleer YorVM.cmd", Linux: sh yorvm-check.sh (YorVM station)'
+Add-Res 'Check in the VM' $null 'Windows: "Check YorVM.cmd", Linux: sh yorvm-check.sh (YorVM station)'
 
 $fout = @($res | Where-Object { $_.Result -eq 'FAIL' }).Count
 Write-Host ''
 Write-Host "Result: $(@($res | Where-Object { $_.Result -eq 'OK' }).Count) OK, $fout failed, $(@($res | Where-Object { $_.Result -eq 'SKIPPED' }).Count) skipped."
-$rapport = Join-Path $root 'diagnose\test-alles.txt'
-("YorVM test-alles $(Get-Date -Format s)", ($res | Format-Table -AutoSize -Wrap | Out-String)) | Set-Content -Path $rapport -Encoding UTF8
+$rapport = Join-Path $root 'diagnose\test-all.txt'
+("YorVM test-all $(Get-Date -Format s)", ($res | Format-Table -AutoSize -Wrap | Out-String)) | Set-Content -Path $rapport -Encoding UTF8
 Write-Host "Report: $rapport"
