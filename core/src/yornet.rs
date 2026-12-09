@@ -1,21 +1,21 @@
-//! YorNet: eigen virtuele netwerken, zoals de vmnet-netwerken van VMware
-//! Workstation Pro (Virtual Network Editor), maar zonder admin-rechten en op
-//! elk besturingssysteem.
+//! YorNet: own virtual networks, like the vmnet networks of VMware
+//! Workstation Pro (Virtual Network Editor), but without admin rights and on
+//! every operating system.
 //!
-//! Hoe het werkt:
-//! - Elke YorNet is een virtuele **switch** in YorVM zelf: een TCP-poort op
-//!   127.0.0.1 waar VM's (QEMU `-netdev stream`) op aansluiten. De switch leert
-//!   MAC-adressen en stuurt ethernetframes door, net als een echte switch.
-//! - Bij de types NAT en host-only hangt er ook een **router** aan de switch:
-//!   een QEMU-proces zonder VM (`-machine none`) met alleen een user-netwerk.
-//!   Die levert DHCP, DNS, NAT naar internet en port forwarding voor het hele
-//!   netwerk. Zo delen alle VM's één subnet en zien ze elkaar.
+//! How it works:
+//! - Every YorNet is a virtual **switch** inside YorVM itself: a TCP port on
+//!   127.0.0.1 that VMs (QEMU `-netdev stream`) connect to. The switch learns
+//!   MAC addresses and forwards ethernet frames, just like a real switch.
+//! - With the types NAT and host-only a **router** also hangs on the switch:
+//!   a QEMU process without a VM (`-machine none`) with only a user network.
+//!   It provides DHCP, DNS, NAT to the internet and port forwarding for the whole
+//!   network. That way all VMs share one subnet and see each other.
 //!
-//! | Type      | VM's onderling | DHCP | Internet | Host → VM          |
+//! | Type      | VMs with each other | DHCP | Internet | Host → VM          |
 //! |-----------|----------------|------|----------|--------------------|
-//! | NAT       | ja             | ja   | ja       | via port forwarding|
-//! | Host-only | ja             | ja   | nee      | via port forwarding|
-//! | Segment   | ja             | nee  | nee      | nee (zoals een LAN-segment) |
+//! | NAT       | yes            | yes  | yes      | via port forwarding|
+//! | Host-only | yes            | yes  | no       | via port forwarding|
+//! | Segment   | yes            | no   | no       | no (like a LAN segment) |
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -36,15 +36,15 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum YorNetKind {
-    /// VM's delen een subnet en kunnen samen naar internet (VMware: NAT / vmnet8).
+    /// VMs share a subnet and can together go to the internet (VMware: NAT / vmnet8).
     Nat,
-    /// VM's delen een subnet met DHCP, maar zonder internet (VMware: host-only / vmnet1).
+    /// VMs share a subnet with DHCP, but without internet (VMware: host-only / vmnet1).
     HostOnly,
-    /// Alleen een switch: geen DHCP, geen internet (VMware: LAN-segment).
+    /// Only a switch: no DHCP, no internet (VMware: LAN segment).
     Segment,
 }
 
-/// Port forwarding op netwerkniveau: hostpoort -> IP:poort van een VM in de YorNet.
+/// Port forwarding at network level: host port -> IP:port of a VM in the YorNet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct YorNetForward {
     pub protocol: Protocol,
@@ -57,20 +57,20 @@ pub struct YorNetForward {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct YorNet {
-    /// Vaste id, b.v. "yornet8". Wordt in de VM-config gebruikt.
+    /// Fixed id, e.g. "yornet8". Used in the VM config.
     pub id: String,
     pub name: String,
     pub kind: YorNetKind,
     /// Netwerkadres, b.v. 10.77.8.0
     pub subnet: Ipv4Addr,
-    /// Prefixlengte (16 t/m 28), b.v. 24 voor 255.255.255.0
+    /// Prefix length (16 to 28), e.g. 24 for 255.255.255.0
     pub prefix: u8,
     #[serde(default)]
     pub forwards: Vec<YorNetForward>,
-    /// Bandbreedte per VM in kbit/s (0 = onbeperkt). Om trage verbindingen te testen.
+    /// Bandwidth per VM in kbit/s (0 = unlimited). To test slow connections.
     #[serde(default)]
     pub bandwidth_kbps: u32,
-    /// Percentage pakketten dat willekeurig verloren gaat (0-100).
+    /// Percentage of packets that are lost at random (0-100).
     #[serde(default)]
     pub packet_loss_pct: f32,
 }
@@ -84,7 +84,7 @@ impl YorNet {
         (1u32 << (32 - self.prefix as u32)) - 2
     }
 
-    /// Router/gateway van het netwerk (zoals bij VMware: .2).
+    /// Router/gateway of the network (like with VMware: .2).
     pub fn gateway(&self) -> Ipv4Addr {
         self.host_part(2)
     }
@@ -93,7 +93,7 @@ impl YorNet {
         self.host_part(3)
     }
 
-    /// Eerste adres dat DHCP uitdeelt (de bovenste helft, zoals VMware).
+    /// First address that DHCP hands out (the upper half, like VMware).
     pub fn dhcp_start(&self) -> Ipv4Addr {
         self.host_part((self.hosts() / 2).max(16))
     }
@@ -112,22 +112,22 @@ impl YorNet {
 
     pub fn validate(&self) -> std::result::Result<(), String> {
         if self.name.trim().is_empty() {
-            return Err("naam mag niet leeg zijn".into());
+            return Err("name must not be empty".into());
         }
         if !(16..=28).contains(&self.prefix) {
-            return Err("subnetmasker moet tussen /16 en /28 liggen".into());
+            return Err("subnet mask must be between /16 and /28".into());
         }
         if u32::from(self.subnet) & !u32::from(self.netmask()) != 0 {
-            return Err(format!("{} is geen netwerkadres voor /{} (b.v. 10.77.8.0)", self.subnet, self.prefix));
+            return Err(format!("{} is not a network address for /{} (e.g. 10.77.8.0)", self.subnet, self.prefix));
         }
         if !self.subnet.is_private() {
-            return Err("gebruik een privé-adresbereik (10.x, 172.16-31.x of 192.168.x)".into());
+            return Err("use a private address range (10.x, 172.16-31.x or 192.168.x)".into());
         }
         if !(0.0..=100.0).contains(&self.packet_loss_pct) {
-            return Err("pakketverlies moet tussen 0 en 100% liggen".into());
+            return Err("packet loss must be between 0 and 100%".into());
         }
         if !self.forwards.is_empty() && !self.has_router() {
-            return Err("port forwarding kan niet op een segment (geen router)".into());
+            return Err("port forwarding is not possible on a segment (no router)".into());
         }
         let mut seen = std::collections::HashSet::new();
         for f in &self.forwards {
@@ -135,16 +135,16 @@ impl YorNet {
                 return Err("poortnummers moeten tussen 1 en 65535 liggen".into());
             }
             if !self.contains(f.guest_ip) {
-                return Err(format!("{} ligt niet in {}/{}", f.guest_ip, self.subnet, self.prefix));
+                return Err(format!("{} is not in {}/{}", f.guest_ip, self.subnet, self.prefix));
             }
             if !seen.insert((f.protocol, f.host_port)) {
-                return Err(format!("hostpoort {} wordt dubbel gebruikt", f.host_port));
+                return Err(format!("host port {} is used twice", f.host_port));
             }
         }
         Ok(())
     }
 
-    /// Argumenten voor de router-QEMU (zonder VM). `switch_port` = poort van de switch.
+    /// Arguments for the router QEMU (without VM). `switch_port` = port of the switch.
     pub fn router_args(&self, switch_port: u16, data_dir: Option<&Path>) -> Vec<String> {
         let mut user = format!(
             "user,id=uplink,net={}/{},host={},dns={},dhcpstart={},restrict={}",
@@ -179,7 +179,7 @@ impl YorNet {
     }
 }
 
-/// Opslag van alle YorNets (`yornets.json` naast de VM's).
+/// Storage of all YorNets (`yornets.json` next to the VMs).
 pub struct YorNetStore {
     file: PathBuf,
 }
@@ -189,7 +189,7 @@ impl YorNetStore {
         YorNetStore { file: dir.join("yornets.json") }
     }
 
-    /// Standaardnetwerken bij de eerste start, met dezelfde nummers als VMware.
+    /// Default networks at the first start, with the same numbers as VMware.
     pub fn defaults() -> Vec<YorNet> {
         vec![
             YorNet {
@@ -212,7 +212,7 @@ impl YorNetStore {
     }
 
     pub fn get(&self, id: &str) -> Result<YorNet> {
-        self.list()?.into_iter().find(|n| n.id == id).ok_or_else(|| Error::NotFound(format!("netwerk {id}")))
+        self.list()?.into_iter().find(|n| n.id == id).ok_or_else(|| Error::NotFound(format!("network {id}")))
     }
 
     fn write(&self, nets: &[YorNet]) -> Result<()> {
@@ -234,7 +234,7 @@ impl YorNetStore {
         Ok(())
     }
 
-    /// Nieuw netwerk met het eerste vrije nummer (yornet0..yornet19), subnet 10.77.N.0/24.
+    /// New network with the first free number (yornet0..yornet19), subnet 10.77.N.0/24.
     pub fn create(&self, kind: YorNetKind, name: Option<String>) -> Result<YorNet> {
         let mut nets = self.list()?;
         let n = (0..20u8)
@@ -277,27 +277,27 @@ impl YorNetStore {
         self.write(&nets)
     }
 
-    /// Alles terug naar de standaard (zoals "Restore Defaults" bij VMware).
+    /// Everything back to the default (like "Restore Defaults" in VMware).
     pub fn reset(&self) -> Result<()> {
         self.write(&Self::defaults())
     }
 }
 
 // ---------------------------------------------------------------------------
-// Virtuele switch
+// Virtual switch
 // ---------------------------------------------------------------------------
 
 type Mac = [u8; 6];
 
-/// Max. framegrootte (jumbo frames inbegrepen); groter = kapotte verbinding.
+/// Max. frame size (jumbo frames included); larger = broken connection.
 const MAX_FRAME: usize = 65_536;
 
 #[derive(Default)]
 struct SwitchState {
     ports: HashMap<u64, Arc<Mutex<TcpStream>>>,
-    /// MAC -> poort (geleerd uit afzenders)
+    /// MAC -> port (learned from senders)
     macs: HashMap<Mac, u64>,
-    /// MAC -> IPv4 (afgeluisterd uit DHCP en ARP), om in de app te tonen
+    /// MAC -> IPv4 (overheard from DHCP and ARP), to show in the app
     ips: HashMap<Mac, Ipv4Addr>,
 }
 
@@ -307,7 +307,7 @@ struct Shaping {
     loss: f32,
 }
 
-/// Een draaiende virtuele switch.
+/// A running virtual switch.
 pub struct Switch {
     port: u16,
     state: Arc<Mutex<SwitchState>>,
@@ -351,7 +351,7 @@ impl Switch {
         *self.shaping.lock().unwrap() = Shaping { bandwidth_kbps, loss: loss_pct / 100.0 };
     }
 
-    /// Aantal aangesloten poorten (VM's + router).
+    /// Number of connected ports (VMs + router).
     pub fn connections(&self) -> usize {
         self.state.lock().unwrap().ports.len()
     }
@@ -381,13 +381,13 @@ fn read_frame(r: &mut impl Read, buf: &mut Vec<u8>) -> std::io::Result<()> {
     r.read_exact(&mut len)?;
     let n = u32::from_be_bytes(len) as usize;
     if n > MAX_FRAME {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "frame te groot"));
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "frame too large"));
     }
     buf.resize(n, 0);
     r.read_exact(buf)
 }
 
-/// Eenvoudige snelle pseudo-random (xorshift), genoeg voor pakketverlies.
+/// Simple fast pseudo-random (xorshift), enough for packet loss.
 fn rand01(seed: &mut u64) -> f32 {
     *seed ^= *seed << 13;
     *seed ^= *seed >> 7;
@@ -408,7 +408,7 @@ fn port_loop(id: u64, mut conn: TcpStream, state: Arc<Mutex<SwitchState>>, shapi
             continue;
         }
         if shape.bandwidth_kbps > 0 {
-            // Tokenbucket light: elke frame "kost" zijn verzendtijd bij deze snelheid.
+            // Token bucket light: every frame "costs" its send time at this speed.
             let cost = Duration::from_secs_f64(buf.len() as f64 * 8.0 / (shape.bandwidth_kbps as f64 * 1000.0));
             let now = Instant::now();
             budget_until = budget_until.max(now) + cost;
@@ -436,7 +436,7 @@ fn port_loop(id: u64, mut conn: TcpStream, state: Arc<Mutex<SwitchState>>, shapi
         msg.extend_from_slice(&(buf.len() as u32).to_be_bytes());
         msg.extend_from_slice(&buf);
         for t in targets {
-            // Een trage of hangende ontvanger mag de rest niet blokkeren.
+            // A slow or hanging receiver must not block the rest.
             if let Ok(mut w) = t.try_lock() {
                 let _ = w.set_write_timeout(Some(Duration::from_millis(200)));
                 let _ = w.write_all(&msg);
@@ -448,7 +448,7 @@ fn port_loop(id: u64, mut conn: TcpStream, state: Arc<Mutex<SwitchState>>, shapi
     s.macs.retain(|_, p| *p != id);
 }
 
-/// Leer IP-adressen uit verkeer: DHCP ACK (adres van de client) en ARP.
+/// Learn IP addresses from traffic: DHCP ACK (address of the client) and ARP.
 fn snoop(f: &[u8], ips: &mut HashMap<Mac, Ipv4Addr>) {
     let ethertype = u16::from_be_bytes([f[12], f[13]]);
     let p = &f[14..];
@@ -492,7 +492,7 @@ fn snoop(f: &[u8], ips: &mut HashMap<Mac, Ipv4Addr>) {
 }
 
 // ---------------------------------------------------------------------------
-// Beheer van draaiende netwerken
+// Management of running networks
 // ---------------------------------------------------------------------------
 
 struct RunningNet {
@@ -510,11 +510,11 @@ impl Drop for RunningNet {
     }
 }
 
-/// Houdt switches en routers bij zolang YorVM draait.
+/// Keeps track of switches and routers as long as YorVM runs.
 #[derive(Default)]
 pub struct YorNetManager {
     nets: Mutex<HashMap<String, RunningNet>>,
-    /// Bridged via wifi (Linux): per wifi-kaart een switch + wifi-bridge.
+    /// Bridged via wifi (Linux): per wifi card a switch + wifi bridge.
     wifi: Mutex<HashMap<String, (Switch, Child)>>,
 }
 
@@ -524,13 +524,13 @@ pub struct YorNetStatus {
     pub running: bool,
     pub router: bool,
     pub connections: usize,
-    /// MAC -> IP van bekende apparaten op dit netwerk
+    /// MAC -> IP of known devices on this network
     pub addresses: HashMap<String, Ipv4Addr>,
 }
 
 impl YorNetManager {
-    /// Zorg dat het netwerk draait (en de router de huidige instellingen heeft).
-    /// Geeft de poort van de switch terug.
+    /// Make sure the network runs (and the router has the current settings).
+    /// Returns the port of the switch.
     pub fn ensure(&self, net: &YorNet, loc: &QemuLocator, host: &HostInfo) -> Result<u16> {
         net.validate().map_err(Error::Invalid)?;
         let mut nets = self.nets.lock().unwrap();
@@ -539,8 +539,8 @@ impl YorNetManager {
             if r.config == *net && router_alive {
                 return Ok(r.switch.port());
             }
-            // Instellingen gewijzigd of router gestopt: router opnieuw, switch blijft
-            // (zo blijven draaiende VM's verbonden).
+            // Settings changed or router stopped: router again, switch stays
+            // (so running VMs stay connected).
             if let Some(mut c) = r.router.take() {
                 let _ = c.kill();
                 let _ = c.wait();
@@ -558,7 +558,7 @@ impl YorNetManager {
         Ok(port)
     }
 
-    /// Pas instellingen toe op een draaiend netwerk (doet niets als het niet draait).
+    /// Apply settings to a running network (does nothing if it is not running).
     pub fn apply(&self, net: &YorNet, loc: &QemuLocator, host: &HostInfo) -> Result<()> {
         let running = self.nets.lock().unwrap().contains_key(&net.id);
         if running {
@@ -579,8 +579,8 @@ impl YorNetManager {
         }
     }
 
-    /// Bridged via wifi (Linux): switch + yorvm-wifibridge voor deze wifi-kaart.
-    /// Geeft de poort van de switch terug (de VM hangt daaraan, net als bij YorNet).
+    /// Bridged via wifi (Linux): switch + yorvm-wifibridge for this wifi card.
+    /// Returns the port of the switch (the VM hangs on it, like with YorNet).
     pub fn ensure_wifi(&self, iface: &str) -> Result<u16> {
         let mut map = self.wifi.lock().unwrap();
         if let Some((sw, child)) = map.get_mut(iface)
@@ -629,7 +629,7 @@ impl YorNetManager {
 }
 
 fn spawn_router(net: &YorNet, switch_port: u16, loc: &QemuLocator, host: &HostInfo) -> Result<Child> {
-    // Elke QEMU-systeembinary kan router zijn; liefst die van de eigen architectuur.
+    // Every QEMU system binary can be a router; preferably that of its own architecture.
     let mut arches = vec![Arch::X86_64, Arch::Aarch64, Arch::Riscv64];
     if let Some(a) = host.arch {
         arches.retain(|x| *x != a);
@@ -647,7 +647,7 @@ fn spawn_router(net: &YorNet, switch_port: u16, loc: &QemuLocator, host: &HostIn
         .stderr(std::process::Stdio::piped())
         .spawn()?;
     crate::qemu::contain(&child);
-    // Even wachten: stopt de router meteen (b.v. hostpoort bezet), dan een duidelijke fout.
+    // Wait a moment: if the router stops straight away (e.g. host port in use), a clear error.
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(400) {
         if let Ok(Some(st)) = child.try_wait() {
@@ -655,11 +655,11 @@ fn spawn_router(net: &YorNet, switch_port: u16, loc: &QemuLocator, host: &HostIn
             if let Some(mut e) = child.stderr.take() {
                 let _ = e.read_to_string(&mut err);
             }
-            return Err(Error::Qemu(format!("router van {} stopte ({st}): {}", net.name, err.trim())));
+            return Err(Error::Qemu(format!("router of {} stopped ({st}): {}", net.name, err.trim())));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    // Uitvoer blijven lezen zodat de pipe nooit volloopt.
+    // Keep reading the output so the pipe never fills up.
     if let Some(mut e) = child.stderr.take() {
         std::thread::spawn(move || {
             let _ = std::io::copy(&mut e, &mut std::io::sink());
@@ -702,15 +702,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         let (ma, mb) = ([0x52, 0x54, 0, 0, 0, 0xa], [0x52, 0x54, 0, 0, 0, 0xb]);
-        // Broadcast van A komt bij B en C.
+        // Broadcast from A reaches B and C.
         send(&mut a, &frame([0xff; 6], ma, b"hallo"));
         assert!(recv(&mut b).unwrap().ends_with(b"hallo"));
         assert!(recv(&mut c).unwrap().ends_with(b"hallo"));
-        // B antwoordt; de switch kent A nu, dus alleen A krijgt het.
+        // B answers; the switch knows A now, so only A gets it.
         send(&mut b, &frame(ma, mb, b"terug"));
         assert!(recv(&mut a).unwrap().ends_with(b"terug"));
         assert!(recv(&mut c).is_none());
-        // ARP van B: IP wordt geleerd.
+        // ARP from B: IP is learned.
         let mut arp = vec![0, 1, 8, 0, 6, 4, 0, 1];
         arp.extend_from_slice(&mb);
         arp.extend_from_slice(&[10, 77, 9, 50]);
