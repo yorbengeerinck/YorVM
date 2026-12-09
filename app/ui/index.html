@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,16 +10,16 @@
   <aside class="sidebar">
     <div class="brand"><span class="logo"></span><span id="app-name">YorVM</span></div>
     <div class="side-actions">
-      <button id="btn-new" class="primary">Nieuwe VM</button>
-      <button id="btn-import">Importeren</button>
+      <button id="btn-new" class="primary">New VM</button>
+      <button id="btn-import">Import</button>
     </div>
-    <div class="side-label">Virtuele machines</div>
+    <div class="side-label">Virtual machines</div>
     <nav id="vm-list" class="vm-list"></nav>
     <nav class="side-nav">
-      <button id="btn-remote" class="nav-link">Op afstand</button>
-      <button id="btn-nets" class="nav-link">Netwerken</button>
-      <button id="btn-selftest" class="nav-link">Zelftest</button>
-      <button id="btn-prefs" class="nav-link">Voorkeuren</button>
+      <button id="btn-remote" class="nav-link">Remote</button>
+      <button id="btn-nets" class="nav-link">Networks</button>
+      <button id="btn-selftest" class="nav-link">Self-test</button>
+      <button id="btn-prefs" class="nav-link">Preferences</button>
     </nav>
     <footer id="host-line" class="host-line"></footer>
   </aside>
@@ -27,18 +27,18 @@
   <main id="main">
     <div id="setup-banner" class="update-banner hidden">
       <span id="setup-text"></span>
-      <span class="row"><button id="setup-later" class="mini">Later</button><button id="setup-go" class="mini primary">Nu regelen</button></span>
+      <span class="row"><button id="setup-later" class="mini">Later</button><button id="setup-go" class="mini primary">Set up now</button></span>
     </div>
     <div id="update-banner" class="update-banner hidden">
       <span id="update-text"></span>
-      <span class="row"><button id="update-later" class="mini">Later</button><button id="update-go" class="mini primary">Nu bijwerken</button></span>
+      <span class="row"><button id="update-later" class="mini">Later</button><button id="update-go" class="mini primary">Update now</button></span>
     </div>
     <section id="empty" class="empty">
-      <h1>Welkom bij YorVM</h1>
-      <p>Jouw virtuele machines. Jouw data. Op Windows, macOS en Linux.</p>
-      <p class="muted" id="empty-hint">Maak links je eerste VM aan, of importeer er een uit VirtualBox of VMware.</p>
+      <h1>Welcome to YorVM</h1>
+      <p>Your virtual machines. Your data. On Windows, macOS and Linux.</p>
+      <p class="muted" id="empty-hint">Create your first VM on the left, or import one from VirtualBox or VMware.</p>
       <div id="qemu-warning" class="warning hidden">
-        QEMU is niet gevonden. Installeer QEMU of zet <code>YORVM_QEMU_DIR</code> naar de map met de QEMU-programma's.
+        QEMU was not found. Install QEMU or set <code>YORVM_QEMU_DIR</code> to the folder with the QEMU programs.
       </div>
     </section>
 
@@ -49,197 +49,197 @@
           <div id="d-badges" class="badges"></div>
         </div>
         <div class="actions">
-          <label class="check"><input type="checkbox" id="d-window"> apart venster</label>
-          <button id="d-start" class="primary" title="Is de VM nog niet geïnstalleerd, dan start ze vanzelf van de ISO.&#10;Shift+klik: eenmalig van de ISO starten (b.v. een herstel-ISO).">Starten</button>
-          <button id="d-pause" class="hidden">Pauzeren</button>
-          <button id="d-resume" class="hidden">Hervatten</button>
-          <button id="d-ssh" class="hidden" title="Terminal op deze computer met SSH naar de VM: plakken en je eigen toetsenbord werken dan gewoon">Terminal (SSH)</button>
-          <button id="d-reset" class="hidden">Herstarten</button>
-          <button id="d-stop" class="hidden">Afsluiten</button>
-          <button id="d-kill" class="danger hidden">Forceer stop</button>
+          <label class="check"><input type="checkbox" id="d-window"> separate window</label>
+          <button id="d-start" class="primary" title="If the VM is not installed yet, it starts from the ISO automatically.&#10;Shift+click: start from the ISO once (e.g. a recovery ISO).">Start</button>
+          <button id="d-pause" class="hidden">Pause</button>
+          <button id="d-resume" class="hidden">Resume</button>
+          <button id="d-ssh" class="hidden" title="Terminal on this computer using SSH to the VM: pasting and your own keyboard work normally">Terminal (SSH)</button>
+          <button id="d-reset" class="hidden">Restart</button>
+          <button id="d-stop" class="hidden">Shut down</button>
+          <button id="d-kill" class="danger hidden">Force stop</button>
         </div>
       </header>
 
       <div id="tools" class="tools">
-        <button id="t-settings">Instellingen</button>
-        <button id="t-clone">Klonen</button>
-        <button id="t-export">Exporteren</button>
-        <button id="t-check">Schijf controleren</button>
-        <button id="t-crypt">Versleuteling</button>
-        <span id="tools-hint" class="muted small hidden">Stop de VM om deze acties te gebruiken.</span>
+        <button id="t-settings">Settings</button>
+        <button id="t-clone">Clone</button>
+        <button id="t-export">Export</button>
+        <button id="t-check">Check disk</button>
+        <button id="t-crypt">Encryption</button>
+        <span id="tools-hint" class="muted small hidden">Stop the VM to use these actions.</span>
       </div>
 
       <div id="accel-warning" class="warning hidden"></div>
 
       <div id="screen-card" class="card screen-card hidden">
         <div class="screen-bar">
-          <span id="screen-status" class="muted small">Verbinden…</span>
+          <span id="screen-status" class="muted small">Connecting…</span>
           <span class="row">
             <button id="s-usb" class="mini">USB</button>
-            <button id="s-clip" class="mini">Klembord</button>
-            <button id="s-meter" class="mini">Meting</button>
+            <button id="s-clip" class="mini">Clipboard</button>
+            <button id="s-meter" class="mini">Measure</button>
             <button id="s-cad" class="mini">Ctrl+Alt+Del</button>
-            <button id="s-seamless" class="mini" title="Een programmavenster uit de VM als eigen venster op je bureaublad zetten">Venster lostrekken</button>
-            <button id="s-full-seamless" class="mini" title="Alle vensters van de VM tussen je eigen vensters, zonder het bureaublad van de VM">Seamless</button>
-            <button id="s-full" class="mini">Volledig scherm</button>
+            <button id="s-seamless" class="mini" title="Put one program window from the VM on your desktop as its own window">Tear off window</button>
+            <button id="s-full-seamless" class="mini" title="All windows of the VM between your own windows, without the VM desktop">Seamless</button>
+            <button id="s-full" class="mini">Full screen</button>
           </span>
         </div>
-        <div id="meter" class="meter hidden" title="Klik om de laatste metingen te kopiëren"></div>
-        <div class="seamless-note">Seamless staat aan: de vensters van de VM staan tussen je eigen vensters. <button type="button" class="mini" id="seamless-off">Seamless uit</button></div>
+        <div id="meter" class="meter hidden" title="Click to copy the latest measurements"></div>
+        <div class="seamless-note">Seamless is on: the windows of the VM are between your own windows. <button type="button" class="mini" id="seamless-off">Seamless off</button></div>
         <div id="screens-row" class="screens-row">
           <div id="screen" class="screen"></div>
           <div id="extra-screens" class="extra-screens"></div>
         </div>
         <div id="usb-panel" class="clip-panel hidden">
-          <p class="muted small">Vink een apparaat aan om het nu aan de VM te geven. Je computer kan het dan niet meer gebruiken tot je het terugneemt.</p>
+          <p class="muted small">Tick a device to give it to the VM now. Your computer can no longer use it until you take it back.</p>
           <ul id="usb-live" class="plain-list"></ul>
         </div>
         <div id="clip-panel" class="clip-panel hidden">
-          <textarea id="clip-text" rows="10" placeholder="Tekst van/naar de VM. Wat je in de VM kopieert verschijnt hier (vereist spice-vdagent in de VM)."></textarea>
+          <textarea id="clip-text" rows="10" placeholder="Text from/to the VM. What you copy in the VM appears here (requires spice-vdagent in the VM)."></textarea>
           <div class="row end">
-            <button id="clip-copy" class="mini">Kopieer naar mijn computer</button>
-            <button id="clip-send" class="mini primary">Stuur naar VM</button>
+            <button id="clip-copy" class="mini">Copy to my computer</button>
+            <button id="clip-send" class="mini primary">Send to VM</button>
           </div>
         </div>
-        <p class="muted small">Klik in het scherm om toetsenbord en muis aan de VM te geven.</p>
+        <p class="muted small">Click in the screen to give the keyboard and mouse to the VM.</p>
       </div>
 
       <div id="shares-card" class="card hidden" style="margin-bottom:16px">
-        <h2>Gedeelde mappen in de VM</h2>
+        <h2>Shared folders in the VM</h2>
         <div id="shares-info"></div>
       </div>
 
       <div class="grid">
         <div class="card">
-          <h2>Configuratie</h2>
+          <h2>Configuration</h2>
           <dl id="d-config"></dl>
         </div>
         <div class="card">
           <h2>Snapshots</h2>
           <form id="snap-form" class="row">
-            <input id="snap-name" placeholder="naam, b.v. voor-update" pattern="[A-Za-z0-9._\-]{1,64}" required>
-            <button class="primary">Maak snapshot</button>
+            <input id="snap-name" placeholder="name, e.g. before-update" pattern="[A-Za-z0-9._\-]{1,64}" required>
+            <button class="primary">Create snapshot</button>
           </form>
-          <p class="muted small">Terugzetten maakt automatisch eerst een vangnet-snapshot (auto-…). Takken ontstaan als je terugzet en daarna een nieuwe snapshot maakt.</p>
+          <p class="muted small">Restoring first creates a safety snapshot automatically (auto-…). Branches appear when you restore and then create a new snapshot.</p>
           <ul id="snap-list" class="snap-tree"></ul>
         </div>
       </div>
       <div class="danger-zone">
-        <button id="d-delete" class="danger">VM verwijderen</button>
+        <button id="d-delete" class="danger">Delete VM</button>
       </div>
     </section>
   </main>
 
-  <!-- Nieuwe VM -->
+  <!-- New VM -->
   <dialog id="new-dialog">
     <form id="new-form" method="dialog">
-      <h2>Nieuwe virtuele machine</h2>
-      <label>Naam <input id="n-name" required placeholder="Mijn Ubuntu"></label>
+      <h2>New virtual machine</h2>
+      <label>Name <input id="n-name" required placeholder="My Ubuntu"></label>
       <label>Type <select id="n-template"></select></label>
       <p id="n-note" class="muted small"></p>
-      <label>Installatie-ISO
-        <span class="row"><input id="n-iso" placeholder="pad naar .iso"><button type="button" id="n-browse">Bladeren…</button></span>
+      <label>Installation ISO
+        <span class="row"><input id="n-iso" placeholder="path to .iso"><button type="button" id="n-browse">Browse…</button></span>
       </label>
       <div class="row three">
-        <label>CPU's <input id="n-cpus" type="number" min="1" max="256"></label>
-        <label>Geheugen (MB) <input id="n-mem" type="number" min="128" step="1"></label>
-        <label>Schijf (GB) <input id="n-disk" type="number" min="1"></label>
+        <label>CPUs <input id="n-cpus" type="number" min="1" max="256"></label>
+        <label>Memory (MB) <input id="n-mem" type="number" min="128" step="1"></label>
+        <label>Disk (GB) <input id="n-disk" type="number" min="1"></label>
       </div>
       <p id="n-speed" class="small"></p>
-      <label>Netwerk <select id="n-net"></select></label>
+      <label>Network <select id="n-net"></select></label>
       <details id="n-auto-box">
-        <summary><b>Automatisch installeren</b> <span class="muted small">(zonder klikken, zoals Easy Install)</span></summary>
+        <summary><b>Automatic installation</b> <span class="muted small">(without clicking, like Easy Install)</span></summary>
         <p id="n-auto-detect" class="muted small"></p>
-        <label class="check big"><input type="checkbox" id="n-auto"> Installeer het besturingssysteem automatisch</label>
+        <label class="check big"><input type="checkbox" id="n-auto"> Install the operating system automatically</label>
         <div id="n-auto-fields" class="hidden">
           <div class="row">
-            <label>Gebruikersnaam <input id="n-user" autocomplete="off" placeholder="b.v. yorben"></label>
-            <label>Volledige naam <input id="n-full" autocomplete="off"></label>
+            <label>User name <input id="n-user" autocomplete="off" placeholder="e.g. yorben"></label>
+            <label>Full name <input id="n-full" autocomplete="off"></label>
           </div>
           <div class="row">
-            <label>Wachtwoord <input id="n-pass" type="password" autocomplete="new-password"></label>
-            <label>Computernaam <input id="n-host" maxlength="15" placeholder="b.v. mijn-vm"></label>
+            <label>Password <input id="n-pass" type="password" autocomplete="new-password"></label>
+            <label>Computer name <input id="n-host" maxlength="15" placeholder="e.g. my-vm"></label>
           </div>
-          <label>Taal, toetsenbord en tijdzone <select id="n-region"></select></label>
-          <label id="n-key-row">Windows-productsleutel (optioneel)
-            <input id="n-key" placeholder="leeg = installeren als Pro, later activeren met je eigen sleutel">
+          <label>Language, keyboard and time zone <select id="n-region"></select></label>
+          <label id="n-key-row">Windows product key (optional)
+            <input id="n-key" placeholder="empty = install as Pro, activate later with your own key">
           </label>
-          <label class="check" id="n-desktop-row"><input type="checkbox" id="n-desktop"> Debian: ook een bureaublad (GNOME)</label>
+          <label class="check" id="n-desktop-row"><input type="checkbox" id="n-desktop"> Debian: also a desktop (GNOME)</label>
         </div>
       </details>
       <details>
-        <summary><b>Versleutelen</b> <span class="muted small">(schijf beveiligd met een wachtwoord, AES-256)</span></summary>
-        <label class="check big"><input type="checkbox" id="n-crypt"> Versleutel de schijf van deze VM</label>
+        <summary><b>Encrypt</b> <span class="muted small">(disk protected with a password, AES-256)</span></summary>
+        <label class="check big"><input type="checkbox" id="n-crypt"> Encrypt this VM's disk</label>
         <div id="n-crypt-fields" class="row hidden">
-          <label>Wachtwoord <input id="n-cpass" type="password" autocomplete="new-password"></label>
-          <label>Nog eens <input id="n-cpass2" type="password" autocomplete="new-password"></label>
+          <label>Password <input id="n-cpass" type="password" autocomplete="new-password"></label>
+          <label>Once more <input id="n-cpass2" type="password" autocomplete="new-password"></label>
         </div>
-        <p class="muted small">YorVM bewaart dit wachtwoord nergens. Vergeet je het, dan is de VM niet meer te openen.</p>
+        <p class="muted small">YorVM never stores this password. If you forget it, the VM can no longer be opened.</p>
       </details>
       <p id="n-error" class="error"></p>
       <div class="row end">
-        <button type="button" class="cancel">Annuleren</button>
-        <button type="submit" class="primary" id="n-create">Aanmaken</button>
+        <button type="button" class="cancel">Cancel</button>
+        <button type="submit" class="primary" id="n-create">Create</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Instellingen -->
+  <!-- Settings -->
   <dialog id="set-dialog" class="wide-dialog">
     <form id="set-form" method="dialog">
-      <h2>Instellingen</h2>
+      <h2>Settings</h2>
       <div class="tabs" id="set-tabs">
-        <button type="button" data-tab="algemeen" class="active">Algemeen</button>
+        <button type="button" data-tab="algemeen" class="active">General</button>
         <button type="button" data-tab="hardware">Hardware</button>
-        <button type="button" data-tab="netwerk">Netwerk</button>
+        <button type="button" data-tab="netwerk">Network</button>
         <button type="button" data-tab="usb">USB</button>
         <button type="button" data-tab="pci">PCI</button>
-        <button type="button" data-tab="mappen">Gedeelde mappen</button>
-        <button type="button" data-tab="beeld">Scherm &amp; geluid</button>
-        <button type="button" data-tab="geavanceerd">Geavanceerd</button>
+        <button type="button" data-tab="mappen">Shared folders</button>
+        <button type="button" data-tab="beeld">Display &amp; sound</button>
+        <button type="button" data-tab="geavanceerd">Advanced</button>
       </div>
       <div class="tab" data-tab="algemeen">
-        <label>Naam <input id="s-name" required></label>
-        <label>Installatie-ISO
-          <span class="row"><input id="s-iso" placeholder="geen"><button type="button" id="s-browse">Bladeren…</button></span>
+        <label>Name <input id="s-name" required></label>
+        <label>Installation ISO
+          <span class="row"><input id="s-iso" placeholder="none"><button type="button" id="s-browse">Browse…</button></span>
         </label>
-        <label class="check"><input type="checkbox" id="s-clipboard"> Gedeeld klembord</label>
-        <label>Notities <textarea id="s-notes" rows="3"></textarea></label>
+        <label class="check"><input type="checkbox" id="s-clipboard"> Shared clipboard</label>
+        <label>Notes <textarea id="s-notes" rows="3"></textarea></label>
       </div>
       <div class="tab hidden" data-tab="hardware">
         <div class="row three">
-          <label>CPU's <input id="s-cpus" type="number" min="1" max="256"></label>
-          <label>Geheugen (MB) <input id="s-mem" type="number" min="128" step="1"></label>
-          <label>Schijf (GB) <input id="s-disk" type="number" min="1"></label>
+          <label>CPUs <input id="s-cpus" type="number" min="1" max="256"></label>
+          <label>Memory (MB) <input id="s-mem" type="number" min="128" step="1"></label>
+          <label>Disk (GB) <input id="s-disk" type="number" min="1"></label>
         </div>
-        <p class="muted small">Een schijf kan groter gemaakt worden, niet kleiner. Vergroot daarna de partitie in de VM.</p>
+        <p class="muted small">A disk can be made bigger, not smaller. Then enlarge the partition inside the VM.</p>
         <div class="row three">
-          <label>Schijfbus <select id="s-bus"><option value="virtio">virtio (snelst)</option><option value="sata">SATA (zonder drivers)</option><option value="nvme">NVMe (snel, zonder drivers)</option></select></label>
-          <label>Netwerkkaart <select id="s-nic"><option value="virtio">virtio (snelst)</option><option value="e1000">Intel e1000</option></select></label>
+          <label>Disk bus <select id="s-bus"><option value="virtio">virtio (fastest)</option><option value="sata">SATA (no drivers needed)</option><option value="nvme">NVMe (fast, no drivers needed)</option></select></label>
+          <label>Network card <select id="s-nic"><option value="virtio">virtio (fastest)</option><option value="e1000">Intel e1000</option></select></label>
           <label>Firmware <select id="s-fw"><option value="bios">BIOS</option><option value="uefi">UEFI</option><option value="uefi-sb">UEFI + Secure Boot</option></select></label>
         </div>
-        <label class="check"><input type="checkbox" id="s-tpm"> Virtuele TPM 2.0</label>
-        <label class="check"><input type="checkbox" id="s-cpucompat"> Compatibele processor (voor gasten die crashen, bv. pfSense of andere FreeBSD; iets minder snel)</label>
+        <label class="check"><input type="checkbox" id="s-tpm"> Virtual TPM 2.0</label>
+        <label class="check"><input type="checkbox" id="s-cpucompat"> Compatible processor (for guests that crash, e.g. pfSense or other FreeBSD; slightly slower)</label>
       </div>
       <div class="tab hidden" data-tab="netwerk">
-        <h3>Netwerkkaarten</h3>
-        <p class="muted small">Elke kaart hangt aan NAT, een YorNet (eigen netwerk, zie YorNet-editor) of bridged aan het netwerk van je computer.</p>
+        <h3>Network cards</h3>
+        <p class="muted small">Each card connects to NAT, a YorNet (your own network, see the YorNet editor) or bridged to your computer's network.</p>
         <table class="pf-table">
-          <thead><tr><th>Kaart</th><th>Aangesloten op</th><th>MAC-adres</th><th></th></tr></thead>
+          <thead><tr><th>Card</th><th>Connected to</th><th>MAC address</th><th></th></tr></thead>
           <tbody id="nic-rows"></tbody>
         </table>
-        <button type="button" id="nic-add" class="mini">+ Netwerkkaart toevoegen</button>
+        <button type="button" id="nic-add" class="mini">+ Add network card</button>
         <p id="bridge-help" class="muted small pre hidden"></p>
-        <h3>Port forwarding (kaart 1, NAT)</h3>
-        <p class="muted small">Maak een dienst in de VM bereikbaar, b.v. hostpoort 2222 → VM-poort 22 voor SSH. Voor een YorNet stel je dit in op het netwerk zelf.</p>
+        <h3>Port forwarding (card 1, NAT)</h3>
+        <p class="muted small">Make a service in the VM reachable, e.g. host port 2222 → VM port 22 for SSH. For a YorNet you set this up on the network itself.</p>
         <table class="pf-table">
-          <thead><tr><th>Protocol</th><th>Hostpoort</th><th>VM-poort</th><th>Ook vanaf netwerk</th><th></th></tr></thead>
+          <thead><tr><th>Protocol</th><th>Host port</th><th>VM port</th><th>Also from network</th><th></th></tr></thead>
           <tbody id="pf-rows"></tbody>
         </table>
-        <button type="button" id="pf-add" class="mini">+ Regel toevoegen</button>
+        <button type="button" id="pf-add" class="mini">+ Add rule</button>
       </div>
       <div class="tab hidden" data-tab="usb">
-        <p class="muted small">Aangevinkte apparaten gaan bij het starten naar de VM, en ook als je ze later insteekt.</p>
+        <p class="muted small">Ticked devices go to the VM when it starts, and also when you plug them in later.</p>
         <ul id="usb-rows" class="plain-list"></ul>
         <p id="usb-help" class="muted small"></p>
       </div>
@@ -247,122 +247,122 @@
         <p id="pci-help" class="muted small"></p>
         <ul id="pci-rows" class="plain-list"></ul>
         <details id="pci-bind" class="hidden">
-          <summary>Een apparaat aan vfio-pci koppelen</summary>
-          <p class="muted small">Voer dit uit in een terminal op deze computer (als root). Koppel elk apparaat uit dezelfde IOMMU-groep. Na een herstart van de computer moet het opnieuw, tenzij je het vastlegt met <code>vfio-pci.ids=</code> op de kernelregel.</p>
+          <summary>Bind a device to vfio-pci</summary>
+          <p class="muted small">Run this in a terminal on this computer (as root). Bind every device from the same IOMMU group. After a reboot of the computer it must be done again, unless you fix it with <code>vfio-pci.ids=</code> on the kernel command line.</p>
           <div id="pci-bind-text" class="pre share-box"></div>
         </details>
       </div>
       <div class="tab hidden" data-tab="mappen">
-        <p class="muted small">Mappen van deze computer die de VM ziet. Na het starten toont YorVM hoe je ze in de VM opent.</p>
+        <p class="muted small">Folders from this computer that the VM can see. After starting, YorVM shows how to open them in the VM.</p>
         <table class="pf-table">
-          <thead><tr><th>Naam in de VM</th><th>Map op deze computer</th><th>Alleen-lezen</th><th></th></tr></thead>
+          <thead><tr><th>Name in the VM</th><th>Folder on this computer</th><th>Read-only</th><th></th></tr></thead>
           <tbody id="share-rows"></tbody>
         </table>
-        <button type="button" id="share-add" class="mini">+ Map toevoegen</button>
+        <button type="button" id="share-add" class="mini">+ Add folder</button>
       </div>
       <div class="tab hidden" data-tab="beeld">
-        <label class="check big"><input type="checkbox" id="s-sound"> Geluid (luidsprekers en microfoon)</label>
-        <label class="check big"><input type="checkbox" id="s-station"> YorVM-station aankoppelen (USB-schijf met hulpbestanden en controle). Zet uit als de VM bij het opstarten vastloopt, bv. pfSense.</label>
-        <label class="check big"><input type="checkbox" id="s-resize"> Schermresolutie automatisch aanpassen aan het venster</label>
-        <label>Aantal schermen
+        <label class="check big"><input type="checkbox" id="s-sound"> Sound (speakers and microphone)</label>
+        <label class="check big"><input type="checkbox" id="s-station"> Attach the YorVM station (USB disk with helper files and checks). Turn off if the VM hangs at startup, e.g. pfSense.</label>
+        <label class="check big"><input type="checkbox" id="s-resize"> Adjust the screen resolution automatically to the window</label>
+        <label>Number of screens
           <select id="s-screens">
             <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
           </select>
         </label>
-        <p id="s-screens-hint" class="muted small">Extra schermen verschijnen naast het eerste, of elk in een eigen venster. Per scherm kies je in de balk erboven: uitbreiden (eigen bureaublad), dupliceren of uit. Dat stelt de VM zelf in via de YorVM-hulpprogramma's (installeer-linux.sh); in een tekstconsole tonen alle schermen hetzelfde. Alleen voor Linux-VM's: de beelddriver van Windows in een VM kent maar een scherm.</p>
-        <label class="check big"><input type="checkbox" id="s-exchange"> Bestanden slepen: uitwisselmap (sleep bestanden op het venster van de VM)</label>
-        <p class="muted small">Gesleepte bestanden worden gekopieerd naar een map die de VM als netwerkstation "Uitwisselen" ziet, onder "Deze pc" (niet onder "Netwerk"). Staat het station er niet, meld je dan in de VM af en weer aan. Aanpassen kan alleen als de VM uit staat; de VM heeft een NAT-netwerkkaart nodig.</p>
-        <p class="muted small">Automatisch aanpassen werkt met de virtio-GPU-driver: standaard in Linux, in Windows via de virtio-win-drivers + SPICE-guest-tools.</p>
+        <p id="s-screens-hint" class="muted small">Extra screens appear next to the first one, or each in its own window. Per screen you choose in the bar above: extend (own desktop), duplicate or off. The VM sets this itself through the YorVM helper tools (installeer-linux.sh); in a text console all screens show the same. Only for Linux VMs: the Windows display driver in a VM only knows one screen.</p>
+        <label class="check big"><input type="checkbox" id="s-exchange"> Drag and drop files: exchange folder (drag files onto the VM window)</label>
+        <p class="muted small">Dragged files are copied to a folder that the VM sees as a network drive "Exchange", under "This PC" (not under "Network"). If the drive is missing, sign out and back in inside the VM. You can only change this while the VM is off; the VM needs a NAT network card.</p>
+        <p class="muted small">Automatic resizing works with the virtio-GPU driver: standard in Linux, in Windows via the virtio-win drivers + SPICE guest tools.</p>
       </div>
       <div class="tab hidden" data-tab="geavanceerd">
-        <label>Extra QEMU-argumenten (één per regel)
+        <label>Extra QEMU arguments (one per line)
           <textarea id="s-extra" rows="6" class="mono" placeholder="-device&#10;intel-hda"></textarea>
         </label>
-        <p class="muted small">Volledige controle: alles wat QEMU kan, kan YorVM. Je bent zelf verantwoordelijk voor deze argumenten.</p>
+        <p class="muted small">Full control: anything QEMU can do, YorVM can do. You are responsible for these arguments yourself.</p>
       </div>
       <p id="s-error" class="error"></p>
       <div class="row end">
-        <button type="button" class="cancel">Annuleren</button>
-        <button type="submit" class="primary" id="s-save">Opslaan</button>
+        <button type="button" class="cancel">Cancel</button>
+        <button type="submit" class="primary" id="s-save">Save</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Klonen -->
+  <!-- Clone -->
   <dialog id="clone-dialog">
     <form id="clone-form" method="dialog">
-      <h2>VM klonen</h2>
-      <label>Naam van de kloon <input id="c-name" required></label>
+      <h2>Clone VM</h2>
+      <label>Name of the clone <input id="c-name" required></label>
       <label class="radio"><input type="radio" name="c-type" value="full" checked>
-        <span><b>Volledige kloon</b><br><span class="muted small">Zelfstandige kopie. Neemt evenveel ruimte in als het origineel.</span></span></label>
+        <span><b>Full clone</b><br><span class="muted small">Independent copy. Takes as much space as the original.</span></span></label>
       <label class="radio"><input type="radio" name="c-type" value="linked">
-        <span><b>Gekoppelde kloon</b><br><span class="muted small">Klaar in een seconde en neemt bijna geen ruimte in. Deelt een alleen-lezen basis met het origineel.</span></span></label>
+        <span><b>Linked clone</b><br><span class="muted small">Ready in a second and takes almost no space. Shares a read-only base with the original.</span></span></label>
       <p id="c-error" class="error"></p>
       <div class="row end">
-        <button type="button" class="cancel">Annuleren</button>
-        <button type="submit" class="primary" id="c-go">Klonen</button>
+        <button type="button" class="cancel">Cancel</button>
+        <button type="submit" class="primary" id="c-go">Clone</button>
       </div>
     </form>
   </dialog>
 
-  <div id="drop-hint" class="drop-hint hidden">Laat los om te kopiëren naar de uitwisselmap van de VM</div>
+  <div id="drop-hint" class="drop-hint hidden">Release to copy to the VM's exchange folder</div>
 
-  <!-- Voorkeuren -->
+  <!-- Preferences -->
   <dialog id="prefs-dialog">
     <form method="dialog">
-      <h2>Voorkeuren</h2>
-      <h3>Uiterlijk</h3>
-      <label>Thema
-        <select id="p-theme"><option value="auto">Automatisch (volgt Windows, macOS of Linux)</option><option value="light">Licht</option><option value="dark">Donker</option></select>
+      <h2>Preferences</h2>
+      <h3>Appearance</h3>
+      <label>Theme
+        <select id="p-theme"><option value="auto">Automatic (follows Windows, macOS or Linux)</option><option value="light">Light</option><option value="dark">Dark</option></select>
       </label>
-      <label>Accentkleur
-        <select id="p-accent"><option value="blue">Blauw</option><option value="green">Groen</option><option value="purple">Paars</option><option value="orange">Oranje</option></select>
+      <label>Accent colour
+        <select id="p-accent"><option value="blue">Blue</option><option value="green">Green</option><option value="purple">Purple</option><option value="orange">Orange</option></select>
       </label>
-      <label>Breedte van de zijbalk
-        <select id="p-side"><option value="narrow">Smal</option><option value="normal">Normaal</option><option value="wide">Breed</option></select>
+      <label>Sidebar width
+        <select id="p-side"><option value="narrow">Narrow</option><option value="normal">Normal</option><option value="wide">Wide</option></select>
       </label>
-      <label>Beeldprofiel VM-scherm
-        <select id="p-quality"><option value="fast">Snel (minste vertraging, iets minder scherp)</option><option value="balanced">Gebalanceerd</option><option value="sharp">Scherp (maximale kwaliteit)</option></select>
+      <label>VM screen image profile
+        <select id="p-quality"><option value="fast">Fast (least delay, slightly less sharp)</option><option value="balanced">Balanced</option><option value="sharp">Sharp (maximum quality)</option></select>
       </label>
-      <label>Beeldsnelheid VM-scherm (vast tempo)
-        <select id="p-fps"><option value="0">Onbeperkt</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="45">45 fps</option><option value="60">60 fps</option><option value="90">90 fps</option><option value="120">120 fps</option><option value="custom">Eigen waarde</option></select>
+      <label>VM screen frame rate (fixed pace)
+        <select id="p-fps"><option value="0">Unlimited</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="45">45 fps</option><option value="60">60 fps</option><option value="90">90 fps</option><option value="120">120 fps</option><option value="custom">Custom value</option></select>
       </label>
-      <input type="number" id="p-fps-custom" class="hidden" min="1" max="240" placeholder="Eigen fps (1 tot 240)">
-      <label class="check"><input type="checkbox" id="p-compact"> Compacte weergave (minder witruimte)</label>
+      <input type="number" id="p-fps-custom" class="hidden" min="1" max="240" placeholder="Custom fps (1 to 240)">
+      <label class="check"><input type="checkbox" id="p-compact"> Compact view (less white space)</label>
 
-      <h3>Importeren</h3>
-      <label class="check"><input type="checkbox" id="p-autotest" checked> Na het importeren meteen een teststart doen (ongeveer een minuut, op een wegwerpkopie)</label>
+      <h3>Import</h3>
+      <label class="check"><input type="checkbox" id="p-autotest" checked> Do a test start right after importing (about a minute, on a throwaway copy)</label>
 
-      <h3>Scripting (REST-API)</h3>
-      <p class="muted small">Laat scripts op deze computer YorVM besturen: VM's starten, stoppen, pauzeren en snapshots maken. Alleen bereikbaar vanaf deze computer en alleen met het token hieronder.</p>
-      <label class="check"><input type="checkbox" id="p-api"> REST-API aan</label>
+      <h3>Scripting (REST API)</h3>
+      <p class="muted small">Lets scripts on this computer control YorVM: start, stop, pause VMs and create snapshots. Only reachable from this computer and only with the token below.</p>
+      <label class="check"><input type="checkbox" id="p-api"> REST API on</label>
       <div id="p-api-info" class="hidden">
-        <label>Adres <input id="p-api-url" readonly></label>
+        <label>Address <input id="p-api-url" readonly></label>
         <label>Token <input id="p-api-token" readonly></label>
         <div class="row">
-          <button type="button" id="p-api-copy" class="mini">Token kopiëren</button>
-          <button type="button" id="p-api-rotate" class="mini">Nieuw token maken</button>
+          <button type="button" id="p-api-copy" class="mini">Copy token</button>
+          <button type="button" id="p-api-rotate" class="mini">Create new token</button>
         </div>
         <pre class="muted small" id="p-api-example"></pre>
       </div>
 
-      <h3>Toegang op afstand</h3>
-      <p class="muted small">Bedien de VM's van deze computer vanaf een andere computer met YorVM, ook hun schermen. Alles gaat versleuteld door één poort (TLS met een eigen certificaat en het token van de REST-API). Voor gebruik via internet zet je die poort open in je router, of je gebruikt je eigen VPN.</p>
-      <label class="check"><input type="checkbox" id="p-gw"> Toegang op afstand aan</label>
+      <h3>Remote access</h3>
+      <p class="muted small">Control the VMs on this computer from another computer with YorVM, including their screens. Everything goes encrypted through one port (TLS with its own certificate and the REST API token). For use over the internet, open that port on your router, or use your own VPN.</p>
+      <label class="check"><input type="checkbox" id="p-gw"> Remote access on</label>
       <div class="row">
-        <label style="flex:2">Luisteren op <input id="p-gw-bind" value="0.0.0.0"></label>
-        <label style="flex:1">Poort <input id="p-gw-port" type="number" min="1" max="65535" value="47891"></label>
+        <label style="flex:2">Listen on <input id="p-gw-bind" value="0.0.0.0"></label>
+        <label style="flex:1">Port <input id="p-gw-port" type="number" min="1" max="65535" value="47891"></label>
       </div>
       <div id="p-gw-info" class="hidden">
-        <label>Koppelcode (geef die alleen aan jezelf) <input id="p-gw-code" readonly class="mono"></label>
+        <label>Pairing code (only give it to yourself) <input id="p-gw-code" readonly class="mono"></label>
         <div class="row">
-          <button type="button" id="p-gw-copy" class="mini">Koppelcode kopiëren</button>
-          <button type="button" id="p-gw-rotate" class="mini">Nieuw certificaat</button>
+          <button type="button" id="p-gw-copy" class="mini">Copy pairing code</button>
+          <button type="button" id="p-gw-rotate" class="mini">New certificate</button>
         </div>
-        <p class="muted small">Een nieuw certificaat maakt alle oude koppelcodes ongeldig. Een nieuw API-token ook.</p>
+        <p class="muted small">A new certificate makes all old pairing codes invalid. A new API token does too.</p>
       </div>
       <p id="p-error" class="error"></p>
-      <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
+      <div class="row end"><button type="button" class="cancel">Close</button></div>
     </form>
   </dialog>
 
@@ -370,168 +370,168 @@
   <dialog id="ssh-dialog">
     <form method="dialog" id="ssh-form">
       <h2>Terminal (SSH)</h2>
-      <p class="muted small">YorVM opent een terminal op deze computer met SSH naar de VM. Plakken en je eigen toetsenbord werken daar gewoon, ook in een VM zonder grafische omgeving. De VM heeft een SSH-server nodig (bij automatische installatie staat die erop).</p>
-      <label>Gebruikersnaam in de VM <input id="ssh-user" autocomplete="off" spellcheck="false" pattern="[a-z_][a-z0-9_\-]*" maxlength="32" required></label>
+      <p class="muted small">YorVM opens a terminal on this computer with SSH to the VM. Pasting and your own keyboard work there, also in a VM without a graphical desktop. The VM needs an SSH server (an automatic installation includes one).</p>
+      <label>User name in the VM <input id="ssh-user" autocomplete="off" spellcheck="false" pattern="[a-z_][a-z0-9_\-]*" maxlength="32" required></label>
       <p id="ssh-error" class="error"></p>
-      <div class="row end"><button type="button" class="cancel">Annuleren</button><button class="primary">Openen</button></div>
+      <div class="row end"><button type="button" class="cancel">Cancel</button><button class="primary">Open</button></div>
     </form>
   </dialog>
 
-  <!-- Venster uit de VM lostrekken -->
+  <!-- Tear off a window from the VM -->
   <dialog id="pull-dialog">
     <form method="dialog" onsubmit="return false">
-      <h2>Venster lostrekken</h2>
-      <p class="muted small">Kies een programmavenster uit de VM. Het wordt een eigen venster op je bureaublad dat je vrij kunt verplaatsen; de VM zelf blijft in YorVM staan. Sluit het venster om het terug te sturen.</p>
+      <h2>Tear off window</h2>
+      <p class="muted small">Choose a program window from the VM. It becomes its own window on your desktop that you can move freely; the VM itself stays in YorVM. Close the window to send it back.</p>
       <div id="pull-list"></div>
-      <div class="row end"><button type="button" id="pull-all-back" hidden>Alles terugsturen</button><button type="button" id="pull-close">Sluiten</button></div>
+      <div class="row end"><button type="button" id="pull-all-back" hidden>Send all back</button><button type="button" id="pull-close">Close</button></div>
     </form>
   </dialog>
 
-  <!-- Sluiten: wachten tot alle VM's gestopt zijn -->
+  <!-- Quit: wait until all VMs have stopped -->
   <dialog id="quit-dialog">
     <form method="dialog" onsubmit="return false">
-      <h2>YorVM sluiten</h2>
+      <h2>Quit YorVM</h2>
       <p id="quit-status"></p>
-      <p id="quit-hint" class="muted small" hidden>Reageert een VM niet (b.v. een installatie of een vastgelopen systeem)? Stop hem dan hard.</p>
-      <div class="row end"><button type="button" id="quit-cancel">Annuleren</button><button type="button" id="quit-force" class="danger">Hard stoppen</button></div>
+      <p id="quit-hint" class="muted small" hidden>Is a VM not responding (e.g. an installation or a frozen system)? Then stop it by force.</p>
+      <div class="row end"><button type="button" id="quit-cancel">Cancel</button><button type="button" id="quit-force" class="danger">Force stop</button></div>
     </form>
   </dialog>
 
-  <!-- Externe computers -->
+  <!-- Remote computers -->
   <dialog id="remote-dialog" class="wide-dialog">
     <form method="dialog">
-      <h2>Op afstand</h2>
-      <p class="muted small">VM's op een andere computer bedienen. Zet daar bij Voorkeuren "Toegang op afstand" aan en plak de koppelcode hieronder.</p>
+      <h2>Remote</h2>
+      <p class="muted small">Control VMs on another computer. Turn on "Remote access" there under Preferences and paste the pairing code below.</p>
       <div class="row">
-        <input id="r-code" class="mono" placeholder="yorvm://host:poort/token/vingerafdruk">
-        <input id="r-name" placeholder="naam, b.v. Thuis" style="max-width:160px">
-        <button type="button" id="r-add" class="primary">Koppelen</button>
+        <input id="r-code" class="mono" placeholder="yorvm://host:port/token/fingerprint">
+        <input id="r-name" placeholder="name, e.g. Home" style="max-width:160px">
+        <button type="button" id="r-add" class="primary">Pair</button>
       </div>
       <p id="r-error" class="error"></p>
       <div id="r-hosts"></div>
-      <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
+      <div class="row end"><button type="button" class="cancel">Close</button></div>
     </form>
   </dialog>
 
-  <!-- Teststart na import -->
+  <!-- Test start after import -->
   <dialog id="ts-dialog">
     <form method="dialog">
-      <h2>Teststart</h2>
+      <h2>Test start</h2>
       <p id="ts-message"></p>
       <pre id="ts-log" class="muted small" hidden></pre>
       <div id="ts-recipes"></div>
       <p id="ts-error" class="error"></p>
       <div class="row end">
-        <button type="button" class="cancel">Sluiten</button>
+        <button type="button" class="cancel">Close</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Importeren -->
+  <!-- Import -->
   <dialog id="import-dialog">
     <form id="import-form" method="dialog">
-      <h2>VM importeren</h2>
+      <h2>Import VM</h2>
       <p class="muted small" id="i-source"></p>
       <dl id="i-plan"></dl>
-      <h3>Past deze VM in YorVM?</h3>
+      <h3>Does this VM fit in YorVM?</h3>
       <table class="compat" id="i-report"></table>
       <ul id="i-warnings" class="warnings"></ul>
-      <label>Naam in YorVM <input id="i-name" required></label>
-      <p class="muted small">Het origineel wordt niet aangepast; YorVM maakt een eigen kopie.</p>
+      <label>Name in YorVM <input id="i-name" required></label>
+      <p class="muted small">The original is not changed; YorVM makes its own copy.</p>
       <p id="i-error" class="error"></p>
       <div class="row end">
-        <button type="button" class="cancel">Annuleren</button>
-        <button type="submit" class="primary" id="i-go">Importeren</button>
+        <button type="button" class="cancel">Cancel</button>
+        <button type="submit" class="primary" id="i-go">Import</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Exporteren -->
+  <!-- Export -->
   <dialog id="export-dialog">
     <form id="export-form" method="dialog">
-      <h2>Schijf exporteren</h2>
-      <p class="muted small">Je data is van jou: neem deze VM mee naar elke andere hypervisor.</p>
-      <label>Formaat
+      <h2>Export disk</h2>
+      <p class="muted small">Your data belongs to you: take this VM to any other hypervisor.</p>
+      <label>Format
         <select id="e-format">
           <option value="vmdk">VMDK: VMware Workstation, Fusion, ESXi</option>
           <option value="vdi">VDI: VirtualBox</option>
           <option value="vhdx">VHDX: Hyper-V</option>
-          <option value="vhd">VHD: Azure, oudere Hyper-V</option>
+          <option value="vhd">VHD: Azure, older Hyper-V</option>
           <option value="qcow2">QCOW2: QEMU/KVM, Proxmox, UTM</option>
-          <option value="raw">RAW: ruwe image (dd)</option>
+          <option value="raw">RAW: raw image (dd)</option>
         </select>
       </label>
       <p id="e-error" class="error"></p>
       <div class="row end">
-        <button type="button" class="cancel">Annuleren</button>
-        <button type="submit" class="primary" id="e-go">Kies locatie en exporteer…</button>
+        <button type="button" class="cancel">Cancel</button>
+        <button type="submit" class="primary" id="e-go">Choose location and export…</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Wachtwoord vragen (versleutelde VM's) -->
+  <!-- Ask for password (encrypted VMs) -->
   <dialog id="pw-dialog">
     <form id="pw-form" method="dialog">
-      <h2 id="pw-title">Wachtwoord</h2>
+      <h2 id="pw-title">Password</h2>
       <p id="pw-text" class="muted small"></p>
-      <label>Wachtwoord <input id="pw-input" type="password" autocomplete="current-password"></label>
-      <label id="pw-again-row" class="hidden">Nog eens <input id="pw-again" type="password" autocomplete="new-password"></label>
+      <label>Password <input id="pw-input" type="password" autocomplete="current-password"></label>
+      <label id="pw-again-row" class="hidden">Once more <input id="pw-again" type="password" autocomplete="new-password"></label>
       <p id="pw-error" class="error"></p>
       <div class="row end">
-        <button type="button" class="cancel">Annuleren</button>
+        <button type="button" class="cancel">Cancel</button>
         <button type="submit" class="primary" id="pw-ok">OK</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Zelftest: automatische controle van deze computer -->
+  <!-- Self-test: automatic check of this computer -->
   <dialog id="selftest-dialog" class="wide-dialog">
     <form method="dialog">
-      <h2>Zelftest</h2>
-      <p class="muted small">YorVM start een kleine test-VM en controleert versnelling, TPM, netwerk, gedeelde mappen, versleuteling, geluid en USB. Duurt ongeveer een halve minuut.</p>
+      <h2>Self-test</h2>
+      <p class="muted small">YorVM starts a small test VM and checks acceleration, TPM, network, shared folders, encryption, sound and USB. Takes about half a minute.</p>
       <ul id="selftest-list" class="selftest-list"></ul>
       <p id="selftest-saved" class="muted small"></p>
       <div class="row end">
-        <button type="button" id="selftest-copy">Kopiëren</button>
-        <button type="button" id="selftest-run" class="primary">Opnieuw</button>
-        <button type="submit">Sluiten</button>
+        <button type="button" id="selftest-copy">Copy</button>
+        <button type="button" id="selftest-run" class="primary">Run again</button>
+        <button type="submit">Close</button>
       </div>
     </form>
   </dialog>
 
-  <!-- YorNet-editor (zoals de Virtual Network Editor van VMware) -->
+  <!-- YorNet editor (like the Virtual Network Editor in VMware) -->
   <dialog id="nets-dialog" class="wide-dialog xl">
     <div class="nets-layout">
       <div>
-        <h2>YorNet-editor</h2>
-        <p class="muted small">Eigen virtuele netwerken. VM's op hetzelfde netwerk zien elkaar. Geen admin-rechten nodig.</p>
+        <h2>YorNet editor</h2>
+        <p class="muted small">Your own virtual networks. VMs on the same network can see each other. No admin rights needed.</p>
         <table class="pf-table nets-table">
-          <thead><tr><th>Naam</th><th>Type</th><th>Subnet</th><th>Status</th></tr></thead>
+          <thead><tr><th>Name</th><th>Type</th><th>Subnet</th><th>Status</th></tr></thead>
           <tbody id="net-rows"></tbody>
         </table>
         <div class="row">
           <select id="net-new-kind" style="width:auto">
-            <option value="nat">NAT (met internet)</option><option value="host-only">Host-only (met deze pc)</option><option value="segment">Segment (alleen VM's onderling)</option>
+            <option value="nat">NAT (with internet)</option><option value="host-only">Host-only (with this computer)</option><option value="segment">Segment (VMs only, with each other)</option>
           </select>
-          <button type="button" id="net-add" class="mini">+ Netwerk toevoegen</button>
+          <button type="button" id="net-add" class="mini">+ Add network</button>
           <span style="flex:1"></span>
-          <button type="button" id="net-reset" class="mini danger">Standaard herstellen</button>
+          <button type="button" id="net-reset" class="mini danger">Restore defaults</button>
         </div>
         <dl class="net-types">
-          <dt>NAT</dt><dd>De VM's op dit netwerk zien elkaar en hebben internet via je computer. Van buitenaf zijn ze alleen bereikbaar via port forwarding.</dd>
-          <dt>Host-only</dt><dd>De VM's zien elkaar en je computer, maar hebben geen internet.</dd>
-          <dt>Segment</dt><dd>Een losse kabel tussen VM's: geen internet, geen DHCP, je computer kan er niet bij. Handig voor testlabo's met een eigen router- of server-VM.</dd>
-          <dt>Bridged</dt><dd>De VM hangt rechtstreeks aan het netwerk van je computer (thuisnetwerk) en krijgt daar een eigen IP-adres. Dat is geen YorNet: je kiest het per VM bij Instellingen, Netwerk ("Bridged: ..."). Op Windows vraagt het eenmalig beheerdersrechten.</dd>
+          <dt>NAT</dt><dd>The VMs on this network see each other and have internet through your computer. From outside they are only reachable through port forwarding.</dd>
+          <dt>Host-only</dt><dd>The VMs see each other and your computer, but have no internet.</dd>
+          <dt>Segment</dt><dd>A plain cable between VMs: no internet, no DHCP, your computer cannot reach it. Handy for lab setups with your own router or server VM.</dd>
+          <dt>Bridged</dt><dd>The VM connects directly to your computer's network (home network) and gets its own IP address there. That is not a YorNet: you choose it per VM under Settings, Network ("Bridged: ..."). On Windows it asks for administrator rights once.</dd>
         </dl>
       </div>
       <form id="net-form" class="net-edit hidden">
         <h3 id="ne-title"></h3>
-        <label>Naam <input id="ne-name" required></label>
+        <label>Name <input id="ne-name" required></label>
         <label>Type
           <select id="ne-kind">
-            <option value="nat">NAT: VM's samen, met internet</option>
-            <option value="host-only">Host-only: VM's samen, zonder internet</option>
-            <option value="segment">Segment: alleen een kabel, geen DHCP</option>
+            <option value="nat">NAT: VMs together, with internet</option>
+            <option value="host-only">Host-only: VMs together, without internet</option>
+            <option value="segment">Segment: just a cable, no DHCP</option>
           </select>
         </label>
         <div class="row">
@@ -540,25 +540,25 @@
         </div>
         <p id="ne-info" class="muted small"></p>
         <div class="row">
-          <label>Bandbreedte per VM (kbit/s, 0 = onbeperkt) <input id="ne-bw" type="number" min="0"></label>
-          <label>Pakketverlies (%) <input id="ne-loss" type="number" min="0" max="100" step="0.1"></label>
+          <label>Bandwidth per VM (kbit/s, 0 = unlimited) <input id="ne-bw" type="number" min="0"></label>
+          <label>Packet loss (%) <input id="ne-loss" type="number" min="0" max="100" step="0.1"></label>
         </div>
-        <h3>Port forwarding <span class="muted small">(hostpoort → VM in dit netwerk)</span></h3>
+        <h3>Port forwarding <span class="muted small">(host port → VM on this network)</span></h3>
         <table class="pf-table">
-          <thead><tr><th>Protocol</th><th>Hostpoort</th><th>VM-IP</th><th>VM-poort</th><th>Ook vanaf netwerk</th><th></th></tr></thead>
+          <thead><tr><th>Protocol</th><th>Host port</th><th>VM IP</th><th>VM port</th><th>Also from network</th><th></th></tr></thead>
           <tbody id="nf-rows"></tbody>
         </table>
-        <button type="button" id="nf-add" class="mini">+ Regel</button>
-        <h3>Apparaten op dit netwerk</h3>
+        <button type="button" id="nf-add" class="mini">+ Rule</button>
+        <h3>Devices on this network</h3>
         <ul id="ne-devices" class="plain-list small"></ul>
         <p id="ne-error" class="error"></p>
         <div class="row end">
-          <button type="button" id="ne-delete" class="danger">Verwijderen</button>
-          <button type="submit" class="primary">Opslaan</button>
+          <button type="button" id="ne-delete" class="danger">Delete</button>
+          <button type="submit" class="primary">Save</button>
         </div>
       </form>
     </div>
-    <div class="row end"><button type="button" class="cancel">Sluiten</button></div>
+    <div class="row end"><button type="button" class="cancel">Close</button></div>
   </dialog>
 
   <div id="busy" class="busy" popover="manual"></div>
