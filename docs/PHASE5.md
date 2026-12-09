@@ -1,167 +1,166 @@
-# Golf 5: alles wat VMware Workstation en VirtualBox kunnen, zelf gebouwd
+# Phase 5: everything VMware Workstation and VirtualBox can do, built ourselves
 
-Bron: de vergelijking van Yorben (14 nov. 2026) plus wat in de GUI van beide
-staat maar niet in die lijst (gemarkeerd met **NIEUW**). Per functie: wat
-YorVM nu heeft, hoe we het zelf bouwen op QEMU, en waar het per host niet kan
-(regel uit PARITY.md: kan het op een platform echt niet, dan zegt de app dat
-eerlijk en waarom).
+Source: the comparison by Yorben (14 Nov. 2026) plus what is in the GUI of both
+but not in that list (marked **NEW**). Per feature: what YorVM has now, how we
+build it ourselves on QEMU, and where it cannot work per host (rule from PARITY.md:
+if it really cannot work on a platform, the app says so honestly and why).
 
-Status: ✅ heeft YorVM al · 🟡 deels · ❌ ontbreekt.
-Platforms: L = Linux-host (KVM), W = Windows-host (WHPX), M = macOS (HVF).
+Status: **Yes** = YorVM already has it · **Partly** · **No** = missing.
+Platforms: L = Linux host (KVM), W = Windows host (WHPX), M = macOS (HVF).
 
-## 1. CPU en virtualisatie
+## 1. CPU and virtualisation
 
-| Functie | Nu | Hoe we het bouwen | Grenzen |
+| Feature | Now | How we build it | Limits |
 |---|---|---|---|
-| Hardwareversnelling met terugval | ✅ | bestaat (KVM/WHPX/HVF, TCG als laatste redmiddel) | |
-| Geneste virtualisatie (Hyper-V/ESXi/KVM in de VM) | ❌ | vinkje "Geneste virtualisatie": KVM `-cpu host,+vmx/+svm` (kvm_intel nested=1 controleren en uitleggen) | W: WHPX biedt geen geneste VT-x aan QEMU; M: alleen M3+ met macOS 15. App toont dit per host |
-| CPU-topologie (sockets, cores, threads) | ❌ | tabblad Hardware: sockets/cores/threads los, `-smp sockets=,cores=,threads=` | |
-| CPU-model en compatibiliteit (CPUID-masking) | ❌ | keuze "Deze computer (host)" of een vast model (b.v. "x86-64-v2", "Skylake-Client") voor draagbare VM's | |
-| Instructiesets selectief (AVX, AVX2, AVX-512) | ❌ | lijst met vinkjes; wordt `-cpu …,-avx512f` enz. | |
-| Eigen CPUID-vlaggen (zoals VBoxManage --cpuid-set) | ❌ | geavanceerd veld voor `+vlag/-vlag`; volledige leaf-waarden kan QEMU niet zetten, dat zeggen we | |
-| Prestatietellers (vPMC) | ❌ | vinkje, `pmu=on` | W: niet via WHPX |
-| Paravirtualisatie-interface (minimaal / standaard / KVM / Hyper-V) | ❌ | keuze per VM: Hyper-V-verlichtingen (`hv_relaxed,hv_vapic,hv_spinlocks,hv_time,hv_synic,hv_stimer…`) voor Windows-guests, KVM-pv voor Linux, "minimaal" voor oude systemen | W/M: Hyper-V-verlichtingen alleen met KVM; app laat de keuze zien maar grijs |
-| **NIEUW** CPU-limiet (VirtualBox "Execution cap", %) | ❌ | schuifregelaar; Linux: cgroup cpu.max, Windows: job-object CPU-rate (zit al in ons taakobject), macOS: proces-nice + throttle | |
-| **NIEUW** Prioriteit van de VM (VMware "Process priorities") | ❌ | normaal/laag/hoog op het QEMU-proces | |
+| Hardware acceleration with fallback | Yes | exists (KVM/WHPX/HVF, TCG as last resort) | |
+| Nested virtualisation (Hyper-V/ESXi/KVM inside the VM) | No | checkbox "Nested virtualisation": KVM `-cpu host,+vmx/+svm` (check kvm_intel nested=1 and explain) | W: WHPX does not offer nested VT-x to QEMU; M: only M3+ with macOS 15. The app shows this per host |
+| CPU topology (sockets, cores, threads) | No | Hardware tab: sockets/cores/threads separately, `-smp sockets=,cores=,threads=` | |
+| CPU model and compatibility (CPUID masking) | No | choice "This computer (host)" or a fixed model (e.g. "x86-64-v2", "Skylake-Client") for portable VMs | |
+| Instruction sets selectively (AVX, AVX2, AVX-512) | No | list with ticks; becomes `-cpu …,-avx512f` etc. | |
+| Own CPUID flags (like VBoxManage --cpuid-set) | No | advanced field for `+flag/-flag`; QEMU cannot set full leaf values, we say so | |
+| Performance counters (vPMC) | No | checkbox, `pmu=on` | W: not via WHPX |
+| Paravirtualisation interface (minimal / default / KVM / Hyper-V) | No | choice per VM: Hyper-V enlightenments (`hv_relaxed,hv_vapic,hv_spinlocks,hv_time,hv_synic,hv_stimer…`) for Windows guests, KVM pv for Linux, "minimal" for old systems | W/M: Hyper-V enlightenments only with KVM; the app shows the choice but greyed out |
+| **NEW** CPU cap (VirtualBox "Execution cap", %) | No | slider; Linux: cgroup cpu.max, Windows: job-object CPU rate (already in our task object), macOS: process nice + throttle | |
+| **NEW** VM priority (VMware "Process priorities") | No | normal/low/high on the QEMU process | |
 
-## 2. Geheugen
+## 2. Memory
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| Ballon (geheugen teruggeven aan de host) | ❌ | `virtio-balloon` met `free-page-reporting=on`; schuif "dynamisch geheugen" (min/max) | guest-driver: Linux standaard, Windows via virtio-win (wordt al geïnstalleerd) |
-| Pagina's delen tussen VM's (TPS / Page Fusion) | ❌ | Linux: KSM via `mem-merge=on`; standaard uit, met de waarschuwing over side-channels (zoals VMware) | W/M: OS biedt het niet; app zegt dat |
-| Geheugencompressie vóór wegschrijven | ❌ | Linux: zswap-status tonen en aanraden; anders laat het OS dit zelf doen | geen QEMU-functie; eerlijk uitleggen |
-| Grote pagina's (huge pages) | ❌ | Linux: `-mem-path /dev/hugepages` + `prealloc`, met controle of er genoeg zijn | W: vereist "Lock pages in memory"-recht; app biedt aan het in te stellen |
+| Balloon (return memory to the host) | No | `virtio-balloon` with `free-page-reporting=on`; slider "dynamic memory" (min/max) | guest driver: Linux by default, Windows via virtio-win (already installed) |
+| Sharing pages between VMs (TPS / Page Fusion) | No | Linux: KSM via `mem-merge=on`; off by default, with the warning about side channels (as VMware) | W/M: the OS does not offer it; the app says so |
+| Memory compression before writing to disk | No | Linux: show zswap status and recommend it; otherwise the OS does this itself | not a QEMU feature; explain honestly |
+| Huge pages | No | Linux: `-mem-path /dev/hugepages` + `prealloc`, with a check that there are enough | W: requires the "Lock pages in memory" right; app offers to set it |
 
-## 3. Opslag
+## 3. Storage
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| **NIEUW** Meerdere schijven per VM (toevoegen, verwijderen, bestaande koppelen) | ❌ (1 schijf) | `disks: Vec<Disk>` in vm.json; elke schijf eigen controller, grootte, formaat; migratie van oude vm.json | dit is de basis voor de rest van dit hoofdstuk |
-| Controllers: IDE, SATA, SCSI (LSI Logic, BusLogic*, VMware PVSCSI, virtio-scsi), SAS (megasas), NVMe, virtio-blk | 🟡 (virtio, SATA, NVMe) | per schijf kiezen; QEMU heeft `ide-hd`, `lsi53c895a`, `megasas-gen2`, `pvscsi`, `virtio-scsi` | *BusLogic bestaat niet in QEMU: geïmporteerde BusLogic-VM's gaan naar LSI (zeggen we) |
-| Onafhankelijke schijven (persistent / niet-persistent) | ❌ | persistent: buiten snapshots (eigen raw/qcow2 zonder interne snapshots); niet-persistent: `snapshot=on` (wijzigingen weg bij uitschakelen) | |
-| Vooraf toegewezen of groeiend | 🟡 (groeiend) | keuze bij aanmaken: `preallocation=falloc/full` | |
-| Opgesplitst in stukken van 2 GB (FAT32) | ❌ | bij export naar VMDK: `subformat=twoGbMaxExtentSparse` | |
-| Monolithisch of meerdere bestanden | ❌ | idem, keuze bij export | |
-| 4Kn / 512e sectoren | ❌ | per schijf `logical_block_size`/`physical_block_size` | |
-| Versleuteling per VM | ✅ (LUKS) | uitbreiden: ook NVRAM, TPM-staat en vm.json versleutelen | |
-| Schijf verkleinen / defragmenteren / vergroten | 🟡 (vergroten) | "Compacteren": in de guest vrije ruimte op nul (Linux fstrim via `discard=unmap`, Windows via `defrag /L` met de agent), daarna `qemu-img convert` naar een nieuwe compacte kopie | |
-| Echte schijf of partitie doorgeven (RDM / -rawdisk) | ❌ | L: `/dev/sdX` of partitie; W: `\\.\PhysicalDriveN` (beheerder); M: `/dev/rdiskN`. Grote waarschuwing, nooit de systeemschijf | beheerdersrechten; app regelt de prompt |
-| Formaten: VDI, VMDK, VHD/VHDX, QCOW/QCOW2, QED, Parallels HDD, RAW | 🟡 (import/export van de meeste) | elke schijf in elk formaat koppelen (QEMU leest ze native) of omzetten | QED en Parallels: alleen lezen of omzetten |
-| Verschilschijven (delta-ketens zichtbaar) | 🟡 (snapshots intern) | Media-beheer (zie onder) toont backing-ketens van qcow2 | |
-| iSCSI-initiator ingebouwd | ❌ | schijf "iSCSI-doel" (portal, IQN, LUN, CHAP) via `iscsi://`; meegeleverde QEMU controleren op libiscsi, anders bouwen we het mee | |
-| **NIEUW** Media-beheer (VirtualBox Virtual Media Manager) | ❌ | venster met alle schijven en ISO's, welke VM ze gebruikt, grootte, keten; kopiëren, verplaatsen, loskoppelen, verwijderen | |
-| **NIEUW** Meerdere cd/dvd-stations, ISO wisselen terwijl de VM draait | ❌ (1 ISO, bij start) | lijst cd-stations; QMP `blockdev-change-medium` en `eject` in de schermbalk | |
-| **NIEUW** Diskettestation (.img/.flp) | ❌ | `-drive if=floppy` (x86) | |
-| **NIEUW** Schijf-I/O-limieten (VirtualBox bandwidth groups) | ❌ | per schijf MB/s en IOPS: `throttling.*` | |
-| **NIEUW** Cache-modus per schijf (VirtualBox "Use host I/O cache") | ❌ | keuze none/writeback/writethrough/unsafe | |
+| **NEW** Multiple disks per VM (add, remove, attach existing) | No (1 disk) | `disks: Vec<Disk>` in vm.json; each disk its own controller, size, format; migration of old vm.json | this is the basis for the rest of this chapter |
+| Controllers: IDE, SATA, SCSI (LSI Logic, BusLogic*, VMware PVSCSI, virtio-scsi), SAS (megasas), NVMe, virtio-blk | Partly (virtio, SATA, NVMe) | choose per disk; QEMU has `ide-hd`, `lsi53c895a`, `megasas-gen2`, `pvscsi`, `virtio-scsi` | *BusLogic does not exist in QEMU: imported BusLogic VMs go to LSI (we say so) |
+| Independent disks (persistent / non-persistent) | No | persistent: outside snapshots (own raw/qcow2 without internal snapshots); non-persistent: `snapshot=on` (changes gone when shut down) | |
+| Preallocated or growing | Partly (growing) | choice when creating: `preallocation=falloc/full` | |
+| Split into 2 GB pieces (FAT32) | No | on export to VMDK: `subformat=twoGbMaxExtentSparse` | |
+| Monolithic or multiple files | No | same, choice on export | |
+| 4Kn / 512e sectors | No | per disk `logical_block_size`/`physical_block_size` | |
+| Encryption per VM | Yes (LUKS) | extend: also encrypt NVRAM, TPM state and vm.json | |
+| Shrink / defragment / enlarge disk | Partly (enlarge) | "Compact": in the guest zero free space (Linux fstrim via `discard=unmap`, Windows via `defrag /L` with the agent), then `qemu-img convert` to a new compact copy | |
+| Pass through a real disk or partition (RDM / -rawdisk) | No | L: `/dev/sdX` or partition; W: `\\.\PhysicalDriveN` (administrator); M: `/dev/rdiskN`. Big warning, never the system disk | administrator rights; the app handles the prompt |
+| Formats: VDI, VMDK, VHD/VHDX, QCOW/QCOW2, QED, Parallels HDD, RAW | Partly (import/export of most) | attach every disk in every format (QEMU reads them natively) or convert | QED and Parallels: read-only or convert |
+| Differencing disks (delta chains visible) | Partly (snapshots internal) | media manager (see below) shows backing chains of qcow2 | |
+| Built-in iSCSI initiator | No | disk "iSCSI target" (portal, IQN, LUN, CHAP) via `iscsi://`; check the bundled QEMU for libiscsi, otherwise we build it in | |
+| **NEW** Media manager (VirtualBox Virtual Media Manager) | No | window with all disks and ISOs, which VM uses them, size, chain; copy, move, detach, delete | |
+| **NEW** Multiple CD/DVD drives, swap ISO while the VM runs | No (1 ISO, at start) | list CD drives; QMP `blockdev-change-medium` and `eject` in the toolbar | |
+| **NEW** Floppy drive (.img/.flp) | No | `-drive if=floppy` (x86) | |
+| **NEW** Disk I/O limits (VirtualBox bandwidth groups) | No | per disk MB/s and IOPS: `throttling.*` | |
+| **NEW** Cache mode per disk (VirtualBox "Use host I/O cache") | No | choice none/writeback/writethrough/unsafe | |
 
-## 4. Netwerk
+## 4. Network
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| NAT met port forwarding | ✅ | uitbreiden: eigen subnet, DNS-server, DHCP-start, TFTP/boot-bestand (`net=`, `dns=`, `dhcpstart=`, `tftp=`, `bootfile=`) | |
-| Host-only, NAT-netwerk, interne netwerken met naam | ✅ YorNet | | |
-| Bridged | ✅ 🧪 | | |
-| Eigen virtuele switches met editor (vmnet0..19) | ✅ YorNet | | |
-| NIC-modellen: e1000, e1000e, vmxnet3, rtl8139, PCnet, i82559, virtio | 🟡 (virtio, e1000) | lijst uitbreiden; vmxnet3 helpt VMware-imports zonder driverwissel | PCnet-FAST III: QEMU heeft `pcnet` (PCnet-PCI II) |
-| Promiscuous-beleid (weigeren / alleen VM's / alles) | ❌ | in de YorNet-switch: frames filteren op MAC per beleid; bridged: zelfde filter in onze TAP-brug | |
-| Bandbreedtelimiet per kaart | 🟡 (YorNet) | ook voor NAT: NAT via een YorNet-poort laten lopen als er een limiet is | |
-| Pakketopname naar .pcap | ❌ | knop "Netwerkverkeer opnemen" per kaart: `filter-dump` (QMP `object-add` terwijl de VM draait) | |
-| MTU instellen | ❌ | virtio `host_mtu`, YorNet-MTU | |
-| UDP-tunnel / generieke backends (VBox Generic driver) | ❌ | netwerktype "UDP-tunnel" (`-netdev dgram`/`socket,udp=`), VDE op Linux/macOS | VDE niet op Windows |
-| **NIEUW** MAC-adresbeleid bij klonen (alle nieuw / alleen NAT / behouden) | 🟡 (altijd nieuw?) | keuze in het kloonvenster | |
-| **NIEUW** Kabel aangesloten aan/uit terwijl de VM draait | ❌ | QMP `set_link` in de schermbalk | |
-| **NIEUW** Statistieken per kaart (ontvangen/verzonden) | ❌ | QMP `query-rx-filter` + YorNet-tellers in het VM-overzicht | |
+| NAT with port forwarding | Yes | extend: own subnet, DNS server, DHCP start, TFTP/boot file (`net=`, `dns=`, `dhcpstart=`, `tftp=`, `bootfile=`) | |
+| Host-only, NAT network, internal networks with a name | Yes, YorNet | | |
+| Bridged | Yes, built | | |
+| Own virtual switches with an editor (vmnet0..19) | Yes, YorNet | | |
+| NIC models: e1000, e1000e, vmxnet3, rtl8139, PCnet, i82559, virtio | Partly (virtio, e1000) | extend the list; vmxnet3 helps VMware imports without a driver swap | PCnet-FAST III: QEMU has `pcnet` (PCnet-PCI II) |
+| Promiscuous policy (deny / VMs only / all) | No | in the YorNet switch: filter frames on MAC per policy; bridged: same filter in our TAP bridge | |
+| Bandwidth limit per card | Partly (YorNet) | also for NAT: route NAT through a YorNet port when there is a limit | |
+| Packet capture to .pcap | No | button "Record network traffic" per card: `filter-dump` (QMP `object-add` while the VM runs) | |
+| Set MTU | No | virtio `host_mtu`, YorNet MTU | |
+| UDP tunnel / generic backends (VBox Generic driver) | No | network type "UDP tunnel" (`-netdev dgram`/`socket,udp=`), VDE on Linux/macOS | VDE not on Windows |
+| **NEW** MAC address policy on cloning (all new / NAT only / keep) | Partly (always new?) | choice in the clone window | |
+| **NEW** Cable connected/disconnected while the VM runs | No | QMP `set_link` in the toolbar | |
+| **NEW** Statistics per card (received/sent) | No | QMP `query-rx-filter` + YorNet counters in the VM overview | |
 
-## 5. Snapshots, klonen, uitwisselen
+## 5. Snapshots, cloning, exchange
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| Snapshotboom met vertakkingen | ✅ | | |
-| Live snapshots met of zonder geheugen | 🟡 (met) | keuze "zonder geheugen" (schijf-alleen, sneller, kleiner) | |
-| Consistente snapshots (quiesce, VSS) | ❌ | qemu-guest-agent `guest-fsfreeze-freeze/thaw` rond de snapshot; Windows: VSS via qemu-ga | agent in de guest nodig (zit in virtio-win; Linux: qemu-guest-agent) |
-| AutoProtect (automatische snapshots met bewaarbeleid) | ❌ | per VM: elke X uur/dag, bewaar N; draait in de app en via de CLI | |
-| Volledige en gekoppelde klonen | ✅ | | |
-| Export/import OVF/OVA met manifest en ondertekening | 🟡 (import ja, export alleen schijven) | export OVA/OVF 1.0/2.0 met `.mf` (SHA-256) en optioneel certificaat; controle bij import | |
-| **NIEUW** Pauzeren en "Toestand bewaren" (VMware Suspend, VBox Save state) | ❌ | bij sluiten of knop: geheugen naar bestand (`migrate` naar file), volgende start hervat precies daar | dit is ook het netjes-sluiten-alternatief voor F40 |
-| **NIEUW** Geheugen van een snapshot tonen (met/zonder) | ❌ | in de boom | |
+| Snapshot tree with branches | Yes | | |
+| Live snapshots with or without memory | Partly (with) | choice "without memory" (disk only, faster, smaller) | |
+| Consistent snapshots (quiesce, VSS) | No | qemu-guest-agent `guest-fsfreeze-freeze/thaw` around the snapshot; Windows: VSS via qemu-ga | agent in the guest needed (included in virtio-win; Linux: qemu-guest-agent) |
+| AutoProtect (automatic snapshots with a retention policy) | No | per VM: every X hours/days, keep N; runs in the app and via the CLI | |
+| Full and linked clones | Yes | | |
+| Export/import OVF/OVA with manifest and signing | Partly (import yes, export only disks) | export OVA/OVF 1.0/2.0 with `.mf` (SHA-256) and optionally a certificate; check on import | |
+| **NEW** Suspend and "Save state" (VMware Suspend, VBox Save state) | No | on close or button: memory to a file (`migrate` to file), next start resumes exactly there | this is also the clean-shutdown alternative for F40 |
+| **NEW** Show memory of a snapshot (with/without) | No | in the tree | |
 
-## 6. Beeld en 3D
+## 6. Display and 3D
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| Keuze grafische kaart (zoals VBoxVGA/VMSVGA/VBoxSVGA) | ❌ (virtio-vga vast) | keuze: virtio-vga, std VGA, VMware SVGA, QXL, Cirrus, ramfb; geïmporteerde VMware-VM's houden VMware SVGA (hun driver werkt dan meteen) | |
-| VRAM instelbaar | ❌ | voor VGA/QXL/VMware SVGA (`vgamem_mb`, `vram_size`) | virtio-gpu heeft geen vaste VRAM |
-| Meerdere monitors (VMware 10, VBox 8) | 🟡 (4, Linux) | tot 8 met dezelfde aanpak; uitbreiden/dupliceren per scherm (gebouwd) | Windows-guest: 1 (driver) |
-| Resolutie tot 8K | 🟡 | `xres/yres/max_outputs` + EDID tot 7680x4320 | |
-| 3D-versnelling | ❌ | Linux-host + Linux-guest: virgl (OpenGL) en Venus (Vulkan) via `-display dbus`/gtk-gl; Windows-guest: geen WDDM-3D-driver bestaat (open) | eerlijk: geen DirectX in Windows-guests zonder eigen ondertekende driver |
-| Remote display (VRDP/VRDE) | 🟡 (eigen tunnel) | daarnaast: externe VNC-poort met wachtwoord en TLS voor elke VNC-client; RDP-gateway (FreeRDP-server) als extra | |
-| **NIEUW** Schermafdruk van de VM | ❌ | knop, QMP `screendump` naar PNG | |
-| **NIEUW** Video-opname van de VM (VirtualBox "Recording") | ❌ | knop "Opnemen": frames uit QEMU (screendump of VNC) naar ffmpeg (WebM/MP4), met geluid uit de audio-backend | |
-| **NIEUW** Schaalmodus (VirtualBox "Scaled mode", VMware "Stretch") | 🟡 | keuze: passend, 100%, uitrekken | |
+| Choice of graphics card (like VBoxVGA/VMSVGA/VBoxSVGA) | No (virtio-vga fixed) | choice: virtio-vga, std VGA, VMware SVGA, QXL, Cirrus, ramfb; imported VMware VMs keep VMware SVGA (their driver then works at once) | |
+| Configurable VRAM | No | for VGA/QXL/VMware SVGA (`vgamem_mb`, `vram_size`) | virtio-gpu has no fixed VRAM |
+| Multiple monitors (VMware 10, VBox 8) | Partly (4, Linux) | up to 8 with the same approach; extend/duplicate per screen (built) | Windows guest: 1 (driver) |
+| Resolution up to 8K | Partly | `xres/yres/max_outputs` + EDID up to 7680x4320 | |
+| 3D acceleration | No | Linux host + Linux guest: virgl (OpenGL) and Venus (Vulkan) via `-display dbus`/gtk-gl; Windows guest: no WDDM 3D driver exists (open) | honest: no DirectX in Windows guests without our own signed driver |
+| Remote display (VRDP/VRDE) | Partly (own tunnel) | additionally: external VNC port with password and TLS for any VNC client; RDP gateway (FreeRDP server) as an extra | |
+| **NEW** Screenshot of the VM | No | button, QMP `screendump` to PNG | |
+| **NEW** Video recording of the VM (VirtualBox "Recording") | No | button "Record": frames from QEMU (screendump or VNC) to ffmpeg (WebM/MP4), with sound from the audio backend | |
+| **NEW** Scaled mode (VirtualBox "Scaled mode", VMware "Stretch") | Partly | choice: fit, 100%, stretch | |
 
-## 7. USB en randapparatuur
+## 7. USB and peripherals
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| USB 1.1 / 2.0 / 3.x-controller | 🟡 (xHCI) | keuze per VM: OHCI, EHCI, xHCI | |
-| Filters op vendor, product, revisie, serienummer | 🟡 (vendor/product) | uitbreiden met revisie en serienummer | |
-| Automatisch koppelen bij insteken (beleid) | ❌ | regels "altijd naar deze VM / vragen / nooit"; de app kijkt naar nieuwe apparaten en geeft ze door | |
-| Smartcardlezer | ❌ | `usb-ccid` + `ccid-card-passthru` (libcacard zit in onze Windows-build) of het hele USB-apparaat doorgeven | |
-| Webcam | 🟡 (als USB-apparaat) | expliciete knop "Webcam doorgeven"; ingebouwde laptop-webcams zijn meestal USB | |
-| Bluetooth | 🟡 (als USB-apparaat) | idem voor de Bluetooth-adapter | |
-| **NIEUW** Seriële poorten (naar bestand, pipe, TCP, echte COM-poort) | ❌ | tot 4: `-serial file:/pipe:/tcp:/COMn` en een ingebouwde console in de app | |
-| **NIEUW** Parallelle poort | ❌ | `-parallel` (x86) | |
-| **NIEUW** Printer (VMware ThinPrint) | ❌ | via gedeelde map + IPP-doorgifte: de host-printer als netwerkprinter in de VM | |
+| USB 1.1 / 2.0 / 3.x controller | Partly (xHCI) | choice per VM: OHCI, EHCI, xHCI | |
+| Filters on vendor, product, revision, serial number | Partly (vendor/product) | extend with revision and serial number | |
+| Automatically attach when plugged in (policy) | No | rules "always to this VM / ask / never"; the app watches for new devices and passes them on | |
+| Smartcard reader | No | `usb-ccid` + `ccid-card-passthru` (libcacard is in our Windows build) or pass the whole USB device | |
+| Webcam | Partly (as USB device) | explicit button "Pass through webcam"; built-in laptop webcams are usually USB | |
+| Bluetooth | Partly (as USB device) | same for the Bluetooth adapter | |
+| **NEW** Serial ports (to file, pipe, TCP, real COM port) | No | up to 4: `-serial file:/pipe:/tcp:/COMn` and a built-in console in the app | |
+| **NEW** Parallel port | No | `-parallel` (x86) | |
+| **NEW** Printer (VMware ThinPrint) | No | via shared folder + IPP passthrough: the host printer as a network printer in the VM | |
 
-## 8. Integratie met de guest
+## 8. Integration with the guest
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| Tijdsynchronisatie zonder drift, instelbaar | 🟡 | `rtc driftfix=slew` + qemu-ga `guest-set-time` na pauze/hervatten; interval instelbaar | |
-| Klembord per richting (uit / host→VM / VM→host / beide) | 🟡 (aan/uit) | keuze, afgedwongen in de app (die de synchronisatie doet) | |
-| Slepen en neerzetten per richting | 🟡 (host→VM) | VM→host via de uitwisselmap die de app opvolgt | |
-| Gedeelde mappen alleen-lezen per map, automatisch koppelen | ✅ | | |
-| Unity / Seamless | 🟡 (Windows, Linux X11) | Wayland: via een GNOME-extensie in de agent (vensterlijst over D-Bus) | |
-| Eigen drivers (SVGA, net, muis, audio) | ✅ (virtio-win) | | |
-| Automatische schermresolutie | ✅ | | |
-| **NIEUW** Opdrachten en bestanden in de guest (VIX, vmrun runProgramInGuest, VBox guestcontrol) | ❌ | qemu-guest-agent: `guest-exec`, `guest-file-*`; in REST-API, CLI (`yorvm-cli guest run/copy`) en een knop "Bestand naar VM" | agent in de guest |
-| **NIEUW** Guest-informatie (IP-adressen, OS, aangemeld) in het overzicht | ❌ | qemu-ga `guest-network-get-interfaces`, `guest-get-osinfo`, `guest-get-users` | |
-| **NIEUW** Toetscombinaties en vangtoets (VBox Host key, VMware Ctrl+Alt) | 🟡 | instelbare vangtoets, menu met combinaties (Ctrl+Alt+F1..F12, PrtSc, Win-toets) | |
+| Time synchronisation without drift, configurable | Partly | `rtc driftfix=slew` + qemu-ga `guest-set-time` after pause/resume; interval configurable | |
+| Clipboard per direction (off / host to VM / VM to host / both) | Partly (on/off) | choice, enforced in the app (which does the synchronisation) | |
+| Drag and drop per direction | Partly (host to VM) | VM to host via the exchange folder that the app follows | |
+| Shared folders read-only per folder, automatically mounted | Yes | | |
+| Unity / Seamless | Partly (Windows, Linux X11) | Wayland: via a GNOME extension in the agent (window list over D-Bus) | |
+| Own drivers (SVGA, net, mouse, audio) | Yes (virtio-win) | | |
+| Automatic screen resolution | Yes | | |
+| **NEW** Commands and files in the guest (VIX, vmrun runProgramInGuest, VBox guestcontrol) | No | qemu-guest-agent: `guest-exec`, `guest-file-*`; in the REST API, CLI (`yorvm-cli guest run/copy`) and a button "File to VM" | agent in the guest |
+| **NEW** Guest information (IP addresses, OS, signed-in users) in the overview | No | qemu-ga `guest-network-get-interfaces`, `guest-get-osinfo`, `guest-get-users` | |
+| **NEW** Key combinations and capture key (VBox Host key, VMware Ctrl+Alt) | Partly | configurable capture key, menu with combinations (Ctrl+Alt+F1..F12, PrtSc, Win key) | |
 
-## 9. Scripting en automatisering
+## 9. Scripting and automation
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| CLI (VBoxManage / vmrun) | ✅ yorvm-cli | gelijktrekken: elke knop in de app ook in de CLI (lijst bijhouden en testen) | |
-| Leesbare config | ✅ vm.json | | |
-| SDK (Python, …) | 🟡 REST-API | OpenAPI-beschrijving + meegeleverde Python-client | |
-| Teleportatie / live migratie tussen hosts | ❌ | QEMU-migratie door onze TLS-tunnel naar een andere YorVM; schijf mee via NBD-mirror; CPU-model moet op beide kloppen (zie hoofdstuk 1) | |
-| Headless draaien | ✅ | | |
-| Record/replay (deterministisch) | ❌ | modus "Opnemen voor debuggen": `-icount rr=record` | alleen met emulatie (TCG), dus traag; duidelijk zo aanduiden |
-| **NIEUW** VM-groepen en mappen in de lijst (VBox groups, VMware library) | ❌ | groepen met slepen, inklappen, starten per groep | |
-| **NIEUW** Logboek bekijken in de app (VBox "Show Log") | 🟡 (pad) | venster met qemu.log en app-log, zoeken, kopiëren | |
-| **NIEUW** Automatisch starten bij aanmelden / met de host | ❌ | per VM "start mee met YorVM" en een dienst/taak voor headless start bij opstarten | |
+| CLI (VBoxManage / vmrun) | Yes, yorvm-cli | align: every button in the app also in the CLI (keep a list and test it) | |
+| Readable config | Yes, vm.json | | |
+| SDK (Python, …) | Partly, REST API | OpenAPI description + bundled Python client | |
+| Teleportation / live migration between hosts | No | QEMU migration through our TLS tunnel to another YorVM; disk along via NBD mirror; CPU model must match on both (see chapter 1) | |
+| Headless running | Yes | | |
+| Record/replay (deterministic) | No | mode "Record for debugging": `-icount rr=record` | only with emulation (TCG), so slow; say so clearly |
+| **NEW** VM groups and folders in the list (VBox groups, VMware library) | No | groups with drag, collapse, start per group | |
+| **NEW** View log in the app (VBox "Show Log") | Partly (path) | window with qemu.log and app log, search, copy | |
+| **NEW** Start automatically at sign-in / with the host | No | per VM "start with YorVM" and a service/task for headless start at boot | |
 
-## 10. Veiligheid en isolatie
+## 10. Security and isolation
 
-| Functie | Nu | Hoe | Grenzen |
+| Feature | Now | How | Limits |
 |---|---|---|---|
-| vTPM 2.0, Secure Boot, versleuteling | ✅ | | |
-| Verharding (backdoor-API's uit enz.) | ❌ | profiel "Verhard": `vmport=off`, geen gedeeld klembord/mappen/USB, geen guest-agent, Linux: `-sandbox on` (seccomp), QEMU als aparte gebruiker | |
-| Paravirt-keuze als compat/veiligheid | ❌ | zie hoofdstuk 1 | |
-| **NIEUW** Beperkte VM (VMware "restricted VM": wachtwoord om instellingen te wijzigen) | ❌ | instellingen-slot met wachtwoord, vervaldatum | |
+| vTPM 2.0, Secure Boot, encryption | Yes | | |
+| Hardening (backdoor APIs off etc.) | No | profile "Hardened": `vmport=off`, no shared clipboard/folders/USB, no guest agent, Linux: `-sandbox on` (seccomp), QEMU as a separate user | |
+| Paravirt choice as compat/security | No | see chapter 1 | |
+| **NEW** Restricted VM (VMware "restricted VM": password to change settings) | No | settings lock with a password, expiry date | |
 
-## Volgorde (voorstel)
+## Order (proposal)
 
-1. Fundament: meerdere schijven en cd-stations, controllers, NIC-modellen, grafische kaart (alles wat vm.json uitbreidt; met migratie en tests).
-2. Toestand bewaren (suspend), consistente snapshots, AutoProtect, OVA-export.
-3. CPU: topologie, model, geneste virtualisatie, paravirt, limieten.
-4. Geheugen: ballon, KSM, huge pages.
-5. Netwerk: pakketopname, kabel, NAT-opties, promiscuous-beleid, MTU, UDP-tunnel.
-6. USB-regels, seriële/parallelle poorten, smartcard.
-7. Guest-agent: opdrachten/bestanden, guest-info, tijd, klembord per richting.
-8. Media-beheer, groepen, logboek, schermafdruk, video-opname.
-9. Migratie, record/replay, verharding, beperkte VM, VNC/RDP voor derden.
-10. Bij elke stap: test-all.ps1, zelftest en TESTLIST bijwerken.
+1. Foundation: multiple disks and CD drives, controllers, NIC models, graphics card (everything that extends vm.json; with migration and tests).
+2. Save state (suspend), consistent snapshots, AutoProtect, OVA export.
+3. CPU: topology, model, nested virtualisation, paravirt, limits.
+4. Memory: balloon, KSM, huge pages.
+5. Network: packet capture, cable, NAT options, promiscuous policy, MTU, UDP tunnel.
+6. USB rules, serial/parallel ports, smartcard.
+7. Guest agent: commands/files, guest info, time, clipboard per direction.
+8. Media manager, groups, log, screenshot, video recording.
+9. Migration, record/replay, hardening, restricted VM, VNC/RDP for third parties.
+10. At every step: test-all.ps1, self-test and TESTLIST updated.

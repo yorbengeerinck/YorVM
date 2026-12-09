@@ -1,123 +1,115 @@
-# Testlijst golf 2 (wat alleen op echte hardware te bewijzen is)
+# Test list phase 2 (what can only be proven on real hardware)
 
-Stand: 11 november 2026, Windows 11 x64 (AMD Ryzen 7 7840HS). Alles hieronder
-staat in de tabel nog als 🧪. Zodra een punt gelukt is, wordt het ✅ in
-FEATURES.md en docs/PARITY.md, met de datum. Mislukt het, dan komt de fout
-in docs/BUGS.md.
+Status: 11 November 2026, Windows 11 x64 (AMD Ryzen 7 7840HS). Everything below
+is still marked as pending in the table. As soon as a point succeeds, it becomes
+Yes in FEATURES.md and docs/PARITY.md, with the date. If it fails, the error goes
+into docs/BUGS.md.
 
-Voorbereiding: de nieuwste app (`cd app; npm run tauri build`, installeren) en
-`powershell -ExecutionPolicy Bypass -File diagnose\yorvm-golf2.ps1` voor de
-stand van de computer.
+Preparation: the latest app (`cd app; npm run tauri build`, install it) and
+`powershell -ExecutionPolicy Bypass -File diagnose\yorvm-golf2.ps1` for the
+state of the computer.
 
-## 1. Drivers en scherm (nieuwe Windows-VM)
+## 1. Drivers and screen (new Windows VM)
 
-Maak een nieuwe Windows 11-VM en klik door Setup zelf (geen automatische
-installatie). Maak je account aan.
+Create a new Windows 11 VM and click through Setup yourself (no automatic
+installation). Create your account.
 
-- Zie je na de eerste aanmelding binnen enkele minuten dat het scherm zich
-  aanpast als je het venster groter maakt?
-- Apparaatbeheer in de VM: geen gele uitroeptekens?
-- `C:\ProgramData\YorVM\yorvm-guest.log` bestaat en eindigt op "Setup klaar".
-- Het scherm hapert minder dan voorheen?
+- After the first sign-in, do you see within a few minutes that the screen adapts when you make the window larger?
+- Device Manager in the VM: no yellow exclamation marks?
+- `C:\ProgramData\YorVM\yorvm-guest.log` exists and ends with "Setup done".
+- Does the screen stutter less than before?
 
-Mislukt: stuur `yorvm-guest.log` en zeg of "Install YorVM drivers.cmd" op het
-YORVMTOOLS-station staat.
+If it fails: send `yorvm-guest.log` and say whether "Install YorVM drivers.cmd" is on the YORVMTOOLS station.
 
-**Resultaat 11 november 2026 (Windows 11 25H2, WHPX, TPM 2.0):** `yorvm-guest.log`
-eindigt op "Setup klaar" (virtio-win-guest-tools exitcode 0). Apparaatbeheer:
-geen problemen (alle categorieën dicht bij openen), beeldschermadapter is
-"Red Hat VirtIO GPU DOD controller", audio toont HD Audio-apparaten. Klok
-klopt. Schermformaat: Windows paste zich al voor het bureaublad aan de venstergrootte
-aan (gebruiker, 11 november 2026). Nog te meten: of het beeld minder hapert.
+**Result 11 November 2026 (Windows 11 25H2, WHPX, TPM 2.0):** `yorvm-guest.log`
+ends with "Setup done" (virtio-win-guest-tools exit code 0). Device Manager:
+no problems (all categories closed on opening), the display adapter is
+"Red Hat VirtIO GPU DOD controller", audio shows HD Audio devices. The clock
+is correct. Screen size: Windows already adapted to the window size before the
+desktop appeared (user, 11 November 2026). Still to measure: whether the image stutters less.
 
-## 2. Geluid
+## 2. Sound
 
-In de VM een video of toon afspelen. Verwacht: geluid op je standaardapparaat.
-Mislukt: noteer welk apparaat standaard staat (headset of luidsprekers) en
-stuur `qemu.log`.
+Play a video or a tone in the VM. Expected: sound on your default device.
+If it fails: note which device is the default (headset or speakers) and send
+`qemu.log`.
 
-**Resultaat 11 november 2026:** geluid hoorbaar in de VM (gebruiker). Geslaagd.
+**Result 11 November 2026:** sound audible in the VM (user). Passed.
 
-## 3. USB-doorgifte (UsbDk)
+## 3. USB passthrough (UsbDk)
 
-Steek een USB-stick in (geen toetsenbord of muis). Zet hem in de app aan bij
-de draaiende VM. Verwacht: de stick verschijnt in de VM als schijf, en is bij
-terugnemen weer beschikbaar in Windows. Test ook: aanzetten vóór het starten.
+Plug in a USB stick (not a keyboard or mouse). Turn it on in the app for the
+running VM. Expected: the stick appears in the VM as a disk, and when taken back
+it is available again in Windows. Also test: turning it on before starting.
 
-**Resultaat 11 november 2026:** doorgeven werkt: een Ventoy-stick (234 GB)
-verscheen in de Windows-VM als H: en I:. Teruggeven mislukt, zie F33
-(QMP-verbinding geweigerd, "Afsluiten" doet ook niets). Status: niet geslaagd
-tot F33 is opgelost.
+**Result 11 November 2026:** passing through works: a Ventoy stick (234 GB)
+appeared in the Windows VM as H: and I:. Giving it back failed, see F33
+(QMP connection refused, "Close" also did nothing). Status: not passed
+until F33 is fixed.
 
-**Hertest 11 november 2026, 22:04 (na F33-fix):** aanvinken en uittrekken
-werken nu. CLOSE_WAIT bleef op 2 staan (eerst groei naar 30). Status: geslaagd.
-Nog los te proberen: "Afsluiten" na de doorgifte, en aanzetten vóór het starten.
+**Retest 11 November 2026, 22:04 (after the F33 fix):** ticking and unticking
+now work. CLOSE_WAIT stayed at 2 (first growth to 30). Status: passed.
+Still to try separately: "Close" after passing through, and turning it on before starting.
 
-## 4. Bridged netwerk
+## 4. Bridged network
 
-Deze computer heeft alleen wifi. Windows ondersteunt overbruggen van wifi
-alleen als de driver het toelaat, dus verwacht een foutmelding. Dat is een
-geldige uitkomst: noteer de melding (`%TEMP%\yorvm-bridge.log`). Beter testen
-kan met een netwerkkabel of een USB-netwerkadapter: dan moet de VM een eigen
-adres van je router krijgen.
+This computer has only Wi-Fi. Windows only supports bridging Wi-Fi if the
+driver allows it, so expect an error message. That is a valid outcome: note the
+message (`%TEMP%\yorvm-bridge.log`). Better testing is possible with a
+network cable or a USB network adapter: then the VM must get its own address from your router.
 
-**Resultaat 11 november 2026 (Windows 11, wifi-kaart Realtek RZ616 Wi-Fi 6E):**
-geslaagd, tegen de verwachting in. De VM kreeg een eigen adres van de router
-(192.168.0.108, DNS van de provider, een eigen openbaar IPv6-adres). Dus
-wifi-bridging werkt met deze driver. Het netwerk van de computer viel tijdens
-het starten even weg (enkele tientallen seconden), zoals de app waarschuwt.
-Andere wifi-drivers kunnen anders reageren, dus de waarschuwing blijft staan.
+**Result 11 November 2026 (Windows 11, Wi-Fi card Realtek RZ616 Wi-Fi 6E):**
+passed, against expectations. The VM got its own address from the router
+(192.168.0.108, DNS of the provider, its own public IPv6 address). So Wi-Fi bridging
+works with this driver. The computer's network dropped briefly during
+the start (a few dozen seconds), as the app warns. Other Wi-Fi drivers may react
+differently, so the warning stays.
 
-**Opruimen (getest 11 november 2026, geslaagd):** na het stoppen van de overbrugde VM moet YorVM de brug
-opruimen (een toestemmingsvenster). Controle: in Netwerkverbindingen is
-"Netwerkbrug" weg en de wifi-kaart staat niet meer als "Bridged". Daarna moet
-een VM op NAT weer internet hebben (zie F34). Mislukt: stuur
+**Cleanup (tested 11 November 2026, passed):** after stopping the bridged VM YorVM must
+clean up the bridge (a permission window). Check: in Network Connections
+"Network bridge" is gone and the Wi-Fi card no longer shows as "Bridged". Afterwards
+a VM on NAT must have internet again (see F34). Failed: send
 `%TEMP%\yorvm-unbridge.log`.
 
-## 5. Gedeelde mappen (WebDAV)
+## 5. Shared folders (WebDAV)
 
-Voeg een map toe aan de VM. Verwacht: in de VM verschijnt hij vanzelf als
-netwerkschijf. Maak er een bestand in en controleer of het op de computer staat.
+Add a folder to the VM. Expected: in the VM it appears automatically as a network
+drive. Create a file in it and check that it is on the computer.
 
-## 6. Updates (verplaatst naar golf 4)
+## 6. Updates (moved to phase 4)
 
-Hoort niet meer bij golf 2. Gaat pas werken als er een publieke release met `latest.json` bestaat
-(nu 404, de repo is privaat). Test dan: oudere versie installeren, app
-openen, update aanbieden en installeren.
+No longer part of phase 2. Only works once a public release with `latest.json` exists
+(now 404, the repo is private). Then test: install an older version, open the
+app, offer the update and install it.
 
-## Niet op deze computer te testen
+## Not testable on this computer
 
-- Windows ARM64 (usbipd-win, TPM): echte Snapdragon-laptop nodig.
-- macOS (USB-opslag, socket_vmnet, HVF) en Linux (KVM, wifibridge): eigen
-  hardware nodig.
+- Windows ARM64 (usbipd-win, TPM): needs a real Snapdragon laptop.
+- macOS (USB storage, socket_vmnet, HVF) and Linux (KVM, wifibridge): need their own hardware.
 
-## 7. Installeren terwijl YorVM draait
+## 7. Installing while YorVM is running
 
-- Laat YorVM met een draaiende VM openstaan en start de nieuwe installer.
-  Verwacht: een vraag dat er nog VM's draaien. Annuleren laat alles intact;
-  OK sluit de VM's en YorVM af en installeert zonder fout over `yorvm.exe` of
+- Leave YorVM open with a running VM and start the new installer.
+  Expected: a question that VMs are still running. Cancel leaves everything intact;
+  OK shuts down the VMs and YorVM and installs without error about `yorvm.exe` or
   `qemu-system-x86_64.exe`.
-- Zonder draaiende VM maar met YorVM open: de installer vraagt om YorVM af te
-  sluiten en gaat door.
-- Verwijderen via Instellingen > Apps werkt ook met een draaiende VM op
-  dezelfde manier.
+- Without a running VM but with YorVM open: the installer asks to close YorVM
+  and continues.
+- Uninstalling via Settings > Apps also works with a running VM in the same way.
 
-**Resultaat 11 november 2026 (Windows 11):** de waarschuwing verschijnt met een
-draaiende VM: "Er draaien nog virtuele machines van YorVM ... direct
-afgesloten, alsof de stroom uitvalt" met OK en Annuleren. Nog te bevestigen:
-wat er gebeurt na Annuleren (VM intact?) en na OK (installatie zonder fout).
-Opmerking: de installer is Engels en deze waarschuwing Nederlands; de rest van
-de installer volgt de taal van Windows niet.
+**Result 11 November 2026 (Windows 11):** the warning appears with a running VM: "Virtual machines of YorVM are still running ... shut down
+immediately, as if the power fails" with OK and Cancel. Still to confirm:
+what happens after Cancel (VM intact?) and after OK (installation without error).
+Note: the installer is in English and this warning was in Dutch; the rest of
+the installer does not follow the Windows language.
 
+**Confirmed 11 November 2026:** test 7 passed. The warning appears every time
+a VM is running. Small rest: installer is English, the message was Dutch
+(cosmetic, for later).
 
-**Bevestigd 11 november 2026:** test 7 geslaagd. De waarschuwing verschijnt
-telkens als er een VM draait. Kleine rest: installer is Engels, de melding
-Nederlands (cosmetisch, voor later).
+## Final status phase 2
 
-## Eindstand golf 2
-
-Geslaagd op echte hardware (Windows 11, Ryzen 7 7840HS): 1 drivers en scherm,
-2 geluid, 3 USB (na F33), 4 bridged wifi (na F34), 5 gedeelde mappen, 7
-installeren met draaiende VM. Test 6 (updates) staat in golf 4. Wat alleen op
-andere hardware kan (ARM64, macOS, Linux) staat onder "Niet op deze computer
-te testen".
+Passed on real hardware (Windows 11, Ryzen 7 7840HS): 1 drivers and screen,
+2 sound, 3 USB (after F33), 4 bridged Wi-Fi (after F34), 5 shared folders, 7
+install while a VM is running. Test 6 (updates) is in phase 4. What can only be done on other hardware
+(ARM64, macOS, Linux) is under "Not testable on this computer".
