@@ -133,5 +133,5 @@ Volledig overzicht, vergelijking met VirtualBox/VMware en roadmap: **[FEATURES.m
 
 ## Licentie
 
-YorVM valt onder de **GNU General Public License v3.0 of later** (zie `LICENSE`).
+YorVM valt onder de **PolyForm Strict License 1.0.0** (zie `LICENSE`). Je mag de code lezen en gebruiken voor toegestane doelen, maar niet aanpassen en niet verspreiden. Dat is bron-beschikbaar, niet open source.
 Meegeleverde onderdelen: QEMU (GPLv2), noVNC (MPL-2.0), Tauri (MIT/Apache-2.0).

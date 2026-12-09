@@ -15,5 +15,5 @@
   "dependencies": {
     "@novnc/novnc": "1.7.0"
   },
-  "license": "GPL-3.0-or-later"
+  "license": "LicenseRef-PolyForm-Strict-1.0.0"
 }

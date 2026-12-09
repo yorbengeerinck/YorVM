@@ -46,7 +46,7 @@ Per OS en architectuur: zie [docs/PARITEIT.md](docs/PARITEIT.md) (regel: elk pla
 | UEFI + Secure Boot + TPM 2.0 (Windows 11) | ✅ | ✅ | ✅ (getest t/m firmware); op Windows-hosts met de eigen yorvm-tpm (🧪) |
 | Eigen QEMU-argumenten (volledige controle) | ❌ | ❌ (alleen .vmx bewerken) | ✅ |
 | Geen account / geen telemetrie | ✅ | ❌ (Broadcom-account) | ✅ |
-| Open source | ✅ (behalve Extension Pack) | ❌ | ✅ |
+| Open source | ✅ (behalve Extension Pack) | ❌ | ❌ (bron-beschikbaar, PolyForm Strict) |
 | Bridged netwerk | ✅ | ✅ | 🧪 (Linux-brug, Windows-TAP, macOS socket_vmnet; eenmalig admin) |
 | Eigen virtuele netwerken (VMware: vmnet + Virtual Network Editor) | ✅ (NAT-netwerk, host-only) | ✅ (Pro) | ✅ YorNet: NAT, host-only, segment; DHCP, port forwarding, bandbreedte en pakketverlies, zonder admin-rechten |
 | Meerdere netwerkkaarten per VM | ✅ | ✅ | ✅ tot 8, vast MAC-adres per kaart |
