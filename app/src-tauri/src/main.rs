@@ -21,29 +21,29 @@ struct AppState {
     /// Draaiende YorNet-switches en -routers.
     nets: YorNetManager,
     net_store: YorNetStore,
-    /// Wachtwoorden van draaiende versleutelde VM's, alleen in het geheugen,
-    /// zodat een reboot in de VM zonder opnieuw vragen werkt. Weg zodra de VM stopt.
+    /// Passwords of running encrypted VMs, only in memory,
+    /// so that a reboot in the VM works without asking again. Gone as soon as the VM stops.
     passwords: Mutex<HashMap<String, String>>,
-    /// Download van de virtio-win-cd (drivers voor Windows-VM's).
+    /// Download of the virtio-win CD (drivers for Windows VMs).
     guest_dl: std::sync::Arc<yorvm_core::guest::Download>,
-    /// Eén vaste QMP-verbinding per draaiende VM. QEMU neemt maar één client
-    /// tegelijk aan en lekt op Windows een socket per gesloten verbinding (F33),
-    /// dus we openen niet per aanroep een nieuwe.
+    /// One fixed QMP connection per running VM. QEMU only accepts one client
+    /// at a time and leaks a socket per closed connection on Windows (F33),
+    /// so we do not open a new one per call.
     qmp_pool: Mutex<HashMap<String, QmpSlot>>,
     qmp_cv: Condvar,
-    /// Lokale REST-API (alleen als de gebruiker die aanzet).
+    /// Local REST API (only if the user turns it on).
     api: Mutex<Option<yorvm_core::restapi::ApiServer>>,
-    /// Toegang op afstand: de gateway (deze computer) en open tunnels naar
-    /// schermen van externe computers ("<extern>:<vm>" -> tunnels).
+    /// Remote access: the gateway (this computer) and open tunnels to
+    /// screens of remote computers ("<remote>:<vm>" -> tunnels).
     gateway: Mutex<Option<yorvm_core::remote::Gateway>>,
     tunnels: Mutex<HashMap<String, Vec<yorvm_core::remote::Tunnel>>>,
-    /// Seamless: lezer per draaiende VM (vm-id -> (poort, lezer)).
+    /// Seamless: reader per running VM (vm-id -> (port, reader)).
     seamless: Mutex<HashMap<String, (u16, yorvm_core::seamless::Watcher)>>,
-    /// Gezet als de gebruiker bevestigde dat YorVM mag sluiten met draaiende VM's.
+    /// Set when the user confirmed that YorVM may close with running VMs.
     quitting: std::sync::atomic::AtomicBool,
-    /// VM's die nu opstarten (nog niet in `running`): tellen mee bij het sluiten.
+    /// VMs that are starting now (not yet in `running`): count when closing.
     starting: std::sync::atomic::AtomicUsize,
-    /// De gebruiker sluit YorVM: geen nieuwe VM's meer starten.
+    /// The user closes YorVM: do not start new VMs any more.
     closing: std::sync::atomic::AtomicBool,
 }
 
@@ -53,7 +53,7 @@ struct QmpSlot {
     busy: bool,
 }
 
-/// Geleende QMP-verbinding; gaat bij het loslaten terug naar de pool
+/// Borrowed QMP connection; goes back to the pool when released
 /// (tenzij ze stuk is).
 struct QmpLease<'a> {
     state: &'a AppState,
@@ -89,12 +89,12 @@ impl Drop for QmpLease<'_> {
 }
 
 impl AppState {
-    /// Ruim VM's op die gestopt zijn (afgesloten vanuit de guest, gecrasht, ...).
-    /// Stopte een VM omdat ze herstartte, dan wordt ze meteen opnieuw gestart
-    /// als vers QEMU-proces (zonder ISO, dus vanaf de schijf).
-    /// Windows: na het stoppen van een overbrugde VM de netwerkbrug opruimen,
-    /// tenzij er nog een andere overbrugde VM draait. Gebeurt op de achtergrond
-    /// (het toestemmingsvenster mag `reap` niet ophouden).
+    /// Clean up VMs that have stopped (shut down from the guest, crashed, ...).
+    /// If a VM stopped because it restarted, it is started again straight away
+    /// as a fresh QEMU process (without ISO, so from the disk).
+    /// Windows: after stopping a bridged VM clean up the network bridge,
+    /// unless another bridged VM is still running. Happens in the background
+    /// (the permission window must not hold up `reap`).
     fn release_bridge_if_unused(&self, id: &str) {
         use yorvm_core::{host::HostOs, vm::NetMode};
         if self.host.os != HostOs::Windows {
@@ -167,8 +167,8 @@ impl AppState {
         launch::start_with(&self.store, &self.loc, &self.host, vm, boot_iso, mode, ctx)
     }
 
-    /// Het kanaal naar de agent in de VM (seamless en schermindeling), gestart
-    /// bij het eerste gebruik; `None` zonder beeld in de app.
+    /// The channel to the agent in the VM (seamless and screen layout), started
+    /// at first use; `None` without an image in the app.
     fn with_agent<T>(&self, id: &str, f: impl FnOnce(&yorvm_core::seamless::Watcher) -> T) -> Option<T> {
         let port = self.running.lock().unwrap().get(id).and_then(|r| r.info.seamless_port);
         let mut map = self.seamless.lock().unwrap();
@@ -187,7 +187,7 @@ impl AppState {
         Some(f(&map[id].1))
     }
 
-    /// Draaiende plus opstartende VM's.
+    /// Running plus starting VMs.
     fn vm_count(&self) -> usize {
         self.running.lock().unwrap().len() + self.starting.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -197,7 +197,7 @@ impl AppState {
         self.qmp_lease(id, true)
     }
 
-    /// Zoals `qmp`, maar wacht niet als de verbinding bezig is (voor de lijst-poll).
+    /// Like `qmp`, but does not wait if the connection is busy (for the list poll).
     fn try_qmp(&self, id: &str) -> Option<QmpLease<'_>> {
         self.qmp_lease(id, false).ok().flatten()
     }
@@ -222,15 +222,15 @@ impl AppState {
             }
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
-                return Err("QEMU is bezig, probeer het zo opnieuw".into());
+                return Err("QEMU is busy, try again".into());
             }
             pool = self.qmp_cv.wait_timeout(pool, left).unwrap().0;
         };
         drop(pool);
         let conn = match conn {
             Some(c) => c,
-            // De lijst-poll maakt zelf geen verbinding: die kan blijven hangen
-            // terwijl een andere client QEMU bezet houdt.
+            // The list poll does not make a connection itself: it can keep hanging
+            // while another client keeps QEMU busy.
             None if !wait => {
                 if let Some(slot) = self.qmp_pool.lock().unwrap().get_mut(id) {
                     slot.busy = false;
@@ -252,7 +252,7 @@ impl AppState {
         Ok(Some(QmpLease { state: self, id: id.to_string(), port, conn: Some(conn) }))
     }
 
-    /// Verbinding van een gestopte VM weggooien.
+    /// Throw away the connection of a stopped VM.
     fn forget_qmp(&self, id: &str) {
         self.qmp_pool.lock().unwrap().remove(id);
         self.qmp_cv.notify_all();
@@ -308,7 +308,7 @@ struct VmView {
     state: Option<String>,
     native: bool,
     runtime: Option<RuntimeInfo>,
-    /// MAC-adres per netwerkkaart (om IP's in YorNet aan VM's te koppelen)
+    /// MAC address per network card (to link IPs in YorNet to VMs)
     mac_addresses: Vec<String>,
 }
 
@@ -325,7 +325,7 @@ async fn list_vms(app: tauri::AppHandle) -> Result<Vec<VmView>, String> {
         .map(|c| {
             let rt = runtimes.get(&c.id).cloned();
             let state = rt.as_ref().and_then(|_| s.try_qmp(&c.id)).and_then(|mut q| q.status().ok());
-            // Alles wat niet draait en wel hervat kan worden.
+            // Everything that is not running and can be resumed.
             let paused = state.as_deref().is_some_and(|st| matches!(st, "paused" | "suspended" | "io-error" | "watchdog" | "debug"));
             let mac_addresses = (0..c.nics().len()).map(|i| c.mac(i)).collect();
             VmView { running: rt.is_some(), paused, state, native: s.host.is_native(c.arch), runtime: rt, mac_addresses, config: c }
@@ -343,7 +343,7 @@ struct CreateRequest {
     cpus: Option<u32>,
     memory_mb: Option<u32>,
     disk_gb: Option<u32>,
-    /// Wachtwoord om de schijf te versleutelen (leeg/afwezig = niet versleuteld).
+    /// Password to encrypt the disk (empty/absent = not encrypted).
     encrypt_password: Option<String>,
     /// Automatische installatie.
     unattended: Option<unattend::UnattendedSetup>,
@@ -361,14 +361,14 @@ async fn create_vm(app: tauri::AppHandle, req: CreateRequest) -> Result<VmConfig
         if let Some(v) = req.disk_gb { vm.disk_gb = v; }
         if let Some(n) = req.network { vm.network = n; }
         if let Some(u) = &req.unattended {
-            // Eerst controleren, zodat er geen halve VM achterblijft.
+            // Check first, so that no half VM is left behind.
             u.validate()?;
             if vm.iso.is_none() {
-                return Err("kies een ISO voor de automatische installatie".into());
+                return Err("choose an ISO for the automatic installation".into());
             }
         }
         if vm.windows_guest {
-            // Drivers voor Windows alvast op de achtergrond ophalen.
+            // Fetch the drivers for Windows in the background already.
             s.guest_dl.ensure(s.store.root());
         }
         let pw = req.encrypt_password.filter(|p| !p.is_empty());
@@ -388,7 +388,7 @@ async fn create_vm(app: tauri::AppHandle, req: CreateRequest) -> Result<VmConfig
     .await
 }
 
-/// Herkent de ISO een automatische installatie? (Windows, Ubuntu, Debian of niets)
+/// Does the ISO recognise an automatic installation? (Windows, Ubuntu, Debian or nothing)
 #[tauri::command]
 fn detect_installer(path: String) -> Option<unattend::Installer> {
     unattend::detect(std::path::Path::new(&path)).ok().flatten()
@@ -399,11 +399,11 @@ fn list_regions() -> Vec<unattend::Region> {
     unattend::regions()
 }
 
-/// Start een VM. `window = true` opent een apart QEMU-venster, anders
-/// verschijnt het beeld in de app zelf.
+/// Start a VM. `window = true` opens a separate QEMU window, otherwise
+/// the image appears in the app itself.
 #[tauri::command]
 async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Option<bool>, password: Option<String>) -> Result<RuntimeInfo, String> {
-    // Opstarten kan even duren (swtpm, terugval naar TCG); niet op de UI-thread.
+    // Starting can take a moment (swtpm, fallback to TCG); not on the UI thread.
     tauri::async_runtime::spawn_blocking(move || {
         let s = app.state::<AppState>();
         let mode = if window.unwrap_or(false) { DisplayMode::Window } else { DisplayMode::InApp };
@@ -413,7 +413,7 @@ async fn start_vm(app: tauri::AppHandle, id: String, boot_iso: bool, window: Opt
     .map_err(err)?
 }
 
-/// Telt een opstartende VM zolang hij bestaat.
+/// Counts a starting VM as long as it exists.
 struct Starting<'a>(&'a std::sync::atomic::AtomicUsize);
 impl Drop for Starting<'_> {
     fn drop(&mut self) {
@@ -424,13 +424,13 @@ impl Drop for Starting<'_> {
 fn start_now(s: &AppState, id: &str, boot_iso: bool, mode: DisplayMode, password: Option<String>) -> Result<RuntimeInfo, String> {
     use std::sync::atomic::Ordering;
     if s.closing.load(Ordering::SeqCst) {
-        return Err("YorVM wordt gesloten; er starten geen VM's meer".into());
+        return Err("YorVM is closing; no VMs start any more".into());
     }
     s.starting.fetch_add(1, Ordering::SeqCst);
     let _starting = Starting(&s.starting);
     s.reap();
     if s.running.lock().unwrap().contains_key(id) {
-        return Err("VM draait al".into());
+        return Err("VM is already running".into());
     }
     let vm = s.store.get(id).map_err(err)?;
     let run = s.start(&vm, boot_iso, mode, password.as_deref()).map_err(err)?;
@@ -439,11 +439,11 @@ fn start_now(s: &AppState, id: &str, boot_iso: bool, mode: DisplayMode, password
     }
     let info = run.info.clone();
     s.running.lock().unwrap().insert(id.to_string(), run);
-    // Meerdere schermen: de indeling klaarzetten voor de agent in de VM.
+    // Multiple screens: prepare the layout for the agent in the VM.
     if s.store.get(id).map(|v| v.effective_screens() > 1).unwrap_or(false) {
         s.with_agent(id, |_| ());
     }
-    // Gestart terwijl YorVM aan het sluiten is: meteen mee afsluiten.
+    // Started while YorVM is closing: shut down along straight away.
     if s.closing.load(Ordering::SeqCst) {
         if let Ok(Some(mut q)) = s.qmp(id) {
             let _ = q.powerdown();
@@ -455,14 +455,14 @@ fn start_now(s: &AppState, id: &str, boot_iso: bool, mode: DisplayMode, password
 #[tauri::command]
 async fn stop_vm(app: tauri::AppHandle, id: String, force: bool) -> Result<(), String> {
     blocking(app, move |s| {
-    let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+    let mut q = s.qmp(&id)?.ok_or("VM is not running")?;
     if force { q.quit().map_err(err) } else { q.powerdown().map_err(err) }
     })
     .await
 }
 
-/// Herstart de VM (zoals de resetknop van een pc): QEMU sluit af en YorVM
-/// start meteen een vers proces. Werkt ook waar een reset binnen hetzelfde
+/// Restarts the VM (like the reset button of a PC): QEMU shuts down and YorVM
+/// starts a fresh process straight away. Also works where a reset within the same
 /// proces faalt (WHPX op Windows).
 #[tauri::command]
 async fn reset_vm(app: tauri::AppHandle, id: String) -> Result<(), String> {
@@ -470,10 +470,10 @@ async fn reset_vm(app: tauri::AppHandle, id: String) -> Result<(), String> {
 }
 
 fn reset_now(s: &AppState, id: &str) -> Result<(), String> {
-    let mut q = s.qmp(id)?.ok_or("VM draait niet")?;
+    let mut q = s.qmp(id)?.ok_or("VM is not running")?;
     q.reset().map_err(err)?;
     drop(q);
-    // Wachten tot het oude proces weg is, dan meteen herstarten.
+    // Wait until the old process is gone, then restart straight away.
     for _ in 0..100 {
         let gone = s.running.lock().unwrap().get_mut(id).is_none_or(|v| !v.alive());
         if gone {
@@ -485,11 +485,11 @@ fn reset_now(s: &AppState, id: &str) -> Result<(), String> {
     if s.running.lock().unwrap().contains_key(id) {
         Ok(())
     } else {
-        Err("herstarten mislukt; zie qemu.log in de map van de VM".into())
+        Err("restart failed; see qemu.log in the folder of the VM".into())
     }
 }
 
-/// Pad naar het QEMU-logbestand van een VM (voor probleemoplossing).
+/// Path to the QEMU log file of a VM (for troubleshooting).
 #[tauri::command]
 async fn log_path(app: tauri::AppHandle, id: String) -> Result<String, String> {
     blocking(app, move |s| {
@@ -503,17 +503,17 @@ async fn log_path(app: tauri::AppHandle, id: String) -> Result<String, String> {
 #[tauri::command]
 async fn pause_vm(app: tauri::AppHandle, id: String, pause: bool) -> Result<(), String> {
     blocking(app, move |s| {
-    let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+    let mut q = s.qmp(&id)?.ok_or("VM is not running")?;
     if pause { q.pause().map_err(err) } else { q.resume().map_err(err) }
     })
     .await
 }
 
-/// Stuur Ctrl+Alt+Del (kan niet via het toetsenbord: het OS vangt die af).
+/// Send Ctrl+Alt+Del (cannot be done via the keyboard: the OS catches it).
 #[tauri::command]
 async fn send_ctrl_alt_del(app: tauri::AppHandle, id: String) -> Result<(), String> {
     blocking(app, move |s| {
-    let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+    let mut q = s.qmp(&id)?.ok_or("VM is not running")?;
     q.execute(
         "send-key",
         Some(serde_json::json!({ "keys": [
@@ -543,15 +543,15 @@ async fn snapshot_tree(app: tauri::AppHandle, id: String) -> Result<Vec<yorvm_co
     .await
 }
 
-/// Snapshot maken/terugzetten/verwijderen. Live via QMP als de VM draait,
+/// Create/restore/delete a snapshot. Live via QMP if the VM runs,
 /// anders offline via qemu-img.
 #[tauri::command]
 async fn snapshot(app: tauri::AppHandle, id: String, action: String, name: String, password: Option<String>) -> Result<Option<String>, String> {
     blocking(app, move |s| snapshot_now(s, &id, &action, &name, password.as_deref())).await
 }
 
-/// Geeft een extra melding terug als iets anders liep dan normaal (b.v. een
-/// snapshot zonder werkgeheugen omdat de hypervisor dat niet kan bewaren).
+/// Returns an extra message if something went differently than normal (e.g. a
+/// snapshot without working memory because the hypervisor cannot keep it).
 fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Option<&str>) -> Result<Option<String>, String> {
     let mut note = None;
     match s.qmp(id)? {
@@ -559,16 +559,16 @@ fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Opti
             match action {
                 "create" => {
                     if !q.save_snapshot_live(name).map_err(err)? {
-                        note = Some("Snapshot gemaakt van de schijf, zonder werkgeheugen: deze computer (Windows Hypervisor Platform) kan het geheugen van een draaiende VM niet bewaren. Terugzetten start de VM dan opnieuw op vanaf die schijf.".to_string());
+                        note = Some("Snapshot made of the disk, without working memory: this computer (Windows Hypervisor Platform) cannot keep the memory of a running VM. Restoring then starts the VM again from that disk.".to_string());
                     }
                 }
                 "apply" => {
-                    // Een snapshot zonder werkgeheugen kan alleen terug als de VM uit staat.
+                    // A snapshot without working memory can only be restored when the VM is off.
                     let target_has_memory = s.store.snapshot_tree(id, &s.loc).ok()
                         .and_then(|t| t.into_iter().find(|n| n.name == name))
                         .is_none_or(|n| n.with_memory);
                     if !target_has_memory {
-                        return Err(format!("\"{name}\" bevat geen werkgeheugen en kan alleen teruggezet worden als de VM uit staat. Schakel de VM uit en zet daarna terug."));
+                        return Err(format!("\"{name}\" has no working memory and can only be restored when the VM is off. Turn the VM off and restore afterwards."));
                     }
                     // Vangnet: eerst de huidige toestand bewaren
                     let safety = yorvm_core::store::safety_snapshot_name();
@@ -576,7 +576,7 @@ fn snapshot_now(s: &AppState, id: &str, action: &str, name: &str, password: Opti
                     s.store.snapshot_event(id, "create", &safety);
                     q.load_snapshot(name).map_err(|e| {
                         if yorvm_core::qmp::is_state_blocked(&e) {
-                            "Deze computer kan een draaiende VM niet terugzetten (Windows Hypervisor Platform bewaart geen werkgeheugen). Schakel de VM uit en zet daarna terug; het vangnet is al gemaakt.".to_string()
+                            "This computer cannot restore a running VM (Windows Hypervisor Platform keeps no working memory). Turn the VM off and restore afterwards; the safety net has already been made.".to_string()
                         } else {
                             err(e)
                         }
@@ -607,7 +607,7 @@ async fn delete_vm(app: tauri::AppHandle, id: String) -> Result<(), String> {
 fn ensure_stopped(s: &AppState, id: &str) -> Result<(), String> {
     s.reap();
     if s.running.lock().unwrap().contains_key(id) {
-        return Err("stop de VM eerst".into());
+        return Err("stop the VM first".into());
     }
     Ok(())
 }
@@ -688,13 +688,13 @@ async fn import_vm(app: tauri::AppHandle, path: String, name: String) -> Result<
     .await
 }
 
-/// Gesleepte bestanden naar de uitwisselmap van de VM kopiëren.
+/// Copy dragged files to the exchange folder of the VM.
 #[tauri::command]
 async fn drop_files(app: tauri::AppHandle, id: String, paths: Vec<String>) -> Result<Vec<String>, String> {
     blocking(app, move |s| {
         let vm = s.store.get(&id).map_err(err)?;
         if !vm.exchange {
-            return Err("zet de uitwisselmap aan bij Instellingen (tabblad Beeld), met de VM uit".into());
+            return Err("turn on the exchange folder under Settings (Display tab), with the VM off".into());
         }
         let paths: Vec<std::path::PathBuf> = paths.into_iter().map(Into::into).collect();
         yorvm_core::exchange::copy_in(&s.store.vm_dir(&id), &paths).map_err(err)
@@ -702,7 +702,7 @@ async fn drop_files(app: tauri::AppHandle, id: String, paths: Vec<String>) -> Re
     .await
 }
 
-/// Teststart op een wegwerpkopie (zie `yorvm_core::teststart`).
+/// Test start on a throwaway copy (see `yorvm_core::teststart`).
 #[tauri::command]
 async fn test_start_vm(app: tauri::AppHandle, id: String) -> Result<yorvm_core::teststart::TestStart, String> {
     blocking(app, move |s| {
@@ -716,7 +716,7 @@ async fn test_start_vm(app: tauri::AppHandle, id: String) -> Result<yorvm_core::
     .await
 }
 
-/// Past een herstelrecept toe (alleen instellingen) en geeft de VM terug.
+/// Applies a repair recipe (only settings) and returns the VM.
 #[tauri::command]
 async fn apply_recipe(app: tauri::AppHandle, id: String, change: yorvm_core::teststart::RecipeChange) -> Result<VmConfig, String> {
     blocking(app, move |s| {
@@ -758,7 +758,7 @@ struct YorNetView {
     netmask: String,
     dhcp_start: String,
     status: YorNetStatus,
-    /// VM's die dit netwerk gebruiken (naam)
+    /// VMs that use this network (name)
     used_by: Vec<String>,
 }
 
@@ -800,7 +800,7 @@ async fn create_yornet(app: tauri::AppHandle, kind: YorNetKind, name: Option<Str
     .await
 }
 
-/// Netwerk wijzigen; draait het, dan krijgt de router meteen de nieuwe instellingen.
+/// Change a network; if it runs, the router gets the new settings straight away.
 #[tauri::command]
 async fn update_yornet(app: tauri::AppHandle, net: YorNet) -> Result<(), String> {
     blocking(app, move |s| {
@@ -815,7 +815,7 @@ async fn delete_yornet(app: tauri::AppHandle, id: String) -> Result<(), String> 
     blocking(app, move |s| {
     let users = net_users(s, &id);
     if !users.is_empty() {
-        return Err(format!("nog in gebruik door: {}", users.join(", ")));
+        return Err(format!("still in use by: {}", users.join(", ")));
     }
     s.nets.stop(&id);
     s.net_store.delete(&id).map_err(err)
@@ -828,7 +828,7 @@ async fn reset_yornets(app: tauri::AppHandle) -> Result<(), String> {
     blocking(app, move |s| {
     s.reap();
     if !s.running.lock().unwrap().is_empty() {
-        return Err("stop eerst alle VM's".into());
+        return Err("stop all VMs first".into());
     }
     s.nets.stop_all();
     s.net_store.reset().map_err(err)
@@ -846,10 +846,10 @@ async fn bridge_info(app: tauri::AppHandle) -> Result<devices::BridgeInfo, Strin
     .await
 }
 
-/// Status van de drivers voor Windows-VM's (virtio-win-cd).
+/// Status of the drivers for Windows VMs (virtio-win CD).
 #[tauri::command]
 fn guest_tools_status(s: State<AppState>) -> yorvm_core::guest::DownloadStatus {
-    // Nog niet klaar (b.v. eerder geen internet): opnieuw proberen, met wachttijd.
+    // Not ready yet (e.g. no internet earlier): try again, with a wait.
     s.guest_dl.ensure(s.store.root());
     s.guest_dl.status(s.store.root())
 }
@@ -868,7 +868,7 @@ struct SelftestView {
     saved: Option<String>,
 }
 
-/// Zelftest van deze computer; het rapport komt ook op het bureaublad.
+/// Self-test of this computer; the report also goes to the desktop.
 #[tauri::command]
 async fn run_selftest(app: tauri::AppHandle) -> Result<SelftestView, String> {
     let version = app.package_info().version.to_string();
@@ -880,7 +880,7 @@ async fn run_selftest(app: tauri::AppHandle) -> Result<SelftestView, String> {
     .await
 }
 
-/// Los alles op wat automatisch kan (één toestemmingsvenster van het OS).
+/// Solve everything that can be done automatically (one permission window of the OS).
 #[tauri::command]
 async fn host_fix(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup::Check>, String> {
     blocking(app, |s| {
@@ -894,14 +894,14 @@ async fn host_fix(app: tauri::AppHandle) -> Result<Vec<yorvm_core::hostsetup::Ch
 
 #[derive(Serialize)]
 struct PciView {
-    /// Alleen een Linux-host kan PCI-apparaten doorgeven.
+    /// Only a Linux host can pass on PCI devices.
     available: bool,
     iommu: bool,
     devices: Vec<yorvm_core::pci::HostPciDevice>,
     help: &'static str,
 }
 
-/// PCI-apparaten van de host (Linux), met per apparaat of het klaar is.
+/// PCI devices of the host (Linux), with per device whether it is ready.
 #[tauri::command]
 async fn host_pci(app: tauri::AppHandle) -> Result<PciView, String> {
     blocking(app, |s| {
@@ -917,7 +917,7 @@ async fn host_pci(app: tauri::AppHandle) -> Result<PciView, String> {
     .await
 }
 
-/// Commando's om een apparaat aan vfio-pci te koppelen (de gebruiker voert ze zelf uit).
+/// Commands to bind a device to vfio-pci (the user runs them themselves).
 #[tauri::command]
 fn pci_bind_commands(address: String) -> Result<String, String> {
     if !yorvm_core::pci::valid_address(&address) {
@@ -937,14 +937,14 @@ async fn host_usb(app: tauri::AppHandle) -> Result<UsbView, String> {
     blocking(app, |s| Ok(UsbView { devices: devices::usb_devices(), help: devices::usb_help(s.host.os) })).await
 }
 
-/// USB-apparaat nu aan een draaiende VM geven (of terugnemen).
+/// Give a USB device to a running VM now (or take it back).
 /// Windows: via UsbDk + usbredirect (x64) of usbipd-win + de eigen USB/IP-brug
-/// (ARM64); het apparaat wordt uitgeleend en komt daarna vanzelf terug.
+/// (ARM64); the device is lent and comes back by itself afterwards.
 /// Elders via QEMU's usb-host.
 #[tauri::command]
 async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id: u16, attach: bool) -> Result<(), String> {
     blocking(app, move |s| {
-        let mut q = s.qmp(&id)?.ok_or("VM draait niet")?;
+        let mut q = s.qmp(&id)?.ok_or("VM is not running")?;
         let dev = yorvm_core::vm::UsbDevice { vendor_id, product_id, name: String::new() };
         let mode = s.running.lock().unwrap().get(&id).and_then(|r| r.info.usb_mode.clone());
         let backend = match mode.as_deref() {
@@ -953,7 +953,7 @@ async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id:
             _ => None,
         };
         let redir = backend.is_some();
-        // macOS: USB-sticks als schijf (macOS houdt opslag anders zelf vast)
+        // macOS: USB sticks as disk (macOS otherwise keeps storage to itself)
         use yorvm_core::macusb;
         if attach {
             if let Some(disk) = macusb::disk_for(&dev) {
@@ -1015,7 +1015,7 @@ async fn usb_live(app: tauri::AppHandle, id: String, vendor_id: u16, product_id:
             }
             Ok(())
         } else {
-            // Eerst de uitlening stoppen: Windows krijgt het apparaat dan terug.
+            // First stop the loan: Windows then gets the device back.
             if let Some(mut l) = s.running.lock().unwrap().get_mut(&id).and_then(|r| r.usb_redirs.remove(&dev.qemu_id())) {
                 l.stop();
             }
@@ -1051,7 +1051,7 @@ impl yorvm_core::restapi::ApiBackend for AppApi {
     fn get(&self, id: &str) -> Result<serde_json::Value, ApiError> {
         let s = self.0.state::<AppState>();
         s.reap();
-        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM not found".into()))?;
         let rt = s.running.lock().unwrap().get(id).map(|r| r.info.clone());
         let mut v = serde_json::to_value(&vm).map_err(|e| ApiError::Bad(err(e)))?;
         v["running"] = rt.is_some().into();
@@ -1063,18 +1063,18 @@ impl yorvm_core::restapi::ApiBackend for AppApi {
 
     fn action(&self, id: &str, action: &str, body: &serde_json::Value) -> Result<serde_json::Value, ApiError> {
         let s = self.0.state::<AppState>();
-        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM not found".into()))?;
         let bad = ApiError::Bad;
         match action {
             "start" => {
                 if vm.encrypted {
-                    return Err(bad("een versleutelde VM start niet via de API; start hem in de app".into()));
+                    return Err(bad("an encrypted VM does not start via the API; start it in the app".into()));
                 }
                 let mode = if body["headless"].as_bool().unwrap_or(false) { DisplayMode::Headless } else { DisplayMode::InApp };
                 start_now(&s, id, body["boot_iso"].as_bool().unwrap_or(false), mode, None).map_err(bad)?;
             }
             "stop" | "force-stop" | "pause" | "resume" => {
-                let mut q = s.qmp(id).map_err(bad)?.ok_or_else(|| ApiError::Bad("VM draait niet".into()))?;
+                let mut q = s.qmp(id).map_err(bad)?.ok_or_else(|| ApiError::Bad("VM is not running".into()))?;
                 match action {
                     "stop" => q.powerdown(),
                     "force-stop" => q.quit(),
@@ -1091,7 +1091,7 @@ impl yorvm_core::restapi::ApiBackend for AppApi {
 
     fn snapshots(&self, id: &str) -> Result<serde_json::Value, ApiError> {
         let s = self.0.state::<AppState>();
-        s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        s.store.get(id).map_err(|_| ApiError::NotFound("VM not found".into()))?;
         let names = s.store.list_snapshots(id, &s.loc).map_err(|e| ApiError::Bad(err(e)))?;
         Ok(serde_json::json!(names))
     }
@@ -1100,15 +1100,15 @@ impl yorvm_core::restapi::ApiBackend for AppApi {
         let s = self.0.state::<AppState>();
         s.reap();
         let vnc = s.running.lock().unwrap().get(id).and_then(|r| r.info.vnc.clone());
-        let vnc = vnc.ok_or_else(|| ApiError::NotFound("VM draait niet in de app".into()))?;
+        let vnc = vnc.ok_or_else(|| ApiError::NotFound("VM is not running in the app".into()))?;
         serde_json::to_value(&vnc).map_err(|e| ApiError::Bad(err(e)))
     }
 
     fn snapshot(&self, id: &str, action: &str, name: &str) -> Result<serde_json::Value, ApiError> {
         let s = self.0.state::<AppState>();
-        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM niet gevonden".into()))?;
+        let vm = s.store.get(id).map_err(|_| ApiError::NotFound("VM not found".into()))?;
         if vm.encrypted {
-            return Err(ApiError::Bad("een versleutelde VM heeft een wachtwoord nodig; gebruik de app".into()));
+            return Err(ApiError::Bad("an encrypted VM needs a password; use the app".into()));
         }
         snapshot_now(&s, id, action, name, None).map_err(ApiError::Bad)?;
         Ok(serde_json::json!({ "ok": true }))
@@ -1132,7 +1132,7 @@ fn api_view(s: &AppState) -> Result<ApiView, String> {
     Ok(ApiView { enabled: c.enabled, running, port: c.port, url: format!("http://127.0.0.1:{}/v1", c.port), token: c.token })
 }
 
-/// Zet de API aan of uit volgens het configuratiebestand.
+/// Turn the API on or off according to the configuration file.
 fn apply_api(app: &tauri::AppHandle) -> Result<(), String> {
     let s = app.state::<AppState>();
     let c = yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?;
@@ -1163,7 +1163,7 @@ async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<A
         c.save(s.store.root()).map_err(err)?;
         let result = apply_api(&handle);
         if result.is_err() {
-            // Poort bezet o.i.d.: terug naar uit, zodat de schakelaar de waarheid zegt.
+            // Port in use or similar: back to off, so that the switch tells the truth.
             c.enabled = false;
             let _ = c.save(s.store.root());
         }
@@ -1173,10 +1173,10 @@ async fn set_api(app: tauri::AppHandle, enabled: bool, rotate: bool) -> Result<A
     .await
 }
 
-/// YorVM sluiten na bevestiging (draaiende VM's worden gestopt).
-/// Alle draaiende VM's stoppen voor het sluiten van YorVM. Netjes = de
-/// aan-uitknop indrukken (het besturingssysteem sluit zelf af); hard = het
-/// QEMU-proces meteen beeindigen. Geeft terug hoeveel VM's nog draaien.
+/// Close YorVM after confirmation (running VMs are stopped).
+/// Stop all running VMs before closing YorVM. Gracefully = press the
+/// power button (the operating system shuts itself down); hard = the
+/// QEMU process ends straight away. Returns how many VMs are still running.
 #[tauri::command]
 async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
     blocking(app, move |s| {
@@ -1201,10 +1201,10 @@ async fn stop_all(app: tauri::AppHandle, force: bool) -> Result<usize, String> {
     .await
 }
 
-/// Seamless (hele VM): het venster `target` precies over het werkgebied leggen
-/// van het scherm waarop `source` (het hoofdvenster) staat, in fysieke pixels.
-/// Geeft de maat in logische pixels terug (die krijgt de VM). Rekenen in de
-/// webpagina ging mis met twee schermen met een andere schaal (F53).
+/// Seamless (whole VM): place the window `target` exactly over the work area
+/// of the screen on which `source` (the main window) stands, in physical pixels.
+/// Returns the size in logical pixels (the VM gets that). Calculating in the
+/// web page went wrong with two screens with a different scale (F53).
 #[tauri::command]
 fn seamless_cover(app: tauri::AppHandle, source: String, target: String) -> Option<(u32, u32)> {
     let src = app.get_webview_window(&source)?;
@@ -1217,10 +1217,10 @@ fn seamless_cover(app: tauri::AppHandle, source: String, target: String) -> Opti
     Some(((area.size.width as f64 / scale).floor() as u32, (area.size.height as f64 / scale).floor() as u32))
 }
 
-/// Venster lostrekken: het nieuwe venster (`w` x `h` logische pixels) ergens
-/// neerzetten waar YorVM niet staat: eerst een ander scherm, dan naast YorVM.
-/// Geeft `false` als er geen vrije plek is (het staat dan midden op het scherm
-/// van YorVM en de app minimaliseert zichzelf).
+/// Tear off a window: place the new window (`w` x `h` logical pixels) somewhere
+/// where YorVM is not: first another screen, then next to YorVM.
+/// Returns `false` if there is no free place (it then stands in the middle of the screen
+/// of YorVM and the app minimises itself).
 #[tauri::command]
 fn seamless_place(app: tauri::AppHandle, source: String, target: String, w: f64, h: f64) -> bool {
     let (Some(src), Some(dst)) = (app.get_webview_window(&source), app.get_webview_window(&target)) else { return false };
@@ -1242,12 +1242,12 @@ fn seamless_place(app: tauri::AppHandle, source: String, target: String, w: f64,
         let a = m.work_area();
         center.0 >= a.position.x && center.0 < a.position.x + a.size.width as i32 && center.1 >= a.position.y && center.1 < a.position.y + a.size.height as i32
     };
-    // 1. Een scherm waar YorVM niet op staat.
+    // 1. A screen where YorVM does not stand.
     if let Some(m) = mons.iter().find(|m| !on(m)) {
         put(m, None);
         return true;
     }
-    // 2. Naast YorVM op hetzelfde scherm.
+    // 2. Next to YorVM on the same screen.
     if let Some(m) = mons.iter().find(|m| on(m)).or(mons.first()) {
         let a = m.work_area();
         let pw = (w * m.scale_factor()).round() as i32;
@@ -1265,11 +1265,11 @@ fn seamless_place(app: tauri::AppHandle, source: String, target: String, w: f64,
     false
 }
 
-/// Seamless: het venster uitsnijden in de vorm van de vensters van de VM
-/// (rechthoeken x, y, breedte, hoogte in logische pixels tegenover het venster).
-/// Buiten die vorm bestaat het venster niet: geen beeld en geen muis. Geeft
-/// `false` waar dit niet kan (nu alleen Windows); de app valt dan terug op een
-/// venster per VM-venster.
+/// Seamless: cut the window out in the shape of the windows of the VM
+/// (rectangles x, y, width, height in logical pixels relative to the window).
+/// Outside that shape the window does not exist: no image and no mouse. Returns
+/// `false` where this is not possible (now only Windows); the app then falls back to a
+/// window per VM window.
 #[tauri::command]
 fn set_window_region(app: tauri::AppHandle, label: String, rects: Vec<[i32; 4]>) -> bool {
     let Some(w) = app.get_webview_window(&label) else { return false };
@@ -1308,7 +1308,7 @@ mod winregion {
             if up { f.ceil() as i32 } else { f.floor() as i32 }
         };
         unsafe {
-            // Leeg begin; zonder vensters is het hele venster onzichtbaar.
+            // Empty start; without windows the whole window is invisible.
             let total = CreateRectRgn(0, 0, 0, 0);
             if total.is_null() {
                 return false;
@@ -1320,7 +1320,7 @@ mod winregion {
                     DeleteObject(one);
                 }
             }
-            // Na SetWindowRgn is de regio van Windows: niet zelf vrijgeven.
+            // After SetWindowRgn the region belongs to Windows: do not release it yourself.
             if SetWindowRgn(hwnd as *mut c_void, total, 1) == 0 {
                 DeleteObject(total);
                 return false;
@@ -1330,13 +1330,13 @@ mod winregion {
     }
 }
 
-/// Sluiten geannuleerd: VM's mogen weer starten.
+/// Closing cancelled: VMs may start again.
 #[tauri::command]
 fn cancel_quit(app: tauri::AppHandle) {
     app.state::<AppState>().closing.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Hoeveel VM's draaien er nog (voor het wachten bij het sluiten).
+/// How many VMs are still running (for the wait when closing).
 #[tauri::command]
 async fn running_count(app: tauri::AppHandle) -> Result<usize, String> {
     blocking(app, move |s| {
@@ -1354,7 +1354,7 @@ fn quit_app(app: tauri::AppHandle) {
 
 // ---------- Terminal (SSH) ----------
 
-/// Opent een terminal op deze computer met SSH naar de VM. Geeft de poort op
+/// Opens a terminal on this computer with SSH to the VM. Returns the port on
 /// de host terug.
 #[tauri::command]
 async fn open_ssh(app: tauri::AppHandle, id: String, user: String) -> Result<u16, String> {
@@ -1365,19 +1365,19 @@ async fn open_ssh(app: tauri::AppHandle, id: String, user: String) -> Result<u16
         }
         let vm = s.store.get(&id).map_err(err)?;
         s.reap();
-        let info = s.running.lock().unwrap().get(&id).map(|r| r.info.clone()).ok_or("start de VM eerst")?;
+        let info = s.running.lock().unwrap().get(&id).map(|r| r.info.clone()).ok_or("start the VM first")?;
         if vm.network != NetMode::Nat {
-            return Err("Terminal (SSH) werkt met een NAT-netwerkkaart als eerste kaart. Bij YorNet of bridged: ssh naar het IP-adres van de VM.".into());
+            return Err("Terminal (SSH) works with a NAT network card as the first card. With YorNet or bridged: ssh to the IP address of the VM.".into());
         }
-        // Eigen port forwarding naar 22 heeft voorrang; anders de poort die YorVM
-        // bij het starten al klaarzette (geen QMP nodig, dus nooit wachten).
+        // Own port forwarding to 22 takes precedence; otherwise the port that YorVM
+        // already set up at start (no QMP needed, so never wait).
         let port = vm
             .port_forwards
             .iter()
             .find(|p| p.guest_port == 22 && p.protocol == Protocol::Tcp)
             .map(|p| p.host_port)
             .or(info.ssh_port)
-            .ok_or("herstart de VM een keer: deze start heeft nog geen doorgang naar SSH")?;
+            .ok_or("restart the VM once: this start has no passage to SSH yet")?;
         let args = yorvm_core::sshterm::ssh_args(port, &user, &id).map_err(err)?;
         yorvm_core::sshterm::open(s.host.os, &args, &format!("{} (SSH)", vm.name)).map_err(err)?;
         Ok(port)
@@ -1387,8 +1387,8 @@ async fn open_ssh(app: tauri::AppHandle, id: String, user: String) -> Result<u16
 
 // ---------- Seamless ----------
 
-/// Vensters van de VM (van de agent in de guest). `active` is false zolang er
-/// geen agent draait.
+/// Windows of the VM (from the agent in the guest). `active` is false as long as there
+/// is no agent running.
 #[tauri::command]
 async fn seamless_state(app: tauri::AppHandle, id: String) -> Result<yorvm_core::seamless::State, String> {
     blocking(app, move |s| {
@@ -1398,15 +1398,15 @@ async fn seamless_state(app: tauri::AppHandle, id: String) -> Result<yorvm_core:
     .await
 }
 
-/// Wat een extra scherm toont (uitbreiden, dupliceren, uit). Wordt bewaard en
-/// meteen naar de agent in de VM gestuurd als die draait.
+/// What an extra screen shows (extend, duplicate, off). Is kept and
+/// sent straight to the agent in the VM if it runs.
 #[tauri::command]
 async fn set_screen_mode(app: tauri::AppHandle, id: String, screen: u8, mode: yorvm_core::vm::ScreenMode) -> Result<VmConfig, String> {
     blocking(app, move |s| {
         let mut vm = s.store.get(&id).map_err(err)?;
-        let idx = screen.checked_sub(2).ok_or("scherm 1 is altijd het hoofdscherm")? as usize;
+        let idx = screen.checked_sub(2).ok_or("screen 1 is always the main screen")? as usize;
         if idx + 1 >= vm.effective_screens() as usize {
-            return Err("dat scherm bestaat niet in deze VM".into());
+            return Err("that screen does not exist in this VM".into());
         }
         vm.screen_modes = vm.screen_layout();
         vm.screen_modes[idx] = mode;
@@ -1445,7 +1445,7 @@ struct GatewayView {
     bind: String,
     port: u16,
     fingerprint: String,
-    /// Koppelcode voor een andere computer (alleen als de gateway draait).
+    /// Pairing code for another computer (only if the gateway runs).
     code: Option<String>,
 }
 
@@ -1476,16 +1476,16 @@ async fn get_gateway(app: tauri::AppHandle) -> Result<GatewayView, String> {
 }
 
 /// Toegang op afstand aan/uit. Vraagt de REST-API (zelfde token). `rotate`
-/// maakt een nieuw certificaat: oude koppelcodes werken dan niet meer.
+/// makes a new certificate: old pairing codes then no longer work.
 #[tauri::command]
 async fn set_gateway(app: tauri::AppHandle, enabled: bool, bind: String, port: u16, rotate: bool) -> Result<GatewayView, String> {
     let handle = app.clone();
     blocking(app, move |s| {
         if enabled && !yorvm_core::restapi::ApiConfig::load(s.store.root()).map_err(err)?.enabled {
-            return Err("zet eerst de REST-API aan; toegang op afstand gebruikt hetzelfde token".into());
+            return Err("turn on the REST API first; remote access uses the same token".into());
         }
         if bind.parse::<std::net::IpAddr>().is_err() || port == 0 {
-            return Err("geef een geldig IP-adres en een poort".into());
+            return Err("give a valid IP address and a port".into());
         }
         let mut c = yorvm_core::remote::GatewayConfig::load(s.store.root()).map_err(err)?;
         c.enabled = enabled;
@@ -1514,7 +1514,7 @@ struct RemoteView {
 }
 
 fn find_remote(s: &AppState, name: &str) -> Result<yorvm_core::remote::RemoteHost, String> {
-    yorvm_core::remote::load_remotes(s.store.root()).into_iter().find(|r| r.name == name).ok_or_else(|| "externe computer niet gevonden".into())
+    yorvm_core::remote::load_remotes(s.store.root()).into_iter().find(|r| r.name == name).ok_or_else(|| "remote computer not found".into())
 }
 
 #[tauri::command]
@@ -1525,7 +1525,7 @@ async fn remotes_list(app: tauri::AppHandle) -> Result<Vec<RemoteView>, String> 
     .await
 }
 
-/// Koppelen met een koppelcode; test meteen de verbinding.
+/// Pair with a pairing code; tests the connection straight away.
 #[tauri::command]
 async fn remote_add(app: tauri::AppHandle, code: String, name: String) -> Result<(), String> {
     blocking(app, move |s| {
@@ -1553,7 +1553,7 @@ async fn remote_remove(app: tauri::AppHandle, name: String) -> Result<(), String
     .await
 }
 
-/// Een API-aanroep naar een externe computer (lijst, start, stop, ...).
+/// An API call to a remote computer (list, start, stop, ...).
 #[tauri::command]
 async fn remote_call(app: tauri::AppHandle, name: String, method: String, path: String) -> Result<serde_json::Value, String> {
     blocking(app, move |s| {
@@ -1561,7 +1561,7 @@ async fn remote_call(app: tauri::AppHandle, name: String, method: String, path: 
         let body: &[u8] = if method == "POST" { b"{}" } else { b"" };
         let (status, v) = yorvm_core::remote::api_request(&r, &method, &path, body).map_err(err)?;
         if status != 200 {
-            return Err(v["error"].as_str().unwrap_or("fout van de externe computer").to_string());
+            return Err(v["error"].as_str().unwrap_or("error from the remote computer").to_string());
         }
         Ok(v)
     })
@@ -1571,21 +1571,21 @@ async fn remote_call(app: tauri::AppHandle, name: String, method: String, path: 
 #[derive(Serialize)]
 struct RemoteScreen {
     password: String,
-    /// Lokale poorten (127.0.0.1) die naar de schermen van de VM lopen.
+    /// Local ports (127.0.0.1) that run to the screens of the VM.
     ports: Vec<u16>,
 }
 
-/// Tunnels openen naar de schermen van een VM op een externe computer.
+/// Open tunnels to the screens of a VM on a remote computer.
 #[tauri::command]
 async fn remote_screen(app: tauri::AppHandle, name: String, id: String) -> Result<RemoteScreen, String> {
     blocking(app, move |s| {
         let r = find_remote(s, &name)?;
         if !id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
-            return Err("ongeldige VM".into());
+            return Err("invalid VM".into());
         }
         let (status, v) = yorvm_core::remote::api_request(&r, "GET", &format!("/v1/vms/{id}/screen"), b"").map_err(err)?;
         if status != 200 {
-            return Err(v["error"].as_str().unwrap_or("geen scherm").to_string());
+            return Err(v["error"].as_str().unwrap_or("no screen").to_string());
         }
         let password = v["password"].as_str().unwrap_or_default().to_string();
         let mut remote_ports: Vec<u16> = vec![v["ws_port"].as_u64().unwrap_or(0) as u16];
@@ -1601,7 +1601,7 @@ async fn remote_screen(app: tauri::AppHandle, name: String, id: String) -> Resul
     .await
 }
 
-// ---------- Updates van YorVM zelf ----------
+// ---------- Updates of YorVM itself ----------
 
 #[derive(Serialize)]
 struct UpdateView {
@@ -1616,7 +1616,7 @@ async fn check_update(app: tauri::AppHandle) -> Result<Option<UpdateView>, Strin
     Ok(update.map(|u| UpdateView { version: u.version.clone(), notes: u.body.clone() }))
 }
 
-/// Download, controleer de handtekening, installeer en herstart.
+/// Download, check the signature, install and restart.
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -1624,15 +1624,15 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
         let s = app.state::<AppState>();
         s.reap();
         if !s.running.lock().unwrap().is_empty() {
-            return Err("stop eerst alle VM's; de update herstart YorVM".into());
+            return Err("stop all VMs first; the update restarts YorVM".into());
         }
     }
-    let update = app.updater().map_err(err)?.check().await.map_err(err)?.ok_or("geen update beschikbaar")?;
+    let update = app.updater().map_err(err)?.check().await.map_err(err)?.ok_or("no update available")?;
     update.download_and_install(|_, _| {}, || {}).await.map_err(err)?;
     app.restart();
 }
 
-/// Grootte en gemaximaliseerd van het hoofdvenster, bewaard in `window.json`.
+/// Size and maximised state of the main window, kept in `window.json`.
 #[derive(Serialize, serde::Deserialize, Default)]
 struct WindowState {
     max: bool,
@@ -1645,7 +1645,7 @@ fn window_state_path(app: &tauri::AppHandle) -> std::path::PathBuf {
 }
 
 /// Vorige grootte herstellen en pas dan tonen: zo ziet de webview meteen de
-/// juiste maat (achteraf maximaliseren liet soms een lege strook bovenaan).
+/// right size (maximising afterwards sometimes left an empty strip at the top).
 fn restore_window(app: &tauri::AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     let st: WindowState = std::fs::read(window_state_path(app))
@@ -1682,7 +1682,7 @@ fn save_window(window: &tauri::Window) {
 }
 
 fn main() {
-    let store = Store::default_location().expect("kan data-map niet aanmaken");
+    let store = Store::default_location().expect("cannot create the data folder");
     let state = AppState {
         host: HostInfo::detect(),
         loc: qemu::QemuLocator::default(),
@@ -1702,15 +1702,15 @@ fn main() {
         starting: std::sync::atomic::AtomicUsize::new(0),
         closing: std::sync::atomic::AtomicBool::new(false),
     };
-    // Heeft iemand al een Windows-VM, haal de drivers dan alvast op.
+    // Does anyone already have a Windows VM, then fetch the drivers already.
     if state.store.list().unwrap_or_default().iter().any(|v| v.windows_guest) {
         state.guest_dl.ensure(state.store.root());
     }
     let app = tauri::Builder::default()
-        // Moet als eerste plugin: een tweede start van YorVM brengt het
-        // bestaande venster naar voren in plaats van een extra proces.
+        // Must be the first plugin: a second start of YorVM brings the
+        // existing window to the front instead of an extra process.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Altijd het hoofdvenster, niet een los scherm- of seamless-venster.
+            // Always the main window, not a loose screen or seamless window.
             if let Some(w) = app.get_webview_window("main").or_else(|| app.webview_windows().into_values().next()) {
                 let _ = w.unminimize();
                 let _ = w.show();
@@ -1718,10 +1718,10 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        // Sluiten terwijl een VM draait: niet sluiten, maar de app eerst alle
-        // VM's laten afsluiten; pas als alles gestopt is gaat YorVM dicht.
+        // Closing while a VM runs: do not close, but first let the app
+        // shut down all VMs; only when everything has stopped does YorVM close.
         .setup(|app| {
-            // Grootste scherm (in logische pixels) doorgeven aan de kern.
+            // Pass the largest screen (in logical pixels) to the core.
             if let Ok(mons) = app.handle().available_monitors() {
                 let (mut w, mut h) = (0u32, 0u32);
                 for m in mons {
@@ -1763,30 +1763,30 @@ fn main() {
             run_selftest, get_api, set_api, get_gateway, set_gateway, remotes_list, remote_add, remote_remove, remote_call, remote_screen, seamless_state, set_window_region, seamless_cover, seamless_place, set_screen_mode, open_ssh, stop_all, cancel_quit, running_count, quit_app
         ])
         .build(tauri::generate_context!())
-        .expect("YorVM kon niet starten");
+        .expect("YorVM could not start");
 
-    // De API start alleen als de gebruiker hem heeft aangezet.
+    // The API only starts if the user turned it on.
     let _ = apply_api(app.handle());
     let _ = apply_gateway(app.handle());
 
     app.run(|handle, event| {
-        // Bij afsluiten van YorVM: draaiende VM's hard stoppen, zodat er geen
+        // When closing YorVM: force-stop running VMs, so that no
         // onzichtbare QEMU-processen achterblijven.
         if let tauri::RunEvent::Exit = event {
             let s = handle.state::<AppState>();
             // Nooit eindeloos wachten: anders blijft YorVM onzichtbaar draaien en
-            // gaat de app niet meer open (een tweede start brengt alleen het
-            // oude, onzichtbare proces naar voren).
+            // the app no longer opens (a second start only brings the
+            // old, invisible process to the front).
             let vms: Vec<_> = s.running.lock().unwrap().drain().collect();
             let held: Vec<_> = {
                 let mut pool = s.qmp_pool.lock().unwrap();
                 vms.iter().map(|(id, _)| pool.remove(id).and_then(|slot| slot.conn)).collect()
             };
             for ((_, mut vm), conn) in vms.into_iter().zip(held) {
-                // De vaste verbinding hergebruiken (QEMU neemt maar een client aan),
-                // anders kort proberen; lukt dat niet, dan hard stoppen.
-                // `quit` is net als kill een harde stop; zonder open verbinding
-                // meteen kill (een nieuwe QMP-verbinding kan lang wachten).
+                // Reuse the fixed connection (QEMU accepts only one client),
+                // otherwise try briefly; if that fails, force stop.
+                // `quit` is like kill a hard stop; without an open connection
+                // kill straight away (a new QMP connection can wait a long time).
                 match conn {
                     Some(mut q) => { let _ = q.quit(); }
                     None => { let _ = vm.qemu.kill(); }
