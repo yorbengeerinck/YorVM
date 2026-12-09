@@ -1,20 +1,20 @@
 #!/bin/sh
-# YorVM-agent voor Linux-guests. Twee taken over de virtio-poort van YorVM:
-# 1. Schermindeling: YorVM stuurt {"layout":["extend","mirror","off"]} (scherm 2,
-#    3, 4). De agent zet de monitors van de VM zo, zoals bij een echte pc:
-#    eigen bureaublad (uitbreiden), hetzelfde als scherm 1 (dupliceren) of uit.
-#    X11 via xrandr, GNOME op Wayland via gdctl.
-# 2. Seamless (alleen X11): elke 0,2 s een regel JSON met de zichtbare vensters.
+# YorVM agent for Linux guests. Two jobs over the virtio port of YorVM:
+# 1. Screen layout: YorVM sends {"layout":["extend","mirror","off"]} (screen 2,
+#    3, 4). The agent sets the monitors of the VM like a real PC:
+#    own desktop (extend), same as screen 1 (duplicate) or off.
+#    X11 via xrandr, GNOME on Wayland via gdctl.
+# 2. Seamless (X11 only): every 0.2 s a line of JSON with the visible windows.
 port=${YORVM_SEAMLESS_PORT:-/dev/virtio-ports/org.yorvm.seamless.0}
 
 esc() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g' | cut -c1-200; }
 num() { echo "$1" | sed -n "s/.*$2: *\([-0-9]*\).*/\1/p" | head -n 1; }
 
-# Namen van de uitgangen van de virtuele grafische kaart, in volgorde (Virtual-1, ...).
+# Names of the outputs of the virtual graphics card, in order (Virtual-1, ...).
 outputs_x11() { xrandr --query 2>/dev/null | awk '$2 == "connected" { print $1 }' | sort -V; }
 outputs_gnome() { gdctl show 2>/dev/null | sed -n 's/^[^A-Za-z]*Monitor \([^ ]*\).*/\1/p' | sort -V | uniq; }
 
-# Indeling toepassen. $1 = de modi voor scherm 2..n, gescheiden door spaties.
+# Apply the layout.  = the modes for screens 2..n, separated by spaces.
 apply_layout() {
   modes=$1
   if [ -n "$DISPLAY" ] && command -v xrandr >/dev/null 2>&1 && [ -z "$WAYLAND_DISPLAY" ]; then
@@ -34,8 +34,8 @@ apply_layout() {
   elif command -v gdctl >/dev/null 2>&1; then
     set -- $(outputs_gnome)
     first=$1; shift
-    # Scherm 1 plus de gedupliceerde schermen vormen samen het eerste logische
-    # scherm; elk uitgebreid scherm komt rechts van het vorige.
+    # Screen 1 plus the duplicated screens together form the first logical
+    # screen; each extended screen goes to the right of the previous one.
     main="--logical-monitor --primary --monitor $first"
     rest=""; prev=$first; i=0
     for out in "$@"; do
@@ -52,7 +52,7 @@ apply_layout() {
   fi
 }
 
-# Regels van YorVM lezen (draait naast de seamless-lus, op dezelfde open poort).
+# Read lines from YorVM (runs next to the seamless loop, on the same open port).
 reader() {
   while IFS= read -r line; do
     case "$line" in
@@ -65,7 +65,7 @@ reader() {
 }
 
 while [ ! -w "$port" ]; do sleep 5; done
-# Eén keer openen voor lezen en schrijven: een virtio-poort laat maar één opener toe.
+# Open once for reading and writing: a virtio port allows only one opener.
 exec 3<>"$port"
 reader <&3 &
 
@@ -85,7 +85,7 @@ while :; do
       x=$(num "$geo" "Absolute upper-left X"); y=$(num "$geo" "Absolute upper-left Y")
       w=$(num "$geo" "Width"); h=$(num "$geo" "Height")
       [ -n "$x" ] && [ -n "$y" ] && [ "${w:-0}" -ge 2 ] && [ "${h:-0}" -ge 2 ] || continue
-      # Rand en titelbalk van de vensterbeheerder erbij (anders valt de titelbalk weg).
+      # Add the border and title bar of the window manager (otherwise the title bar is lost).
       ext=$(xprop -id "$id" _NET_FRAME_EXTENTS 2>/dev/null | sed -n 's/.*= //p' | tr -d ' ')
       if [ -n "$ext" ]; then
         l=${ext%%,*}; r=${ext#*,}; t=${r#*,}; b=${t#*,}; r=${r%%,*}; t=${t%%,*}

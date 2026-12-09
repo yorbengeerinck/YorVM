@@ -1,9 +1,9 @@
 #!/bin/sh
-# YorVM: gedeelde mappen koppelen onder /mnt/<naam>. Draait bij elke start
+# YorVM: mount shared folders under /mnt/<name>. Runs at every start
 # (systemd: yorvm-shares.service).
-#  1. virtio-9p (snelst): als de computer onder Linux of macOS draait
-#  2. WebDAV: als de computer onder Windows draait (daar bestaat 9p niet);
-#     de lijst staat op het YorVM-station (label YORVMTOOLS)
+#  1. virtio-9p (fastest): if the computer runs Linux or macOS
+#  2. WebDAV: if the computer runs Windows (9p does not exist there);
+#     the list is on the YorVM station (label YORVMTOOLS)
 found=0
 for t in /sys/bus/virtio/drivers/9pnet_virtio/virtio*/mount_tag; do
   [ -f "$t" ] || continue
@@ -21,7 +21,7 @@ command -v mount.davfs >/dev/null 2>&1 || exit 0
 mkdir -p /run/yorvm-tools
 mountpoint -q /run/yorvm-tools || mount -o ro "$dev" /run/yorvm-tools || exit 0
 [ -f /run/yorvm-tools/shares.txt ] || exit 0
-# Geen wachtwoord vragen (de link bevat al een geheim token).
+# Do not ask for a password (the link already contains a secret token).
 grep -q '^ask_auth' /etc/davfs2/davfs2.conf 2>/dev/null || echo 'ask_auth 0' >> /etc/davfs2/davfs2.conf
 user=$(getent passwd 1000 | cut -d: -f1)
 while read -r name url; do

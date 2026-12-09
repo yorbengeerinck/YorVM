@@ -3,7 +3,7 @@ set -eu
 src="$1"; ifname="$2"
 dir="/Library/Application Support/YorVM"
 mkdir -p "$dir" /var/run/yorvm
-# Binary naar een plek die alleen root kan wijzigen (draait als root).
+# Binary to a place only root can change (runs as root).
 install -o root -g wheel -m 755 "$src" "$dir/socket_vmnet"
 label="app.yorvm.vmnet.$ifname"
 plist="/Library/LaunchDaemons/$label.plist"
