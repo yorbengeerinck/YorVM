@@ -1,4 +1,4 @@
-//! Schijfbewerkingen via qemu-img: info, converteren, vergroten, controleren.
+//! Disk operations via qemu-img: info, convert, enlarge, check.
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::qemu::{background_cmd, qesc, QemuLocator};
 use crate::{Error, Result};
 
-/// Formaten waarnaar je een VM-schijf kunt exporteren.
+/// Formats you can export a VM disk to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ExportFormat {
@@ -17,11 +17,11 @@ pub enum ExportFormat {
     Vdi,
     /// Hyper-V (modern)
     Vhdx,
-    /// Hyper-V (oud), Azure, Virtual PC
+    /// Hyper-V (old), Azure, Virtual PC
     Vhd,
     /// QEMU/KVM, Proxmox, UTM
     Qcow2,
-    /// Ruwe image (dd, USB-stick)
+    /// Raw image (dd, USB stick)
     Raw,
 }
 
@@ -59,15 +59,15 @@ pub struct DiskInfo {
 #[derive(Debug, Clone, Serialize)]
 pub struct SnapshotInfo {
     pub name: String,
-    /// Unix-tijd van het moment van de snapshot
+    /// Unix time of the moment of the snapshot
     pub date: u64,
-    /// Bevat ook het geheugen (live snapshot van een draaiende VM)
+    /// Also contains the memory (live snapshot of a running VM)
     pub with_memory: bool,
 }
 
-/// Wachtwoord van een versleutelde schijf, tijdelijk in een bestand dat alleen
-/// de eigenaar kan lezen. Zo staat het nooit op de opdrachtregel (zichtbaar
-/// voor andere programma's). Het bestand wordt gewist zodra dit object weg is.
+/// Password of an encrypted disk, temporarily in a file that only the owner
+/// can read. That way it never ends up on the command line (visible to other
+/// programs). The file is deleted as soon as this object is gone.
 pub struct KeyFile {
     path: PathBuf,
 }
@@ -75,7 +75,7 @@ pub struct KeyFile {
 impl KeyFile {
     pub fn new(dir: &Path, password: &str) -> Result<KeyFile> {
         if password.is_empty() {
-            return Err(Error::Invalid("wachtwoord mag niet leeg zijn".into()));
+            return Err(Error::Invalid("password must not be empty".into()));
         }
         std::fs::create_dir_all(dir)?;
         let path = dir.join(format!(".key-{}", crate::share::new_token()));
@@ -106,7 +106,7 @@ impl Drop for KeyFile {
     }
 }
 
-/// Argumenten om een (mogelijk versleutelde) qcow2 te openen in qemu-img.
+/// Arguments to open a (possibly encrypted) qcow2 in qemu-img.
 fn target(path: &Path, key: Option<&KeyFile>) -> Vec<std::ffi::OsString> {
     match key {
         None => vec![path.into()],
@@ -119,9 +119,9 @@ fn target(path: &Path, key: Option<&KeyFile>) -> Vec<std::ffi::OsString> {
     }
 }
 
-/// Onderdelen voor een versleutelde uitvoer bij `convert`/`create`.
-/// Het openen kost bewust ~2 s rekenwerk (LUKS-standaard), wat raden van
-/// wachtwoorden extreem traag maakt. In unit-tests korter, anders duren die minuten.
+/// Parts for an encrypted output with `convert`/`create`.
+/// Opening deliberately costs ~2 s of computation (LUKS standard), which makes
+/// guessing passwords extremely slow. Shorter in unit tests, otherwise they take minutes.
 #[cfg(not(test))]
 const LUKS: &str = "encrypt.format=luks,encrypt.key-secret=yorvm-key";
 #[cfg(test)]
@@ -153,7 +153,7 @@ pub fn info(loc: &QemuLocator, path: &Path) -> Result<DiskInfo> {
     info_as(loc, path, None)
 }
 
-/// Zoals `info`, maar met een vast formaat in plaats van raden (`-f`).
+/// Like `info`, but with a fixed format instead of guessing (`-f`).
 pub fn info_as(loc: &QemuLocator, path: &Path, format: Option<&str>) -> Result<DiskInfo> {
     let mut a: Vec<&std::ffi::OsStr> = os!["info", "-U", "--output=json"].to_vec();
     if let Some(f) = format {
@@ -187,7 +187,7 @@ fn run_os(loc: &QemuLocator, args: Vec<std::ffi::OsString>) -> Result<String> {
     run(loc, &refs)
 }
 
-/// Nieuwe versleutelde qcow2 (LUKS, AES-256-XTS).
+/// New encrypted qcow2 (LUKS, AES-256-XTS).
 pub fn create_encrypted(loc: &QemuLocator, path: &Path, size_gb: u32, key: &KeyFile) -> Result<()> {
     run_os(loc, vec![
         "create".into(), "-q".into(), "-f".into(), "qcow2".into(),
@@ -196,22 +196,22 @@ pub fn create_encrypted(loc: &QemuLocator, path: &Path, size_gb: u32, key: &KeyF
     ]).map(|_| ())
 }
 
-/// Klopt het wachtwoord? (Opent de schijf echt, dus faalt bij een fout wachtwoord.)
+/// Is the password correct? (Really opens the disk, so it fails on a wrong password.)
 pub fn verify_key(loc: &QemuLocator, path: &Path, key: &KeyFile) -> Result<()> {
     let mut a: Vec<std::ffi::OsString> = vec!["check".into(), "-q".into()];
     a.extend(target(path, Some(key)));
     match run_os(loc, a) {
-        // Lekken e.d. zijn geen wachtwoordprobleem; die toont "Schijf controleren".
+        // Leaks etc. are not a password problem; those show "Check disk".
         Err(Error::Qemu(m)) if !m.contains("Could not open") => Ok(()),
         other => other.map(|_| ()),
     }
 }
 
-/// Kopie van een schijf als qcow2, met keuze voor versleuteling van bron en doel.
-/// Wordt gebruikt voor versleutelen, ontsleutelen en klonen.
+/// Copy of a disk as qcow2, with a choice of encryption for source and destination.
+/// Used for encrypting, decrypting and cloning.
 pub fn recode(loc: &QemuLocator, src: &Path, src_key: Option<&KeyFile>, dst: &Path, dst_key: Option<&KeyFile>) -> Result<()> {
     let mut a: Vec<std::ffi::OsString> = vec!["convert".into(), "-O".into(), "qcow2".into()];
-    // Beide sleutels zijn hetzelfde object (zelfde wachtwoord) of er is er maar één.
+    // Both keys are the same object (same password) or there is only one.
     let key = src_key.or(dst_key);
     if src_key.is_none()
         && let Some(k) = key {
@@ -225,7 +225,7 @@ pub fn recode(loc: &QemuLocator, src: &Path, src_key: Option<&KeyFile>, dst: &Pa
     run_os(loc, a).map(|_| ())
 }
 
-/// Alle bestanden in de backing-keten (inclusief de schijf zelf), absoluut.
+/// All files in the backing chain (including the disk itself), absolute.
 pub fn backing_chain(loc: &QemuLocator, path: &Path) -> Result<Vec<PathBuf>> {
     let out = run(loc, os!["info", "-U", "--backing-chain", "--output=json", path])?;
     let v: serde_json::Value = serde_json::from_str(&out)?;
@@ -237,21 +237,21 @@ pub fn backing_chain(loc: &QemuLocator, path: &Path) -> Result<Vec<PathBuf>> {
         .collect())
 }
 
-/// Converteer een schijf naar een ander formaat (ook: VDI/VMDK/VHDX -> qcow2).
+/// Convert a disk to another format (also: VDI/VMDK/VHDX -> qcow2).
 pub fn convert(loc: &QemuLocator, src: &Path, dst: &Path, fmt: ExportFormat) -> Result<()> {
     convert_with_key(loc, src, None, dst, fmt)
 }
 
-/// Zoals `convert`, maar een versleutelde bron wordt eerst ontgrendeld
-/// (het resultaat is dan onversleuteld: bedoeld voor export naar andere hypervisors).
-/// Zoals `convert`, maar met een vast bronformaat (`-f`). QEMU raadt dan niet
-/// zelf het formaat: een onbetrouwbare schijf kan zich anders voordoen als een
-/// ander formaat om bestanden van de computer in de kopie te trekken.
+/// Like `convert`, but an encrypted source is unlocked first
+/// (the result is then unencrypted: meant for export to other hypervisors).
+/// Like `convert`, but with a fixed source format (`-f`). QEMU then does not
+/// guess the format itself: an untrusted disk could otherwise pose as another
+/// format to pull files from the computer into the copy.
 pub fn convert_from(loc: &QemuLocator, src: &Path, src_format: &str, dst: &Path, fmt: ExportFormat) -> Result<()> {
     let mut a: Vec<std::ffi::OsString> = vec!["convert".into(), "-f".into(), src_format.into(), "-O".into(), fmt.qemu_name().into()];
-    // Snel omzetten: geen compressie (die is traag en maakt de VM niet sneller),
-    // 16 parallelle lees- en schrijfopdrachten en geen flush per blok. Het doel is een
-    // nieuw bestand dat bij een fout toch weggegooid wordt, dus dat is veilig.
+    // Fast conversion: no compression (that is slow and does not make the VM faster),
+    // 16 parallel read and write requests and no flush per block. The goal is a
+    // new file that is thrown away on an error anyway, so this is safe.
     a.extend(["-m".into(), "16".into(), "-t".into(), "unsafe".into()]);
     a.push(src.into());
     a.push(dst.into());
@@ -261,7 +261,7 @@ pub fn convert_from(loc: &QemuLocator, src: &Path, src_format: &str, dst: &Path,
 pub fn convert_with_key(loc: &QemuLocator, src: &Path, key: Option<&KeyFile>, dst: &Path, fmt: ExportFormat) -> Result<()> {
     let mut a: Vec<std::ffi::OsString> = vec!["convert".into(), "-O".into(), fmt.qemu_name().into()];
     if fmt == ExportFormat::Qcow2 {
-        a.push("-c".into()); // gecomprimeerd: kleinere bestanden
+        a.push("-c".into()); // compressed: smaller files
     }
     if fmt == ExportFormat::Vhd {
         a.extend(["-o".into(), "subformat=dynamic,force_size=on".into()]);
@@ -271,8 +271,8 @@ pub fn convert_with_key(loc: &QemuLocator, src: &Path, key: Option<&KeyFile>, ds
     run_os(loc, a).map(|_| ())
 }
 
-/// Nieuwe qcow2-overlay op een basisschijf (voor gekoppelde klonen).
-/// `backing` mag relatief zijn t.o.v. de map van `overlay`.
+/// New qcow2 overlay on a base disk (for linked clones).
+/// `backing` may be relative to the folder of `overlay`.
 pub fn create_overlay(loc: &QemuLocator, overlay: &Path, backing: &str) -> Result<()> {
     run(loc, os!["create", "-f", "qcow2", "-F", "qcow2", "-b", backing, overlay]).map(|_| ())
 }
@@ -288,7 +288,7 @@ pub fn resize_with_key(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, gb
     run_os(loc, a).map(|_| ())
 }
 
-/// Offline snapshot: "-c" (maken), "-a" (terugzetten), "-d" (verwijderen).
+/// Offline snapshot: "-c" (create), "-a" (restore), "-d" (delete).
 pub fn snapshot_op(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, flag: &str, name: &str) -> Result<()> {
     let mut a: Vec<std::ffi::OsString> = vec!["snapshot".into(), flag.into(), name.into()];
     a.extend(target(path, key));
@@ -305,7 +305,7 @@ pub struct CheckReport {
     pub message: String,
 }
 
-/// Controleer (en optioneel herstel) een qcow2-schijf.
+/// Check (and optionally repair) a qcow2 disk.
 pub fn check(loc: &QemuLocator, path: &Path, repair: bool) -> Result<CheckReport> {
     check_with_key(loc, path, None, repair)
 }
@@ -316,7 +316,7 @@ pub fn check_with_key(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, rep
     if repair {
         cmd.args(["-r", "all"]);
     }
-    // qemu-img check geeft exitcode 2/3 bij gevonden fouten; JSON staat dan nog op stdout.
+    // qemu-img check gives exit code 2/3 when errors are found; the JSON is still on stdout then.
     let out = cmd.args(target(path, key)).output()?;
     if String::from_utf8_lossy(&out.stderr).contains("Invalid password") {
         return Err(Error::Invalid("verkeerd wachtwoord".into()));
@@ -330,7 +330,7 @@ pub fn check_with_key(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, rep
     let fixed = n("corruptions-fixed") + n("leaks-fixed");
     let ok = corruptions == 0 && errors == 0 && (leaks == 0 || repair);
     let message = match (ok, corruptions + leaks + errors) {
-        (true, 0) => "Schijf is in orde.".to_string(),
+        (true, 0) => "Disk is OK.".to_string(),
         (true, _) => format!("{fixed} probleem/problemen hersteld."),
         (false, _) if repair => format!("Niet alles kon hersteld worden: {corruptions} beschadigd, {errors} fouten."),
         (false, _) => format!("{corruptions} beschadigd, {leaks} lekken, {errors} fouten. Herstel aanbevolen."),
@@ -338,10 +338,10 @@ pub fn check_with_key(loc: &QemuLocator, path: &Path, key: Option<&KeyFile>, rep
     Ok(CheckReport { ok, corruptions, leaks, errors, repaired: repair && fixed > 0, message })
 }
 
-/// Is deze qcow2-schijf nog nooit beschreven (net aangemaakt, nog niets
-/// geïnstalleerd)? Leest alleen de onversleutelde metadata: werkt dus ook
-/// voor versleutelde schijven zonder wachtwoord. Een schijf met een
-/// backing-bestand (gekoppelde kloon) of een ander formaat telt als niet leeg.
+/// Has this qcow2 disk never been written to (just created, nothing
+/// installed yet)? Reads only the unencrypted metadata: so it also works
+/// for encrypted disks without a password. A disk with a backing file
+/// (linked clone) or another format counts as not empty.
 pub fn is_blank(path: &Path) -> bool {
     use std::io::{Read, Seek, SeekFrom};
     let Ok(mut f) = std::fs::File::open(path) else { return false };
@@ -360,6 +360,6 @@ pub fn is_blank(path: &Path) -> bool {
     if f.seek(SeekFrom::Start(l1_off)).is_err() || f.read_exact(&mut l1).is_err() {
         return false;
     }
-    // Een L1-item wijst naar een L2-tabel; zonder L2-tabellen geen data.
+    // An L1 entry points to an L2 table; without L2 tables there is no data.
     l1.as_chunks::<8>().0.iter().all(|e| be64(e) & 0x00ff_ffff_ffff_fe00 == 0)
 }

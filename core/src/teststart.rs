@@ -1,7 +1,7 @@
-//! Teststart na een import: start de VM kort op een wegwerpkopie en kijkt of
-//! ze echt opkomt. De geïmporteerde schijf wordt alleen gelezen (de kopie
-//! schrijft in een tijdelijke laag), dus de VM zelf blijft zoals hij na de
-//! import was. Bij een mislukking stelt YorVM een herstelrecept voor.
+//! Test start after an import: starts the VM briefly on a throwaway copy and checks
+//! whether it really comes up. The imported disk is only read (the copy writes to
+//! a temporary layer), so the VM itself stays as it was after the import.
+//! On a failure YorVM suggests a repair recipe.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -23,21 +23,21 @@ pub enum Verdict {
     Fail,
 }
 
-/// Wat op het scherm te zien was na de wachttijd.
+/// What was visible on the screen after the wait time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Screen {
-    /// Alleen zwart: de guest heeft (nog) niets getekend.
+    /// Only black: the guest has (not yet) drawn anything.
     Black,
-    /// Grotendeels blauw: zeer waarschijnlijk een Windows-foutscherm (BSOD).
+    /// Mostly blue: very likely a Windows error screen (BSOD).
     Blue,
     /// Er staat beeld.
     Active,
-    /// Geen beeld op te halen.
+    /// No image to read.
     Unknown,
 }
 
-/// Een voorgestelde, omkeerbare wijziging van de instellingen.
+/// A proposed, reversible change to the settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecipeChange {
@@ -55,8 +55,8 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    /// Past de wijziging toe op een VM-configuratie (alleen instellingen, de
-    /// schijf zelf blijft ongemoeid, dus terugdraaien kan altijd).
+    /// Applies the change to a VM configuration (settings only, the
+    /// disk itself is left alone, so undoing it is always possible).
     pub fn apply(&self, vm: &mut VmConfig) {
         match self.change {
             RecipeChange::DiskBusSata => vm.disk_bus = DiskBus::Sata,
@@ -81,7 +81,7 @@ pub struct TestStart {
     pub recipes: Vec<Recipe>,
 }
 
-/// Bekijkt een PPM-schermafdruk (P6, wat QEMU's `screendump` levert).
+/// Looks at a PPM screenshot (P6, what QEMU's `screendump` produces).
 pub fn analyze_ppm(data: &[u8]) -> Screen {
     // Kop: "P6\n<breedte> <hoogte>\n255\n", met eventuele commentaarregels.
     let mut pos = 0;
@@ -102,7 +102,7 @@ pub fn analyze_ppm(data: &[u8]) -> Screen {
         }
         tokens.push(String::from_utf8_lossy(&data[start..pos]).into_owned());
     }
-    pos += 1; // één witruimte na maxval
+    pos += 1; // one whitespace after maxval
     if tokens.len() < 4 || tokens[0] != "P6" || pos > data.len() {
         return Screen::Unknown;
     }
@@ -130,8 +130,8 @@ pub fn analyze_ppm(data: &[u8]) -> Screen {
     }
 }
 
-/// Herstelrecepten voor een VM die niet goed opkwam. Alleen wijzigingen die
-/// veilig en omkeerbaar zijn, en alleen als ze nog iets veranderen.
+/// Repair recipes for a VM that did not come up properly. Only changes that
+/// are safe and reversible, and only if they still change something.
 pub fn recipes_for(vm: &VmConfig, screen: Screen, died: bool) -> Vec<Recipe> {
     let mut r = Vec::new();
     if !(died || matches!(screen, Screen::Black | Screen::Blue)) {
@@ -140,46 +140,46 @@ pub fn recipes_for(vm: &VmConfig, screen: Screen, died: bool) -> Vec<Recipe> {
     if vm.disk_bus != DiskBus::Sata {
         r.push(Recipe {
             change: RecipeChange::DiskBusSata,
-            title: "Schijf op SATA zetten".into(),
-            why: "De guest kent SATA/AHCI altijd; een ontbrekende virtio- of NVMe-driver geeft vaak een blauw scherm (INACCESSIBLE_BOOT_DEVICE).".into(),
+            title: "Put the disk on SATA".into(),
+            why: "The guest always knows SATA/AHCI; a missing virtio or NVMe driver often gives a blue screen (INACCESSIBLE_BOOT_DEVICE).".into(),
         });
     }
     if vm.nic != NicModel::E1000 {
         r.push(Recipe {
             change: RecipeChange::NicE1000,
-            title: "Netwerkkaart op Intel e1000 zetten".into(),
-            why: "Bijna elk besturingssysteem heeft een driver voor de e1000, ook zonder virtio.".into(),
+            title: "Put the network card on Intel e1000".into(),
+            why: "Almost every operating system has an e1000 driver, even without virtio.".into(),
         });
     }
     if vm.uefi && !vm.arch.needs_uefi() {
         r.push(Recipe {
             change: RecipeChange::UefiOff,
-            title: "Opstarten met BIOS in plaats van UEFI".into(),
-            why: "Is de VM met BIOS geïnstalleerd, dan start UEFI niet (zwart scherm).".into(),
+            title: "Boot with BIOS instead of UEFI".into(),
+            why: "If the VM was installed with BIOS, UEFI does not start (black screen).".into(),
         });
     } else if !vm.uefi && !vm.arch.needs_uefi() {
         r.push(Recipe {
             change: RecipeChange::UefiOn,
-            title: "Opstarten met UEFI in plaats van BIOS".into(),
-            why: "Is de VM met UEFI geïnstalleerd, dan start BIOS niet (zwart scherm).".into(),
+            title: "Boot with UEFI instead of BIOS".into(),
+            why: "If the VM was installed with UEFI, BIOS does not start (black screen).".into(),
         });
     }
     r
 }
 
-/// Start `id` uit `store` op een wegwerpkopie in `tmp` en bekijkt het resultaat.
-/// De VM in `store` wordt niet gewijzigd.
+/// Starts `id` from `store` on a throwaway copy in `tmp` and looks at the result.
+/// The VM in `store` is not changed.
 pub fn test_start(store: &Store, id: &str, loc: &QemuLocator, host: &HostInfo, tmp: &Path, wait: Duration) -> Result<TestStart> {
     let vm = store.get(id)?;
     if vm.encrypted {
-        return Err(Error::Invalid("een versleutelde VM heeft een wachtwoord nodig; teststart slaat die over".into()));
+        return Err(Error::Invalid("an encrypted VM needs a password; test start skips it".into()));
     }
     std::fs::create_dir_all(tmp)?;
     let tstore = Store::at(tmp.join("vms"))?;
     let mut t = vm.clone();
     t.id = "teststart".into();
     t.name = format!("Teststart {}", vm.name);
-    // Alleen wat de start zelf test: geen netwerk, USB, mappen of geluid.
+    // Only what the start itself tests: no network, USB, folders or sound.
     t.network = crate::vm::NetMode::None;
     t.extra_nics.clear();
     t.usb_devices.clear();
@@ -197,7 +197,7 @@ pub fn test_start(store: &Store, id: &str, loc: &QemuLocator, host: &HostInfo, t
         Err(e) => {
             return Ok(TestStart {
                 verdict: Verdict::Fail,
-                message: format!("De VM kon niet starten: {e}"),
+                message: format!("The VM could not start: {e}"),
                 seconds: started.elapsed().as_secs(),
                 accelerator: None,
                 screen: Screen::Unknown,
@@ -232,13 +232,13 @@ pub fn test_start(store: &Store, id: &str, loc: &QemuLocator, host: &HostInfo, t
     let seconds = started.elapsed().as_secs();
 
     let (verdict, message) = if died {
-        (Verdict::Fail, "De VM stopte meteen na het starten. Zie het logboek hieronder.".to_string())
+        (Verdict::Fail, "The VM stopped right after starting. See the log below.".to_string())
     } else {
         match screen {
             Screen::Active => (Verdict::Ok, format!("De VM draait en toont beeld na {seconds} seconden.")),
-            Screen::Blue => (Verdict::Fail, "De VM draait, maar toont een blauw scherm: Windows start niet goed op deze hardware.".into()),
-            Screen::Black => (Verdict::Warn, "De VM draait, maar het scherm blijft zwart. Dat kan een trage start zijn, of een verkeerde firmware.".into()),
-            Screen::Unknown => (Verdict::Warn, "De VM draait, maar het scherm was niet uit te lezen.".into()),
+            Screen::Blue => (Verdict::Fail, "The VM is running but shows a blue screen: Windows does not start well on this hardware.".into()),
+            Screen::Black => (Verdict::Warn, "The VM is running but the screen stays black. That can be a slow start, or the wrong firmware.".into()),
+            Screen::Unknown => (Verdict::Warn, "The VM is running but the screen could not be read.".into()),
         }
     };
     let recipes = if verdict == Verdict::Ok { Vec::new() } else { recipes_for(&vm, screen, died) };
@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(analyze_ppm(&ppm(32, 16, [0, 0, 0])), Screen::Black);
         assert_eq!(analyze_ppm(&ppm(32, 16, [0, 120, 215])), Screen::Blue);
         assert_eq!(analyze_ppm(&ppm(32, 16, [200, 200, 200])), Screen::Active);
-        assert_eq!(analyze_ppm(b"geen beeld"), Screen::Unknown);
+        assert_eq!(analyze_ppm(b"no image"), Screen::Unknown);
         assert_eq!(analyze_ppm(&ppm(0, 0, [0, 0, 0])), Screen::Unknown);
     }
 
@@ -279,11 +279,11 @@ mod tests {
         let r = recipes_for(&vm(DiskBus::Virtio, NicModel::Virtio, true), Screen::Blue, false);
         let kinds: Vec<_> = r.iter().map(|x| x.change.clone()).collect();
         assert_eq!(kinds, vec![RecipeChange::DiskBusSata, RecipeChange::NicE1000, RecipeChange::UefiOff]);
-        // Al op SATA en e1000: alleen de firmware blijft over.
+        // Already on SATA and e1000: only the firmware is left.
         let r = recipes_for(&vm(DiskBus::Sata, NicModel::E1000, false), Screen::Black, false);
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].change, RecipeChange::UefiOn);
-        // Gezond: geen recepten.
+        // Healthy: no recipes.
         assert!(recipes_for(&vm(DiskBus::Virtio, NicModel::Virtio, true), Screen::Active, false).is_empty());
     }
 
