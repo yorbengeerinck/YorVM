@@ -1,14 +1,14 @@
-//! USB-doorgifte via USB/IP (Windows ARM64, en terugval op Windows x64).
+//! USB passthrough via USB/IP (Windows ARM64, and fallback on Windows x64).
 //!
-//! UsbDk bestaat alleen voor x64. Op Windows ARM64 gebruikt YorVM daarom
-//! **usbipd-win** (Frans van Dorsselaer, GPL-3.0, ondertekende drivers, ook
-//! voor ARM64): die dienst leent een apparaat uit via het USB/IP-protocol op
-//! `127.0.0.1:3240` en geeft het terug aan Windows zodra de verbinding sluit.
+//! UsbDk only exists for x64. On Windows ARM64 YorVM therefore uses
+//! **usbipd-win** (Frans van Dorsselaer, GPL-3.0, signed drivers, also
+//! for ARM64): that service lends a device via the USB/IP protocol on
+//! `127.0.0.1:3240` and gives it back to Windows as soon as the connection closes.
 //!
-//! QEMU spreekt geen USB/IP, wel usbredir (`usb-redir`). Deze module is de
-//! vertaler daartussen: hij gedraagt zich tegenover QEMU als usbredir-host
-//! (zoals `usbredirect`) en tegenover usbipd-win als USB/IP-client (zoals
-//! `vhci-hcd` van Linux).
+//! QEMU does not speak USB/IP, but usbredir (`usb-redir`). This module is the
+//! translator between them: towards QEMU it behaves as a usbredir host
+//! (like `usbredirect`) and towards usbipd-win as a USB/IP client (like
+//! `vhci-hcd` on Linux).
 //!
 //! Protocollen:
 //! - USB/IP v1.1.1: <https://docs.kernel.org/usb/usbip_protocol.html>
@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use crate::{Error, Result};
 
-/// Standaardpoort van usbipd-win.
+/// Default port of usbipd-win.
 pub const USBIPD_PORT: u16 = 3240;
 const USBIP_VERSION: u16 = 0x0111;
 
@@ -47,7 +47,7 @@ const DIR_IN: u32 = 1;
 const URB_ISO_ASAP: u32 = 0x0002;
 const URB_DIR_IN: u32 = 0x0200;
 
-/// Een geëxporteerd apparaat zoals de USB/IP-server het beschrijft.
+/// An exported device as the USB/IP server describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbipDevice {
     pub busid: String,
@@ -67,10 +67,10 @@ pub struct UsbipDevice {
 }
 
 impl UsbipDevice {
-    /// Uit de 312 bytes van `usbip_usb_device`.
+    /// From the 312 bytes of `usbip_usb_device`.
     fn parse(b: &[u8]) -> Result<Self> {
         if b.len() < 312 {
-            return Err(Error::Invalid("USB/IP: apparaatbeschrijving te kort".into()));
+            return Err(Error::Invalid("USB/IP: device description too short".into()));
         }
         let s = |r: std::ops::Range<usize>| {
             let raw = &b[r];
@@ -98,7 +98,7 @@ impl UsbipDevice {
         (self.busnum << 16) | (self.devnum & 0xffff)
     }
 
-    /// In het formaat van [`UsbipDevice::serialize`] voor testservers.
+    /// In the format of [`UsbipDevice::serialize`] for test servers.
     pub fn serialize(&self) -> Vec<u8> {
         let mut b = vec![0u8; 312];
         let path = format!("/yorvm/{}", self.busid);
@@ -140,7 +140,7 @@ fn connect(addr: &str) -> Result<TcpStream> {
         .next()
         .ok_or_else(|| Error::Invalid(format!("ongeldig adres {addr}")))?;
     let s = TcpStream::connect_timeout(&sa, Duration::from_secs(3)).map_err(|e| {
-        Error::Invalid(format!("geen verbinding met de USB-dienst op {addr} ({e}). Is usbipd-win geïnstalleerd?"))
+        Error::Invalid(format!("no connection to the USB service on {addr} ({e}). Is usbipd-win installed?"))
     })?;
     s.set_nodelay(true)?;
     Ok(s)
@@ -154,7 +154,7 @@ fn op_header(code: u16) -> Vec<u8> {
     v
 }
 
-/// Lijst van apparaten die de server wil uitlenen.
+/// List of devices the server wants to lend out.
 pub fn list_devices(addr: &str) -> Result<Vec<UsbipDevice>> {
     let mut s = connect(addr)?;
     s.set_read_timeout(Some(Duration::from_secs(5)))?;
@@ -162,7 +162,7 @@ pub fn list_devices(addr: &str) -> Result<Vec<UsbipDevice>> {
     let mut h = [0u8; 12];
     s.read_exact(&mut h)?;
     if be16(&h[2..]) != OP_REP_DEVLIST || be32(&h[4..]) != 0 {
-        return Err(Error::Invalid("USB/IP: onverwacht antwoord op de apparatenlijst".into()));
+        return Err(Error::Invalid("USB/IP: unexpected answer to the device list".into()));
     }
     let n = be32(&h[8..]);
     let mut out = Vec::new();
@@ -178,7 +178,7 @@ pub fn list_devices(addr: &str) -> Result<Vec<UsbipDevice>> {
     Ok(out)
 }
 
-/// Apparaat lenen. Daarna is de verbinding van het apparaat.
+/// Lend a device. Afterwards the connection is the device's.
 pub fn import(addr: &str, busid: &str) -> Result<(TcpStream, UsbipDevice)> {
     let mut s = connect(addr)?;
     s.set_read_timeout(Some(Duration::from_secs(15)))?;
@@ -191,11 +191,11 @@ pub fn import(addr: &str, busid: &str) -> Result<(TcpStream, UsbipDevice)> {
     let mut h = [0u8; 8];
     s.read_exact(&mut h)?;
     if be16(&h[2..]) != OP_REP_IMPORT {
-        return Err(Error::Invalid("USB/IP: onverwacht antwoord bij het lenen".into()));
+        return Err(Error::Invalid("USB/IP: unexpected answer when lending".into()));
     }
     if be32(&h[4..]) != 0 {
         return Err(Error::Invalid(format!(
-            "het apparaat {busid} kon niet uitgeleend worden (in gebruik, of niet gedeeld)"
+            "device {busid} could not be lent (in use, or not shared)"
         )));
     }
     let mut d = vec![0u8; 312];
@@ -204,7 +204,7 @@ pub fn import(addr: &str, busid: &str) -> Result<(TcpStream, UsbipDevice)> {
     Ok((s, UsbipDevice::parse(&d)?))
 }
 
-/// Antwoord op een CMD_SUBMIT.
+/// Answer to a CMD_SUBMIT.
 #[derive(Debug, Clone, Default)]
 pub struct RetSubmit {
     pub status: i32,
@@ -214,7 +214,7 @@ pub struct RetSubmit {
     pub iso: Vec<(u32, u32, i32)>,
 }
 
-/// Een CMD_SUBMIT samenstellen (48 bytes kop + uitgaande data + iso-tabel).
+/// Build a CMD_SUBMIT (48-byte header + outgoing data + iso table).
 #[allow(clippy::too_many_arguments)]
 fn cmd_submit(
     seq: u32,
@@ -263,14 +263,14 @@ fn cmd_unlink(seq: u32, devid: u32, victim: u32) -> Vec<u8> {
     v
 }
 
-/// Gelezen bericht van de server.
+/// Message read from the server.
 enum UsbipMsg {
     Submit(u32, RetSubmit),
     Unlink(u32, i32),
 }
 
 /// Lees één RET_SUBMIT/RET_UNLINK. `lookup(seq)` geeft (in?, iso-pakketten)
-/// van het verzoek zodat we weten hoeveel data er volgt.
+/// of the request so we know how much data follows.
 fn read_ret(s: &mut impl Read, lookup: impl Fn(u32) -> bool) -> std::io::Result<UsbipMsg> {
     let mut h = [0u8; 48];
     s.read_exact(&mut h)?;
@@ -285,15 +285,15 @@ fn read_ret(s: &mut impl Read, lookup: impl Fn(u32) -> bool) -> std::io::Result<
             let mut r = RetSubmit { status, actual, ..Default::default() };
             if dir_in && actual > 0 {
                 if actual > 64 * 1024 * 1024 {
-                    return Err(std::io::Error::other("USB/IP: te grote overdracht"));
+                    return Err(std::io::Error::other("USB/IP: transfer too large"));
                 }
                 r.data = vec![0u8; actual as usize];
                 s.read_exact(&mut r.data)?;
             }
-            // Niet-iso: 0 of 0xffffffff (-1).
+            // Not iso: 0 or 0xffffffff (-1).
             let n = if npk > 0 { npk as usize } else { 0 };
             if n > 4096 {
-                return Err(std::io::Error::other("USB/IP: te veel iso-pakketten"));
+                return Err(std::io::Error::other("USB/IP: too many iso packets"));
             }
             for _ in 0..n {
                 let mut d = [0u8; 16];
@@ -362,7 +362,7 @@ mod redir {
     pub const TYPE_INVALID: u8 = 255;
 }
 
-/// Linux-foutcode (negatief) naar usbredir-status.
+/// Linux error code (negative) to usbredir status.
 pub fn errno_to_status(e: i32) -> u8 {
     use redir::*;
     match -e {
@@ -377,7 +377,7 @@ pub fn errno_to_status(e: i32) -> u8 {
     }
 }
 
-/// Linux-snelheid naar usbredir-snelheid.
+/// Linux speed to usbredir speed.
 fn redir_speed(linux: u32) -> u8 {
     match linux {
         1 => 0,
@@ -388,7 +388,7 @@ fn redir_speed(linux: u32) -> u8 {
     }
 }
 
-/// Endpointadres naar index in de usbredir-tabellen (0..15 uit, 16..31 in).
+/// Endpoint address to index in the usbredir tables (0..15 out, 16..31 in).
 pub fn ep_index(ep: u8) -> usize {
     (((ep & 0x80) >> 3) | (ep & 0x0f)) as usize
 }
@@ -431,7 +431,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// Ontleed een volledige configuratiedescriptor.
+    /// Parse a complete configuration descriptor.
     pub fn parse(b: &[u8]) -> Result<Config> {
         if b.len() < 9 || b[1] != 2 {
             return Err(Error::Invalid("ongeldige configuratiedescriptor".into()));
@@ -487,10 +487,10 @@ impl Config {
 }
 
 // ---------------------------------------------------------------------------
-// De brug
+// The bridge
 // ---------------------------------------------------------------------------
 
-/// Wat er bij een lopend USB/IP-verzoek hoort.
+/// What belongs to a running USB/IP request.
 enum Pending {
     Control { id: u64, dir_in: bool, setup: [u8; 8] },
     Bulk { id: u64, ep: u8, dir_in: bool },
@@ -515,9 +515,9 @@ impl Pending {
 #[derive(Default)]
 struct State {
     pending: HashMap<u32, Pending>,
-    /// usbredir-id -> USB/IP-volgnummer (voor annuleren).
+    /// usbredir id -> USB/IP sequence number (for cancelling).
     by_id: HashMap<u64, u32>,
-    /// Volgnummer van een UNLINK -> volgnummer van het geannuleerde verzoek.
+    /// Sequence number of an UNLINK -> sequence number of the cancelled request.
     unlinks: HashMap<u32, u32>,
     configs: Vec<Config>,
     config: u8,
@@ -526,11 +526,11 @@ struct State {
     iso: HashMap<u8, u8>,
     peer_caps: u32,
     have_peer: bool,
-    /// Grootte van endpoint 0 (uit de devicedescriptor).
+    /// Size of endpoint 0 (from the device descriptor).
     max_packet0: u16,
 }
 
-/// Tellers (voor tests en de logboeken).
+/// Counters (for tests and the logs).
 #[derive(Debug, Default)]
 pub struct Stats {
     pub controls: AtomicU64,
@@ -554,11 +554,11 @@ struct Shared {
     port_reset: bool,
 }
 
-/// Instellingen van de brug.
+/// Settings of the bridge.
 #[derive(Debug, Clone)]
 pub struct BridgeOptions {
-    /// Een reset doorsturen als hub-verzoek (zoals Linux' vhci-hcd).
-    /// usbipd-win kent dat niet; daar laten we het apparaat zelf herstarten
+    /// Forward a reset as a hub request (like Linux' vhci-hcd).
+    /// usbipd-win does not know that; there we let the device restart itself
     /// via SET_CONFIGURATION.
     pub port_reset: bool,
     /// Uitstaande verzoeken per interrupt-endpoint.
@@ -571,16 +571,16 @@ impl Default for BridgeOptions {
     }
 }
 
-/// Een uitgeleend apparaat dat met QEMU verbonden is.
+/// A lent device that is connected to QEMU.
 pub struct Bridge {
     shared: Arc<Shared>,
     threads: Vec<JoinHandle<()>>,
 }
 
 impl Bridge {
-    /// Leen `busid` bij de server op `usbip_addr` en verbind met QEMU's
-    /// usb-redir-socket op `qemu_addr` (QEMU luistert; we proberen enkele
-    /// seconden tot QEMU klaar is).
+    /// Lend `busid` at the server on `usbip_addr` and connect to QEMU's
+    /// usb-redir socket on `qemu_addr` (QEMU listens; we try for some
+    /// seconds until QEMU is ready).
     pub fn start(usbip_addr: &str, busid: &str, qemu_addr: &str, opts: BridgeOptions) -> Result<Bridge> {
         let (usbip, dev) = import(usbip_addr, busid)?;
         let qemu = connect_retry(qemu_addr, Duration::from_secs(20))?;
@@ -603,7 +603,7 @@ impl Bridge {
             let mut rd = usbip;
             threads.push(std::thread::spawn(move || usbip_reader(&sh, &mut rd)));
         }
-        // Descriptoren ophalen voor we QEMU iets laten zien.
+        // Fetch descriptors before we show QEMU anything.
         if let Err(e) = init_device(&shared) {
             shutdown(&shared);
             return Err(e);
@@ -624,7 +624,7 @@ impl Bridge {
         &self.shared.stats
     }
 
-    /// Nog verbonden met beide kanten?
+    /// Still connected to both sides?
     pub fn alive(&self) -> bool {
         !self.shared.stop.load(Ordering::SeqCst)
     }
@@ -709,7 +709,7 @@ fn send_usbip(sh: &Shared, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Stuur een verzoek naar de server en onthoud wat het was.
+/// Send a request to the server and remember what it was.
 #[allow(clippy::too_many_arguments)]
 fn submit(
     sh: &Shared,
@@ -739,17 +739,17 @@ fn submit(
     Ok(seq)
 }
 
-/// Een control-overdracht en wacht op het antwoord.
+/// A control transfer and wait for the answer.
 fn control_sync(sh: &Shared, setup: [u8; 8], out: &[u8], len_in: u32) -> Result<RetSubmit> {
     let (tx, rx) = mpsc::channel();
     let dir_in = setup[0] & 0x80 != 0;
     let len = if dir_in { len_in } else { out.len() as u32 };
     submit(sh, Pending::Internal(tx, dir_in), None, dir_in, 0, len, 0, setup, out, &[])?;
     rx.recv_timeout(Duration::from_secs(10))
-        .map_err(|_| Error::Invalid("USB/IP: het apparaat antwoordt niet".into()))
+        .map_err(|_| Error::Invalid("USB/IP: the device does not answer".into()))
 }
 
-/// Draad die antwoorden van de server leest.
+/// Thread that reads answers from the server.
 fn usbip_reader(sh: &Shared, rd: &mut TcpStream) {
     loop {
         if sh.stop.load(Ordering::SeqCst) {
@@ -765,7 +765,7 @@ fn usbip_reader(sh: &Shared, rd: &mut TcpStream) {
             Err(_) => break,
         }
     }
-    // Apparaat weg of server gestopt: QEMU laten weten.
+    // Device gone or server stopped: tell QEMU.
     if !sh.stop.swap(true, Ordering::SeqCst) {
         let _ = send_redir(sh, redir::DEVICE_DISCONNECT, 0, &[], &[]);
     }
@@ -855,7 +855,7 @@ fn on_ret_unlink(sh: &Shared, seq: u32, status: i32) {
     let victim = {
         let mut st = sh.state.lock().unwrap();
         let Some(v) = st.unlinks.remove(&seq) else { return };
-        // Alleen als het geannuleerde verzoek nog openstaat (anders kwam het
+        // Only if the cancelled request is still open (otherwise it arrived
         // antwoord al binnen).
         if status == 0 {
             return;
@@ -866,7 +866,7 @@ fn on_ret_unlink(sh: &Shared, seq: u32, status: i32) {
         }
         p
     };
-    // QEMU wacht op een antwoord met status "geannuleerd".
+    // QEMU waits for an answer with status "cancelled".
     let c = redir::ST_CANCELLED;
     match victim {
         Some(Pending::Control { id, dir_in, setup }) => {
@@ -911,7 +911,7 @@ fn bulk_header(sh: &Shared, ep: u8, status: u8, len: u32) -> Vec<u8> {
     h
 }
 
-/// Een usbredir-pakket naar QEMU.
+/// A usbredir packet to QEMU.
 fn send_redir(sh: &Shared, ty: u32, id: u64, hdr: &[u8], data: &[u8]) -> Result<()> {
     let wide = ty != redir::HELLO && use64(sh);
     let mut v = Vec::with_capacity(16 + hdr.len() + data.len());
@@ -935,7 +935,7 @@ fn our_caps() -> u32 {
     (1 << CAP_CONNECT_DEVICE_VERSION) | (1 << CAP_EP_INFO_MAX_PACKET_SIZE) | (1 << CAP_64BITS_IDS) | (1 << CAP_32BITS_BULK_LENGTH)
 }
 
-/// Lengte van de soortspecifieke kop van een pakket van QEMU.
+/// Length of the type-specific header of a packet from QEMU.
 fn type_header_len(sh: &Shared, ty: u32) -> Option<usize> {
     use redir::*;
     Some(match ty {
@@ -952,18 +952,18 @@ fn type_header_len(sh: &Shared, ty: u32) -> Option<usize> {
         BULK_PACKET => if peer_has(sh, CAP_32BITS_BULK_LENGTH) { 10 } else { 8 },
         ISO_PACKET | INTERRUPT_PACKET => 4,
         BUFFERED_BULK_PACKET => 10,
-        // Alleen van host naar guest; van QEMU nooit verwacht.
+        // Only from host to guest; never expected from QEMU.
         DEVICE_CONNECT | DEVICE_DISCONNECT | INTERFACE_INFO | EP_INFO | CONFIGURATION_STATUS | ALT_SETTING_STATUS
         | ISO_STREAM_STATUS | INTERRUPT_RECEIVING_STATUS | BULK_STREAMS_STATUS | BULK_RECEIVING_STATUS => return None,
         _ => return None,
     })
 }
 
-/// Draad die pakketten van QEMU leest en uitvoert.
+/// Thread that reads and executes packets from QEMU.
 fn qemu_reader(sh: &Shared, rd: &mut TcpStream) {
-    // Hallo zeggen (32-bit-id: de caps van QEMU kennen we nog niet).
+    // Say hello (32-bit id: we do not know QEMU's caps yet).
     let mut hello = [0u8; 64];
-    let ver = b"YorVM usbip-brug 1";
+    let ver = b"YorVM usbip-bridge 1";
     hello[..ver.len()].copy_from_slice(ver);
     let _ = send_redir(sh, redir::HELLO, 0, &hello, &our_caps().to_le_bytes());
     loop {
@@ -995,7 +995,7 @@ fn qemu_reader(sh: &Shared, rd: &mut TcpStream) {
             break;
         }
     }
-    // QEMU weg (VM gestopt of apparaat losgekoppeld): apparaat teruggeven.
+    // QEMU gone (VM stopped or device detached): give the device back.
     shutdown(sh);
 }
 
@@ -1064,7 +1064,7 @@ impl EpInfo {
     }
 }
 
-/// Endpoint in de huidige configuratie/alt-instelling.
+/// Endpoint in the current configuration/alt setting.
 fn find_ep(sh: &Shared, addr: u8) -> Option<Endpoint> {
     let st = sh.state.lock().unwrap();
     let cfg = st.configs.iter().find(|c| c.value == st.config)?;
@@ -1085,15 +1085,15 @@ fn submit_int_recv(sh: &Shared, ep: u8) -> Result<u32> {
 }
 
 fn submit_iso_in(sh: &Shared, ep: u8) -> Result<u32> {
-    let pkts = *sh.state.lock().unwrap().iso.get(&ep).ok_or_else(|| Error::Invalid("geen iso-stroom".into()))?;
+    let pkts = *sh.state.lock().unwrap().iso.get(&ep).ok_or_else(|| Error::Invalid("no iso stream".into()))?;
     let e = find_ep(sh, ep).ok_or_else(|| Error::Invalid("onbekend endpoint".into()))?;
     let per = e.bytes_per_packet();
     let lens = vec![per; pkts.max(1) as usize];
     submit(sh, Pending::IsoIn { ep }, None, true, ep, per * lens.len() as u32, e.interval.max(1) as u32, [0; 8], &[], &lens)
 }
 
-/// Lopende stromen (interrupt/iso) stoppen: alle, of alleen die van één
-/// interface (bij een andere alt-instelling).
+/// Stop running streams (interrupt/iso): all of them, or only those of one
+/// interface (with another alt setting).
 fn stop_streams(sh: &Shared, iface: Option<u8>) {
     let victims: Vec<u32> = {
         let mut st = sh.state.lock().unwrap();
@@ -1151,8 +1151,8 @@ fn handle_qemu(sh: &Shared, ty: u32, id: u64, th: &[u8], data: &[u8]) -> Result<
         RESET => {
             stop_streams(sh, None);
             if sh.port_reset {
-                // SET_FEATURE(PORT_RESET) zoals vhci-hcd; de Linux-server
-                // reset dan het echte apparaat.
+                // SET_FEATURE(PORT_RESET) like vhci-hcd; the Linux server
+                // then resets the real device.
                 let _ = control_sync(sh, [0x23, 3, 4, 0, 0, 0, 0, 0], &[], 0);
             }
             sh.state.lock().unwrap().alts.clear();
@@ -1178,7 +1178,7 @@ fn handle_qemu(sh: &Shared, ty: u32, id: u64, th: &[u8], data: &[u8]) -> Result<
         }
         SET_ALT_SETTING => {
             let (iface, alt) = (th[0], th[1]);
-            // Stromen van deze interface stoppen.
+            // Stop streams of this interface.
             stop_streams(sh, Some(iface));
             let r = control_sync(sh, [0x01, 11, alt, 0, iface, 0, 0, 0], &[], 0)?;
             let status = errno_to_status(r.status);
@@ -1243,7 +1243,7 @@ fn handle_qemu(sh: &Shared, ty: u32, id: u64, th: &[u8], data: &[u8]) -> Result<
             send_redir(sh, ISO_STREAM_STATUS, id, &[ST_SUCCESS, ep], &[])?;
         }
         ALLOC_BULK_STREAMS | FREE_BULK_STREAMS => {
-            // Niet aangeboden (geen cap); netjes weigeren.
+            // Not offered (no cap); refuse politely.
             let mut h = th[..4.min(th.len())].to_vec();
             h.resize(8, 0);
             h.push(ST_INVAL);
@@ -1295,7 +1295,7 @@ fn handle_qemu(sh: &Shared, ty: u32, id: u64, th: &[u8], data: &[u8]) -> Result<
             }
         }
         START_BULK_RECEIVING | STOP_BULK_RECEIVING => {
-            // Niet aangeboden (geen cap).
+            // Not offered (no cap).
             let mut h = th[..4.min(th.len())].to_vec();
             h.resize(4, 0);
             h.push(th.get(4).copied().unwrap_or(0));
@@ -1312,7 +1312,7 @@ fn handle_qemu(sh: &Shared, ty: u32, id: u64, th: &[u8], data: &[u8]) -> Result<
 // usbipd-win (Windows)
 // ---------------------------------------------------------------------------
 
-/// Een apparaat zoals `usbipd state` het meldt.
+/// A device as `usbipd state` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbipdEntry {
     pub busid: Option<String>,
@@ -1321,11 +1321,11 @@ pub struct UsbipdEntry {
     pub description: String,
     /// Gedeeld (`usbipd bind`).
     pub shared: bool,
-    /// Nu uitgeleend aan een client.
+    /// Now lent to a client.
     pub attached: bool,
 }
 
-/// Uitvoer van `usbipd state` (JSON) ontleden.
+/// Parse the output of `usbipd state` (JSON).
 pub fn parse_state(json: &str) -> Vec<UsbipdEntry> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
     let mut out = Vec::new();
@@ -1349,7 +1349,7 @@ pub fn parse_state(json: &str) -> Vec<UsbipdEntry> {
     out
 }
 
-/// Pad van usbipd.exe (installatie van usbipd-win).
+/// Path of usbipd.exe (installation of usbipd-win).
 pub fn usbipd_exe() -> std::path::PathBuf {
     let pf = std::env::var_os("ProgramFiles").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Program Files".into());
     pf.join("usbipd-win").join("usbipd.exe")
@@ -1359,12 +1359,12 @@ pub fn usbipd_installed() -> bool {
     usbipd_exe().exists()
 }
 
-/// Draait de dienst (luistert hij op 3240)?
+/// Is the service running (is it listening on 3240)?
 pub fn usbipd_running() -> bool {
     std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], USBIPD_PORT).into(), Duration::from_millis(300)).is_ok()
 }
 
-/// Huidige toestand van alle apparaten volgens usbipd-win.
+/// Current state of all devices according to usbipd-win.
 pub fn usbipd_state() -> Vec<UsbipdEntry> {
     let out = crate::qemu::background_cmd(usbipd_exe()).arg("state").output();
     match out {
@@ -1373,17 +1373,17 @@ pub fn usbipd_state() -> Vec<UsbipdEntry> {
     }
 }
 
-/// Script (met beheerdersrechten) dat een apparaat mag laten uitlenen zonder
-/// het vooraf te delen: een AutoBind-regel per VID:PID (blijft bewaard, één
-/// keer toestemming per soort apparaat).
+/// Script (with administrator rights) that lets a device be lent without
+/// sharing it beforehand: an AutoBind rule per VID:PID (kept, one
+/// permission per kind of device).
 pub const ALLOW_SCRIPT: &str = r#"param([string]$Usbipd, [string]$HardwareId)
 $ErrorActionPreference = 'Stop'
 & $Usbipd policy add --effect Allow --operation AutoBind --hardware-id $HardwareId 2>&1 | Out-Null
 exit 0
 "#;
 
-/// Busid van een apparaat dat uitgeleend kan worden; vraagt eenmalig
-/// toestemming als het apparaat nog niet mag.
+/// Busid of a device that can be lent; asks once
+/// for permission if the device is not allowed yet.
 pub fn prepare_windows(dev: &crate::vm::UsbDevice) -> Result<String> {
     let addr = format!("127.0.0.1:{USBIPD_PORT}");
     let find = || -> Option<String> {
@@ -1393,11 +1393,11 @@ pub fn prepare_windows(dev: &crate::vm::UsbDevice) -> Result<String> {
         return Ok(b);
     }
     if !usbipd_installed() {
-        return Err(Error::Invalid("de USB-dienst (usbipd-win) is niet geïnstalleerd. Kies Instellingen > Computer klaarzetten.".into()));
+        return Err(Error::Invalid("the USB service (usbipd-win) is not installed. Choose Settings > Set up computer.".into()));
     }
     let present = usbipd_state().into_iter().any(|e| e.vendor_id == dev.vendor_id && e.product_id == dev.product_id && e.busid.is_some());
     if !present {
-        return Err(Error::Invalid(format!("{} is niet aangesloten", dev.name)));
+        return Err(Error::Invalid(format!("{} is not connected", dev.name)));
     }
     let hwid = format!("{:04x}:{:04x}", dev.vendor_id, dev.product_id);
     crate::hostsetup::run_script_elevated(
@@ -1406,7 +1406,7 @@ pub fn prepare_windows(dev: &crate::vm::UsbDevice) -> Result<String> {
         ALLOW_SCRIPT,
         &["-Usbipd".into(), usbipd_exe().display().to_string(), "-HardwareId".into(), hwid],
     )?;
-    find().ok_or_else(|| Error::Invalid(format!("{} kon niet gedeeld worden", dev.name)))
+    find().ok_or_else(|| Error::Invalid(format!("{} could not be shared", dev.name)))
 }
 
 #[cfg(test)]
@@ -1429,9 +1429,9 @@ mod tests {
         assert_eq!(m.len(), 48);
         assert_eq!(be32(&m[0..]), CMD_SUBMIT);
         assert_eq!(be32(&m[12..]), DIR_IN);
-        assert_eq!(be32(&m[16..]), 1, "endpointnummer zonder richtingsbit");
+        assert_eq!(be32(&m[16..]), 1, "endpoint number without direction bit");
         assert_eq!(be32(&m[20..]), URB_DIR_IN);
-        assert_eq!(be32(&m[36..]), 10, "interval > 0: usbipd-win ziet dit als interrupt");
+        assert_eq!(be32(&m[36..]), 10, "interval > 0: usbipd-win sees this as interrupt");
         let o = cmd_submit(8, 1, false, 0x02, 3, 0, [0; 8], b"abc", &[]);
         assert_eq!(o.len(), 51);
         assert_eq!(&o[48..], b"abc");
@@ -1453,7 +1453,7 @@ mod tests {
 
     #[test]
     fn config_parse() {
-        // Configuratie met 1 HID-interface (int-in 0x81) en alt 1 met iso 0x83.
+        // Configuration with 1 HID interface (int-in 0x81) and alt 1 with iso 0x83.
         let cfg = [
             9, 2, 41, 0, 2, 1, 0, 0xa0, 50, // config
             9, 4, 0, 0, 1, 3, 1, 1, 0, // interface 0 alt 0 (HID)
