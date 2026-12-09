@@ -1,7 +1,7 @@
-//! yorvm-core: de platformonafhankelijke kern van YorVM.
+//! yorvm-core: the platform-independent core of YorVM.
 //!
-//! Alle logica zit hier; de desktop-app (Tauri) en de CLI zijn dunne schillen
-//! eromheen. Zo is er één codebase, met per platform een eigen native build.
+//! All logic lives here; the desktop app (Tauri) and the CLI are thin shells
+//! around it. That gives one codebase, with a native build per platform.
 
 pub mod devices;
 pub mod exchange;
@@ -31,20 +31,20 @@ pub mod usbredir;
 pub mod vm;
 pub mod yornet;
 
-/// Productnaam. Overal (mappen, installers, venstertitel) vanaf hier gebruikt.
+/// Product name. Used everywhere from here (folders, installers, window title).
 pub const APP_NAME: &str = "YorVM";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("QEMU-onderdeel niet gevonden: {0}. Installeer QEMU of zet YORVM_QEMU_DIR.")]
+    #[error("QEMU component not found: {0}. Install QEMU or set YORVM_QEMU_DIR.")]
     QemuNotFound(String),
-    #[error("QEMU-fout: {0}")]
+    #[error("QEMU error: {0}")]
     Qemu(String),
-    #[error("QMP-fout: {0}")]
+    #[error("QMP error: {0}")]
     Qmp(String),
-    #[error("VM niet gevonden: {0}")]
+    #[error("VM not found: {0}")]
     NotFound(String),
-    #[error("ongeldige invoer: {0}")]
+    #[error("invalid input: {0}")]
     Invalid(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),

@@ -1,5 +1,5 @@
-//! Kant-en-klare VM-sjablonen, zodat gebruikers niet hoeven te weten wat
-//! "virtio" of "q35" betekent.
+//! Ready-made VM templates, so users do not need to know what
+//! "virtio" or "q35" means.
 
 use serde::Serialize;
 
@@ -45,7 +45,7 @@ pub fn all() -> Vec<Template> {
             disk_gb: 32,
             disk_bus: DiskBus::Virtio,
             nic: NicModel::Virtio,
-            note: "Native snelheid op Apple Silicon en ARM-laptops",
+            note: "Native speed on Apple Silicon and ARM laptops",
             uefi: true, secure_boot: false, tpm: false, windows_guest: false,
         },
         Template {
@@ -57,7 +57,7 @@ pub fn all() -> Vec<Template> {
             disk_gb: 80,
             disk_bus: DiskBus::Sata,
             nic: NicModel::E1000,
-            note: "UEFI + Secure Boot + TPM 2.0. Zonder swtpm worden de controles automatisch overgeslagen.",
+            note: "UEFI + Secure Boot + TPM 2.0. Without swtpm the checks are skipped automatically.",
             uefi: true, secure_boot: true, tpm: true, windows_guest: true,
         },
         Template {
@@ -69,7 +69,7 @@ pub fn all() -> Vec<Template> {
             disk_gb: 80,
             disk_bus: DiskBus::Nvme,
             nic: NicModel::Virtio,
-            note: "Native snelheid op Snapdragon-laptops (WHPX) en Apple Silicon (HVF). Netwerk vereist de virtio-win-drivers voor ARM64.",
+            note: "Native speed on Snapdragon laptops (WHPX) and Apple Silicon (HVF). Networking needs the virtio-win drivers for ARM64.",
             uefi: true, secure_boot: false, tpm: true, windows_guest: true,
         },
         Template {
@@ -81,7 +81,7 @@ pub fn all() -> Vec<Template> {
             disk_gb: 64,
             disk_bus: DiskBus::Sata,
             nic: NicModel::E1000,
-            note: "SATA + e1000: installeert zonder extra drivers",
+            note: "SATA + e1000: installs without extra drivers",
             uefi: false, secure_boot: false, tpm: false, windows_guest: true,
         },
         Template {
@@ -98,14 +98,14 @@ pub fn all() -> Vec<Template> {
         },
         Template {
             key: "riscv",
-            label: "RISC-V (experimenteel)",
+            label: "RISC-V (experimental)",
             arch: Arch::Riscv64,
             cpus: 2,
             memory_mb: 2048,
             disk_gb: 16,
             disk_bus: DiskBus::Virtio,
             nic: NicModel::Virtio,
-            note: "Altijd via emulatie, dus trager",
+            note: "Always through emulation, so slower",
             uefi: true, secure_boot: false, tpm: false, windows_guest: false,
         },
     ]
@@ -146,7 +146,7 @@ impl Template {
             pci_devices: Vec::new(),
             shares: Vec::new(),
             sound: true,
-            // shortcut: Linux-guests standaard uit (F58: lege tekstconsole na groottewijziging), upgraden als dit zonder bureaublad veilig blijkt
+            // shortcut: Linux guests default to off (F58: blank text console after a resize), upgrade if this proves safe without a desktop
             auto_resize: self.windows_guest,
             encrypted: false,
             unattended_pending: false,
