@@ -1,102 +1,101 @@
-# TPM 2.0 op Windows-hosts
+# TPM 2.0 on Windows hosts
 
-Windows 11 wil een TPM 2.0. Op Linux en macOS levert **swtpm** die; voor
-Windows bestaat swtpm niet, en de gewone Windows-builds van QEMU hebben
-helemaal geen TPM. YorVM vult dat zelf in.
+Windows 11 requires a TPM 2.0. On Linux and macOS **swtpm** provides one; for
+Windows swtpm does not exist, and the ordinary Windows builds of QEMU have
+no TPM at all. YorVM fills that gap itself.
 
-## Hoe het werkt
+## How it works
 
 ```
  VM (Windows 11)
-   │  TPM-registers (tpm-tis / tpm-crb / tpm-tis-device op ARM)
- QEMU  ── controlekanaal (TCP, 127.0.0.1) ──▶  yorvm-tpm
-       ── commandokanaal (TCP, data-addr) ──▶    └─ libtpms (TPM 2.0)
-                                                   └─ staat: <vm>/tpm/tpm2-*.bin
+   │  TPM registers (tpm-tis / tpm-crb / tpm-tis-device on ARM)
+ QEMU  ── control channel (TCP, 127.0.0.1) ──▶  yorvm-tpm
+       ── command channel (TCP, data-addr) ──▶    └─ libtpms (TPM 2.0)
+                                                   └─ state: <vm>/tpm/tpm2-*.bin
 ```
 
-1. **QEMU-patch** (`patches/qemu/0001-tpm-emulator-data-addr.patch`).
-   `-tpmdev emulator` krijgt de optie `data-addr=host:poort`: QEMU verbindt dan
-   zelf met het commandokanaal, in plaats van een bestandsdescriptor door te
-   geven over een Unix-socket (dat kent Windows niet). Zonder `data-addr`
-   verandert er niets. De patch zet ook TPM aan in de Windows-build.
-   Past op QEMU 11.1.3 (de versie van MSYS2) en op de ontwikkelversie.
+1. **QEMU patch** (`patches/qemu/0001-tpm-emulator-data-addr.patch`).
+   `-tpmdev emulator` gets the option `data-addr=host:port`: QEMU then connects
+   itself to the command channel, instead of passing a file descriptor over a
+   Unix socket (which Windows does not know). Without `data-addr` nothing
+   changes. The patch also turns TPM on in the Windows build.
+   Applies to QEMU 11.1.3 (the version in MSYS2) and to the development version.
 
-2. **yorvm-tpm** (`tpm/`). Een kleine software-TPM in Rust op **libtpms**
-   (dezelfde TPM-kern als swtpm). Spreekt het controleprotocol van swtpm
-   (`tpm_ioctl.h`): starten, stoppen, locality, TPM-established, buffergrootte,
-   annuleren, en de state blobs (nodig voor snapshots met geheugen).
-   Luistert alleen op 127.0.0.1, neemt per kanaal precies één verbinding aan
-   en stopt samen met QEMU. De TPM-staat staat in de map van de VM.
+2. **yorvm-tpm** (`tpm/`). A small software TPM in Rust on **libtpms**
+   (the same TPM core as swtpm). It speaks the control protocol of swtpm
+   (`tpm_ioctl.h`): start, stop, locality, TPM-established, buffer size,
+   cancel, and the state blobs (needed for snapshots with memory).
+   It only listens on 127.0.0.1, accepts exactly one connection per channel
+   and stops together with QEMU. The TPM state is kept in the folder of the VM.
 
-3. **libtpms voor Windows** (`patches/libtpms/0001-mingw.patch`). Kleine
-   aanpassingen zodat libtpms 0.10.2 met MinGW bouwt (x64 en ARM64).
+3. **libtpms for Windows** (`patches/libtpms/0001-mingw.patch`). Small
+   changes so that libtpms 0.10.2 builds with MinGW (x64 and ARM64).
 
-4. **TCG op Windows x64** (`patches/qemu/0002-win64-tcg-longjmp.patch`). Geen
-   TPM-patch, maar nodig in dezelfde build: op Windows 11 build 26300 crasht
-   elke QEMU (ook het officiële MSYS2-pakket) met 0xC0000409 in
-   `ucrtbase!longjmp` zodra TCG draait. De patch geeft x64 een eigen
-   setjmp/longjmp zonder stack-afwikkeling, zoals QEMU op ARM al doet.
+4. **TCG on Windows x64** (`patches/qemu/0002-win64-tcg-longjmp.patch`). No
+   TPM patch, but needed in the same build: on Windows 11 build 26300 every QEMU
+   (also the official MSYS2 package) crashes with 0xC0000409 in
+   `ucrtbase!longjmp` as soon as TCG runs. The patch gives x64 its own
+   setjmp/longjmp without stack unwinding, as QEMU already does on ARM.
 
-5. **TPM met WHPX** (`patches/qemu/0003-whpx-unaligned-unmap.patch`). Met
-   WHPX stopte QEMU met "WHPX: failed to unmap GPA range" zodra er een TPM in
-   de VM zat: het PPI-geheugen van de TPM is kleiner dan een pagina, en WHPX
-   probeerde het te ontkoppelen terwijl het nooit gekoppeld was. Zonder deze
-   patch valt elke VM met TPM (dus elke Windows 11-VM) terug op het trage TCG.
+5. **TPM with WHPX** (`patches/qemu/0003-whpx-unaligned-unmap.patch`). With WHPX
+   QEMU stopped with "WHPX: failed to unmap GPA range" as soon as a TPM was in
+   the VM: the PPI memory of the TPM is smaller than a page, and WHPX
+   tried to unmap it while it was never mapped. Without this
+   patch every VM with a TPM (so every Windows 11 VM) falls back to the slow TCG.
 
-YorVM kiest vanzelf: op Windows yorvm-tpm (als de meegeleverde QEMU TPM
-kent), elders swtpm met yorvm-tpm als terugval. `YORVM_TPM=yorvm` dwingt
-yorvm-tpm af, voor tests.
+YorVM chooses automatically: on Windows yorvm-tpm (if the bundled QEMU knows TPM),
+elsewhere swtpm with yorvm-tpm as fallback. `YORVM_TPM=yorvm` forces
+yorvm-tpm, for tests.
 
-## Getest
+## Tested
 
-| Wat | Hoe | Resultaat |
+| What | How | Result |
 |---|---|---|
-| yorvm-tpm + gewone QEMU + UEFI (x86 en ARM) | Linux, Unix-socket + SET_DATAFD | TPM2_Startup, ~25 PCR-metingen, staat bewaard |
-| Gepatchte QEMU + yorvm-tpm over TCP (de Windows-weg) + UEFI | Linux, QEMU 11.1.50 met patch | idem |
-| Snapshot met geheugen opslaan en terugzetten | QMP `snapshot-save` / `snapshot-load` | state blobs heen en terug, geen fouten |
-| VM-start via de startcode van YorVM | `cargo test -p yorvm-tpm` | TPM actief, staat in de VM-map, stopt met QEMU |
-| libtpms 0.10.2 voor Windows | kruiscompilatie (MinGW, OpenSSL 3.5.4) + Wine | MainInit, Startup, GetRandom, PCR_Read |
-| Patches passen | `git apply --check` op QEMU v11.1.3 en libtpms v0.10.2 | ja |
+| yorvm-tpm + ordinary QEMU + UEFI (x86 and ARM) | Linux, Unix socket + SET_DATAFD | TPM2_Startup, about 25 PCR measurements, state kept |
+| Patched QEMU + yorvm-tpm over TCP (the Windows path) + UEFI | Linux, QEMU 11.1.50 with patch | same |
+| Save and restore a snapshot with memory | QMP `snapshot-save` / `snapshot-load` | state blobs back and forth, no errors |
+| VM start via the start code of YorVM | `cargo test -p yorvm-tpm` | TPM active, state in the VM folder, stops with QEMU |
+| libtpms 0.10.2 for Windows | cross-compilation (MinGW, OpenSSL 3.5.4) + Wine | MainInit, Startup, GetRandom, PCR_Read |
+| Patches apply | `git apply --check` on QEMU v11.1.3 and libtpms v0.10.2 | yes |
 
-Nog te bevestigen op een echte Windows-pc (x64 en ARM): de MSYS2-build zelf en
-een Windows 11-installatie met TPM. Gebruik daarvoor de **Zelftest** in de app
-(zie [TESTPLAN.md](TESTPLAN.md)).
+Still to be confirmed on a real Windows PC (x64 and ARM): the MSYS2 build itself and
+a Windows 11 installation with TPM. Use the **Self-test** in the app for that
+(see [TESTPLAN.md](TESTPLAN.md)).
 
-## Bouwen
+## Building
 
-In een MSYS2-shell (UCRT64 voor x64, CLANGARM64 voor ARM64):
+In an MSYS2 shell (UCRT64 for x64, CLANGARM64 for ARM64):
 
 ```bash
 bash scripts/build-qemu-windows-tpm.sh
 ```
 
-Dat bouwt libtpms, QEMU (met het officiële MSYS2-recept plus de patch) en
-yorvm-tpm, en installeert ze in de MSYS2-omgeving. Duurt 30 tot 60 minuten.
+That builds libtpms, QEMU (with the official MSYS2 recipe plus the patch) and
+yorvm-tpm, and installs them in the MSYS2 environment. Takes 30 to 60 minutes.
 
-De bundelscripts doen dit zelf als `YORVM_QEMU_TPM=1` gezet is:
+The bundle scripts do this themselves if `YORVM_QEMU_TPM=1` is set:
 
-- `scripts/bundle-qemu-windows.ps1` (x64): bouwt via MSYS2 UCRT64 en neemt
-  QEMU + yorvm-tpm + de nodige DLL's daaruit, in plaats van de build van
+- `scripts/bundle-qemu-windows.ps1` (x64): builds via MSYS2 UCRT64 and takes
+  QEMU + yorvm-tpm + the necessary DLLs from that, instead of the build from
   qemu.weilnetz.de.
-- `scripts/bundle-qemu-windows-arm.sh` (ARM64): bouwt eerst en kopieert
-  daarna zoals altijd, nu met `yorvm-tpm.exe` erbij.
+- `scripts/bundle-qemu-windows-arm.sh` (ARM64): builds first and then copies
+  as always, now with `yorvm-tpm.exe` included.
 
-Zonder `YORVM_QEMU_TPM=1` blijft alles zoals het was (geen TPM op Windows,
-Windows 11 installeert via de omweg).
+Without `YORVM_QEMU_TPM=1` everything stays as it was (no TPM on Windows,
+Windows 11 installs via the workaround).
 
-### Nog te doen in de workflows (niet aangepast zonder jouw akkoord)
+### Still to do in the workflows (not changed without your approval)
 
-In `.github/workflows/release.yml` volstaat op de twee Windows-stappen één
-regel `env`:
+In `.github/workflows/release.yml` one `env` line on the two Windows steps suffices:
 
 ```yaml
-      - name: QEMU meebundelen (Windows x64)
+      - name: Bundle QEMU (Windows x64)
         if: matrix.os == 'windows-latest'
         env:
           YORVM_QEMU_TPM: "1"
         run: ./scripts/bundle-qemu-windows.ps1
 
-      - name: QEMU meebundelen (Windows ARM)
+      - name: Bundle QEMU (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         shell: msys2 {0}
         env:
@@ -104,20 +103,19 @@ regel `env`:
         run: bash scripts/bundle-qemu-windows-arm.sh
 ```
 
-In `build.yml` (elke push) liever niet: dat maakt elke build een uur langer.
+In `build.yml` (every push) preferably not: that makes every build an hour longer.
 
-## Licenties
+## Licenses
 
-- QEMU: GPL-2.0. Omdat het een aangepaste QEMU is, gaan de patches mee in de
-  installer (`qemu\patches\`) en staat dat in `QEMU-LICENSE-INFO.txt`.
-- libtpms: BSD-3-Clause (statisch in yorvm-tpm.exe).
-- OpenSSL (libcrypto, als DLL): Apache-2.0.
+- QEMU: GPL-2.0. Because it is a modified QEMU, the patches travel with the
+  installer (`qemu\patches\`) and that is stated in `QEMU-LICENSE-INFO.txt`.
+- libtpms: BSD-3-Clause (statically in yorvm-tpm.exe).
+- OpenSSL (libcrypto, as DLL): Apache-2.0.
 
-## Veiligheid
+## Security
 
-- Alleen lokale poorten (127.0.0.1); andere adressen weigert yorvm-tpm.
-- Per kanaal één verbinding; daarna sluit de luisterpoort.
-- De TPM-staat is (net als bij swtpm) niet versleuteld met het VM-wachtwoord.
-  Bij een versleutelde VM staat de schijf wel versleuteld; de TPM-sleutels van
-  BitLocker in de VM zitten in die TPM-staat. *Plan:* de TPM-staat met dezelfde
-  sleutel versleutelen als de schijf.
+- Local ports only (127.0.0.1); yorvm-tpm refuses other addresses.
+- One connection per channel; after that the listening port closes.
+- The TPM state is (as with swtpm) not encrypted with the VM password.
+  With an encrypted VM the disk is encrypted, but the BitLocker keys of the VM
+  are in that TPM state. *Plan:* encrypt the TPM state with the same key as the disk.

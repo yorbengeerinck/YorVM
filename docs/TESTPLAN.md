@@ -1,122 +1,122 @@
-# Testplan voor een echte computer
+# Test plan for a real computer
 
-Voor wie YorVM test op een Windows-laptop (x64 of ARM, zoals Snapdragon) of
-een Mac. Je hoeft niets te kunnen programmeren. Reken op ongeveer een uur,
-waarvan het meeste wachten is.
+For anyone testing YorVM on a Windows laptop (x64 or ARM, such as Snapdragon) or a
+Mac. You do not need to be able to program. Count on about an hour,
+most of which is waiting.
 
-## Wat je nodig hebt
+## What you need
 
-- De installer van YorVM (van Yorben).
-- Een USB-stick die je even mag gebruiken.
-- Een ISO van Ubuntu (gratis: ubuntu.com/download). Voor Windows 11: een
-  Windows 11-ISO (microsoft.com/software-download/windows11). Op een ARM-laptop
-  de ARM64-versie van Windows 11.
-- Internet (de app haalt zelf de drivers voor Windows-VM's op).
+- The YorVM installer (from Yorben).
+- A USB stick that you may use for a while.
+- An Ubuntu ISO (free: ubuntu.com/download). For Windows 11: a
+  Windows 11 ISO (microsoft.com/software-download/windows11). On an ARM laptop
+  the ARM64 version of Windows 11.
+- Internet (the app fetches the drivers for Windows VMs itself).
 
-## Stap 1: installeren
+## Step 1: install
 
-1. Installeer YorVM. Op Windows: bevestig het venster van Windows.
-2. Vraagt de installer om de computer te herstarten: doe dat.
+1. Install YorVM. On Windows: confirm the Windows window.
+2. If the installer asks you to restart the computer: do so.
 3. Open YorVM.
 
-Noteer: verscheen er bovenaan een gele balk "Nog in te stellen"? Zo ja, klik
-**Nu regelen** en noteer wat er gebeurde.
+Note: did a yellow bar "Still to set up" appear at the top? If so, click
+**Set up now** and note what happened.
 
-## Stap 2: Zelftest (het belangrijkste)
+## Step 2: Self-test (the most important part)
 
-1. Klik links op **🩺 Zelftest**.
-2. Wacht tot de lijst klaar is (ongeveer een halve minuut).
-3. Er staat nu een bestand `YorVM-zelftest-<datum>.txt` op je bureaublad.
-   **Stuur dat bestand door.** Dat is het belangrijkste van de hele test.
+1. Click **Self-test** on the left.
+2. Wait until the list is ready (about half a minute).
+3. A file `YorVM-zelftest-<date>.txt` is now on your desktop.
+   **Send that file on.** That is the most important part of the whole test.
 
-Wat je ziet: ✓ werkt, ! werkt met een beperking, ✗ werkt niet.
+What you see: OK = works, ! = works with a limit, FAIL = does not work.
 
-## Stap 3: Ubuntu met automatische installatie
+## Step 3: Ubuntu with automatic installation
 
-1. **+ Nieuwe VM** > kies Linux, geef de Ubuntu-ISO.
-2. Klap "Automatisch installeren" open en vul een gebruikersnaam en wachtwoord in.
-3. Maak de VM en start hem. Je hoeft niets te doen tot je het
-   aanmeldscherm ziet (10 tot 30 minuten).
+1. **+ New VM** > choose Linux, give the Ubuntu ISO.
+2. Open "Automatic installation" and fill in a user name and password.
+3. Create the VM and start it. You do not need to do anything until you see the
+   sign-in screen (10 to 30 minutes).
 
-| Controle | Verwacht | Gelukt? |
+| Check | Expected | Worked? |
 |---|---|---|
-| Installatie loopt zonder vragen | ja | |
-| Scherm past zich aan als je het venster groter maakt | ja | |
-| Geluid (speel een filmpje af in Firefox) | je hoort het | |
-| Internet in de VM | werkt | |
-| Muis en toetsenbord | werken | |
+| Installation runs without questions | yes | |
+| Screen adapts when you make the window larger | yes | |
+| Sound (play a video in Firefox) | you hear it | |
+| Internet in the VM | works | |
+| Mouse and keyboard | work | |
 
-## Stap 4: Windows 11
+## Step 4: Windows 11
 
-1. **+ Nieuwe VM** > Windows 11, geef de Windows-ISO, vul bij
-   "Automatisch installeren" een naam en wachtwoord in.
-2. Start de VM en wacht tot je op het bureaublad van Windows bent.
+1. **+ New VM** > Windows 11, give the Windows ISO, fill in a name and password
+   under "Automatic installation".
+2. Start the VM and wait until you are on the Windows desktop.
 
-| Controle | Verwacht | Gelukt? |
+| Check | Expected | Worked? |
 |---|---|---|
-| Installatie zonder vragen | ja | |
-| In de VM: Start > typ `tpm.msc` > Enter | "De TPM is gereed voor gebruik", versie 2.0 | |
-| In de VM: Instellingen > Systeem > Info | Windows 11, geen waarschuwing over de hardware | |
-| Drivers: Apparaatbeheer in de VM | geen gele uitroeptekens | |
-| Netwerk en geluid in de VM | werken | |
+| Installation without questions | yes | |
+| In the VM: Start > type `tpm.msc` > Enter | "The TPM is ready for use", version 2.0 | |
+| In the VM: Settings > System > About | Windows 11, no warning about the hardware | |
+| Drivers: Device Manager in the VM | no yellow exclamation marks | |
+| Network and sound in the VM | work | |
 
-Lukt `tpm.msc` niet (geen TPM)? Noteer wat de Zelftest bij "Virtuele TPM"
-zei. Dat is precies wat we willen weten.
+Does `tpm.msc` fail (no TPM)? Note what the Self-test said under "Virtual TPM".
+That is exactly what we want to know.
 
-## Stap 5: USB-stick
+## Step 5: USB stick
 
-1. Steek de USB-stick in.
-2. Selecteer de draaiende Windows- of Ubuntu-VM > **USB** > vink de stick aan.
-3. Windows (op de laptop zelf) kan één keer om toestemming vragen: bevestig.
+1. Plug in the USB stick.
+2. Select the running Windows or Ubuntu VM > **USB** > tick the stick.
+3. Windows (on the laptop itself) may ask for permission once: confirm.
 
-| Controle | Verwacht | Gelukt? |
+| Check | Expected | Worked? |
 |---|---|---|
-| De stick verschijnt in de VM | ja, binnen enkele seconden | |
-| Een bestand erop zetten in de VM | lukt | |
-| Vinkje weer uit | de stick verdwijnt uit de VM en komt terug op de laptop | |
-| Stop de VM met de stick er nog aan | de stick komt terug op de laptop | |
+| The stick appears in the VM | yes, within a few seconds | |
+| Putting a file on it in the VM | works | |
+| Untick it | the stick disappears from the VM and returns to the laptop | |
+| Stop the VM with the stick still attached | the stick returns to the laptop | |
 
-## Stap 6: gedeelde map
+## Step 6: shared folder
 
-1. VM uit > **Instellingen** > **Gedeelde mappen** > voeg een map toe
-   (bijvoorbeeld Documenten).
-2. Start de VM.
+1. VM off > **Settings** > **Shared folders** > add a folder
+   (for example Documents).
+2. Start the VM.
 
-| Controle | Verwacht | Gelukt? |
+| Check | Expected | Worked? |
 |---|---|---|
-| Windows-VM: de map staat als netwerkstation in Verkenner | ja | |
-| Ubuntu-VM: de map staat in `/mnt` | ja | |
-| Een bestand maken in de VM, zichtbaar op de laptop | ja | |
+| Windows VM: the folder appears as a network drive in Explorer | yes | |
+| Ubuntu VM: the folder is in `/mnt` | yes | |
+| Create a file in the VM, visible on the laptop | yes | |
 
-## Stap 7: netwerk
+## Step 7: network
 
-1. VM uit > **Instellingen** > **Netwerk** > zet de kaart op **Bridged** en kies
-   je wifi of kabel.
-2. Start de VM. Windows of macOS kan één keer om toestemming vragen.
+1. VM off > **Settings** > **Network** > set the card to **Bridged** and choose
+   your Wi-Fi or cable.
+2. Start the VM. Windows or macOS may ask for permission once.
 
-| Controle | Verwacht | Gelukt? |
+| Check | Expected | Worked? |
 |---|---|---|
-| De VM krijgt een adres van je eigen router (zelfde reeks als de laptop) | ja | |
-| Internet in de VM | werkt | |
+| The VM gets an address from your own router (same range as the laptop) | yes | |
+| Internet in the VM | works | |
 
-En met **YorNet**: zet twee VM's op YorNet8. Kunnen ze elkaar pingen?
+And with **YorNet**: put two VMs on YorNet8. Can they ping each other?
 
-## Stap 8: snapshots en versleuteling
+## Step 8: snapshots and encryption
 
-| Controle | Verwacht | Gelukt? |
+| Check | Expected | Worked? |
 |---|---|---|
-| Snapshot maken, iets veranderen, snapshot terugzetten | de verandering is weg | |
-| Nieuwe VM met "Versleutelen" en een wachtwoord; starten vraagt het wachtwoord | ja | |
-| Fout wachtwoord | geweigerd, met een duidelijke melding | |
+| Make a snapshot, change something, restore the snapshot | the change is gone | |
+| New VM with "Encrypt" and a password; starting asks for the password | yes | |
+| Wrong password | refused, with a clear message | |
 
-## Terugsturen
+## Sending back
 
-Stuur door:
+Send on:
 
-1. het bestand `YorVM-zelftest-...txt` van het bureaublad;
-2. dit testplan met de kolom "Gelukt?" ingevuld (ja / nee / opmerking);
-3. bij een fout: een schermafbeelding van de foutmelding (die staat meestal
-   rechtsonder in YorVM).
+1. the file `YorVM-zelftest-...txt` from the desktop;
+2. this test plan with the column "Worked?" filled in (yes / no / remark);
+3. for an error: a screenshot of the error message (usually at the bottom right
+   of YorVM).
 
-Vermeld ook het merk en type van de laptop (bijvoorbeeld "Surface Laptop 7,
-Snapdragon X Elite") en de versie van Windows of macOS.
+Also mention the brand and model of the laptop (for example "Surface Laptop 7,
+Snapdragon X Elite") and the version of Windows or macOS.
