@@ -1,20 +1,20 @@
-//! Eenvoudige CLI bovenop yorvm-core. Handig om de kern te testen zonder GUI.
+//! Simple CLI on top of yorvm-core. Handy to test the core without a GUI.
 //!
 //!   yorvm-cli host
 //!   yorvm-cli templates
 //!   yorvm-cli create <template> <naam> [--iso pad]
 //!   yorvm-cli list
-//!   yorvm-cli args <id>            (toon het QEMU-commando)
+//!   yorvm-cli args <id>            (show the QEMU command)
 //!   yorvm-cli start <id> [--iso] [--headless]
 //!   yorvm-cli snapshot <id> <create|apply|delete|list> [naam]
 //!   yorvm-cli delete <id>
 //!   yorvm-cli nets                 (YorNet-netwerken)
 //!   yorvm-cli usb                  (aangesloten USB-apparaten)
-//!   yorvm-cli switch               (losse virtuele switch; drukt de poort af)
-//!   yorvm-cli selftest             (zelftest van deze computer; rapport op stdout)
+//!   yorvm-cli switch               (loose virtual switch; prints the port)
+//!   yorvm-cli selftest             (self-test of this computer; report on stdout)
 //!
-//! Versleutelde VM's: wachtwoord via de omgevingsvariabele YORVM_PASSWORD
-//! (nooit als argument: dat is zichtbaar voor andere programma's).
+//! Encrypted VMs: password via the environment variable YORVM_PASSWORD
+//! (never as an argument: that is visible to other programs).
 
 use yorvm_core::{host::HostInfo, launch, qemu, store::Store, templates, Result};
 
@@ -51,7 +51,7 @@ fn run() -> Result<()> {
             let mut vm = t.instantiate(&pos(2));
             vm.iso = opt("--iso").map(Into::into);
             let vm = store.create(vm, &loc)?;
-            println!("aangemaakt: {} ({})", vm.name, vm.id);
+            println!("created: {} ({})", vm.name, vm.id);
         }
         "list" => {
             for vm in store.list()? {
@@ -78,13 +78,13 @@ fn run() -> Result<()> {
             let password = std::env::var("YORVM_PASSWORD").ok();
             let ctx = launch::StartContext { password: password.as_deref(), nets: Some(&nets) };
             let mut r = launch::start_with(&store, &loc, &host, &vm, flag("--iso"), mode, ctx)?;
-            println!("gestart: {}", serde_json::to_string_pretty(&r.info)?);
+            println!("started: {}", serde_json::to_string_pretty(&r.info)?);
             if r.info.accel_fallback {
-                eprintln!("let op: geen hardwareversnelling. {}", launch::accel_help(&host));
+                eprintln!("note: no hardware acceleration. {}", launch::accel_help(&host));
             }
             let status = r.qemu.wait()?;
             r.alive();
-            println!("VM gestopt: {status}");
+            println!("VM stopped: {status}");
         }
         "snapshot" => {
             let id = pos(1);
@@ -98,7 +98,7 @@ fn run() -> Result<()> {
         }
         "delete" => store.delete(&pos(1))?,
         "switch" => {
-            // Losse virtuele switch (YorNet zonder router), b.v. om te testen.
+            // Loose virtual switch (YorNet without router), e.g. for testing.
             let sw = yorvm_core::yornet::Switch::start()?;
             println!("{}", sw.port());
             loop {
@@ -123,7 +123,7 @@ fn run() -> Result<()> {
                 std::process::exit(2);
             }
         }
-        _ => println!("gebruik: yorvm-cli <host|templates|create|list|args|start|snapshot|delete|nets|usb|selftest> ..."),
+        _ => println!("usage: yorvm-cli <host|templates|create|list|args|start|snapshot|delete|nets|usb|selftest> ..."),
     }
     Ok(())
 }

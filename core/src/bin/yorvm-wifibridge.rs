@@ -3,9 +3,9 @@
 //!   yorvm-wifibridge --iface wlan0 --switch 127.0.0.1:PORT
 //!   yorvm-wifibridge --version
 //!
-//! Verbindt een virtuele switch van YorVM met een wifi-kaart, met
-//! MAC-vertaling (zie yorvm_core::macnat). Heeft alleen CAP_NET_RAW nodig (geen
-//! root): de systeeminstelling van YorVM geeft die eenmalig aan dit programma.
+//! Connects a virtual switch of YorVM to a wifi card, with
+//! MAC translation (see yorvm_core::macnat). Only needs CAP_NET_RAW (no
+//! root): the system setting of YorVM grants that once to this program.
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -15,7 +15,7 @@ fn main() {
     }
     let opt = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).cloned();
     let (Some(iface), Some(switch)) = (opt("--iface"), opt("--switch")) else {
-        eprintln!("gebruik: yorvm-wifibridge --iface <wifi-kaart> --switch <adres:poort>");
+        eprintln!("usage: yorvm-wifibridge --iface <wifi card> --switch <address:port>");
         std::process::exit(2);
     };
     if let Err(e) = run(&iface, &switch) {
@@ -26,7 +26,7 @@ fn main() {
 
 #[cfg(not(target_os = "linux"))]
 fn run(_iface: &str, _switch: &str) -> std::io::Result<()> {
-    Err(std::io::Error::other("alleen nodig op Linux"))
+    Err(std::io::Error::other("only needed on Linux"))
 }
 
 #[cfg(target_os = "linux")]
@@ -94,7 +94,7 @@ mod raw {
     use std::io;
     use std::sync::Arc;
 
-    /// AF_PACKET-socket op één netwerkkaart (alle protocollen).
+    /// AF_PACKET socket on one network card (all protocols).
     #[derive(Clone)]
     pub struct Socket {
         fd: Arc<Fd>,
@@ -113,7 +113,7 @@ mod raw {
             let name = std::ffi::CString::new(iface).map_err(io::Error::other)?;
             let ifindex = unsafe { libc::if_nametoindex(name.as_ptr()) } as i32;
             if ifindex == 0 {
-                return Err(io::Error::other(format!("netwerkkaart {iface} niet gevonden")));
+                return Err(io::Error::other(format!("network card {iface} not found")));
             }
             let proto = (libc::ETH_P_ALL as u16).to_be() as i32;
             let fd = unsafe { libc::socket(libc::AF_PACKET, libc::SOCK_RAW, proto) };
@@ -134,7 +134,7 @@ mod raw {
             Ok(Socket { fd: Arc::new(fd), ifindex })
         }
 
-        /// Ontvang een frame; `None` voor frames die deze computer zelf verstuurde.
+        /// Receive a frame; `None` for frames that this computer sent itself.
         pub fn recv(&self, buf: &mut [u8]) -> io::Result<Option<usize>> {
             let mut sll: libc::sockaddr_ll = unsafe { std::mem::zeroed() };
             let mut len = std::mem::size_of::<libc::sockaddr_ll>() as u32;
