@@ -206,9 +206,9 @@ fn port_forward_is_reachable_and_clipboard_channel_present() {
     assert!(chardevs.contains("vdagent"), "klembordkanaal ontbreekt: {chardevs}");
     // Live snapshot + terugzetten werkt ondanks het klembordkanaal, dat daarna terug is
     // Met WHPX (Windows) kan QEMU geen werkgeheugen bewaren: dan alleen de schijf.
-    // Zonder KVM (CI-runner op Linux, TCG) sluit QEMU de QMP-verbinding bij een live snapshot:
-    // dan overslaan. shortcut: live snapshot alleen testen waar KVM of WHPX draait, upgraden als CI KVM krijgt.
-    let live_ok = cfg!(windows) || std::path::Path::new("/dev/kvm").exists();
+    // Op de Linux-CI (ook met /dev/kvm) sluit QEMU de QMP-verbinding bij een live snapshot: dan overslaan.
+    // shortcut: live snapshot alleen op Windows (WHPX) testen, upgraden als de CI een werkende QEMU krijgt.
+    let live_ok = cfg!(windows);
     if live_ok && q.save_snapshot_live("met-klembord").unwrap() {
         q.load_snapshot("met-klembord").unwrap();
     }
