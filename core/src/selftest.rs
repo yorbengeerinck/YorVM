@@ -1,19 +1,19 @@
-//! Zelftest: controleert op deze computer automatisch wat YorVM nodig heeft,
-//! met echte (korte) proeven in plaats van alleen "is het geïnstalleerd".
+//! Self-test: automatically checks on this computer what YorVM needs,
+//! with real (short) trials instead of only "is it installed".
 //!
-//! Bedoeld voor testers en voor support: één knop in de app (of
-//! `yorvm-cli selftest`), en het resultaat staat als tekstbestand op het
-//! bureaublad, klaar om door te sturen.
+//! Meant for testers and support: one button in the app (or
+//! `yorvm-cli selftest`), and the result is a text file on the
+//! desktop, ready to send on.
 //!
 //! Proeven:
-//! - QEMU aanwezig, versie en versnellers in de build
-//! - een echte VM starten (eigen startcode van YorVM) met UEFI en TPM: welke
-//!   versneller werkt er echt, en start de software-TPM mee
+//! - QEMU present, version and accelerators in the build
+//! - really start a VM (YorVM's own start code) with UEFI and TPM: which
+//!   accelerator really works, and does the software TPM start along
 //! - YorNet (switch + router)
-//! - gedeelde mappen (WebDAV-server, echte HTTP-aanvraag)
-//! - versleutelde schijf (LUKS: juist en verkeerd wachtwoord)
+//! - shared folders (WebDAV server, real HTTP request)
+//! - encrypted disk (LUKS: correct and wrong password)
 //! - geluid, 9p-mappen, USB-weg
-//! - de controles van "Computer klaarzetten"
+//! - the checks of "Set up computer"
 
 use std::time::{Duration, Instant};
 
@@ -37,8 +37,8 @@ impl Status {
         match self {
             Status::Ok => "OK",
             Status::Warn => "LET OP",
-            Status::Fail => "FOUT",
-            Status::Skip => "OVERGESLAGEN",
+            Status::Fail => "FAIL",
+            Status::Skip => "SKIPPED",
         }
     }
 }
@@ -78,7 +78,7 @@ impl Report {
         }
         let n = |st: Status| self.items.iter().filter(|i| i.status == st).count();
         s.push_str(&format!(
-            "\nSamenvatting: {} OK, {} let op, {} fout, {} overgeslagen\n",
+            "\nSummary: {} OK, {} warnings, {} failed, {} skipped\n",
             n(Status::Ok),
             n(Status::Warn),
             n(Status::Fail),
@@ -97,7 +97,7 @@ fn first_line(out: &std::process::Output) -> String {
     all.lines().next().unwrap_or_default().trim().to_string()
 }
 
-/// Draai alle proeven. `progress` krijgt de titel van elke proef vóór die start.
+/// Run all trials. `progress` gets the title of each trial before it starts.
 pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn Fn(&str)) -> Report {
     let arch = host.arch.unwrap_or(Arch::X86_64);
     let mut items = Vec::new();
@@ -112,10 +112,10 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     items.push(item("qemu", "QEMU", t0, match (loc.system(arch), loc.img()) {
         (Ok(sys), Ok(_)) => {
             let v = crate::qemu::background_cmd(&sys).arg("--version").output().map(|o| first_line(&o)).unwrap_or_default();
-            let where_ = if loc.bundled.is_some() { "meegeleverd" } else { "van het systeem" };
+            let where_ = if loc.bundled.is_some() { "bundled" } else { "from the system" };
             (Status::Ok, format!("{v} ({where_})\n{}", sys.display()))
         }
-        _ => (Status::Fail, "QEMU niet gevonden: VM's kunnen niet starten.".into()),
+        _ => (Status::Fail, "QEMU not found: VMs cannot start.".into()),
     }));
 
     // 2. Versnellers in deze build
@@ -124,42 +124,42 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     let native = host.native_accel;
     let accels = crate::devices::qemu_help(loc, arch, &["-accel", "help"]);
     let names: Vec<&str> = accels.lines().skip(1).map(str::trim).filter(|l| !l.is_empty()).collect();
-    items.push(item("accel-build", "Versnellers in deze QEMU-build", t0, match native {
-        _ if !qemu_ok => (Status::Skip, "geen QEMU".into()),
+    items.push(item("accel-build", "Accelerators in this QEMU build", t0, match native {
+        _ if !qemu_ok => (Status::Skip, "no QEMU".into()),
         Some(a) if names.contains(&a.qemu_name()) => (Status::Ok, format!("{} (gevraagd: {})", names.join(", "), a.qemu_name())),
-        Some(a) => (Status::Warn, format!("{} ; {} ontbreekt: VM's draaien dan via emulatie", names.join(", "), a.qemu_name())),
-        None => (Status::Warn, format!("{} ; geen hardwareversnelling voor dit systeem", names.join(", "))),
+        Some(a) => (Status::Warn, format!("{} ; {} missing: VMs then run through emulation", names.join(", "), a.qemu_name())),
+        None => (Status::Warn, format!("{} ; no hardware acceleration for this system", names.join(", "))),
     }));
 
-    // 3. Echte VM-start met UEFI + TPM (de eigen startcode van YorVM)
-    progress("VM starten (versnelling, firmware, TPM)");
+    // 3. Real VM start with UEFI + TPM (YorVM's own start code)
+    progress("Starting VM (acceleration, firmware, TPM)");
     let t0 = Instant::now();
     let (boot, tpm) = if qemu_ok { boot_test(loc, host, arch, &tmp) } else {
-        ((Status::Skip, "geen QEMU".into()), (Status::Skip, "geen QEMU".into()))
+        ((Status::Skip, "no QEMU".into()), (Status::Skip, "no QEMU".into()))
     };
-    items.push(item("boot", "Virtuele machine starten", t0, boot));
+    items.push(item("boot", "Start a virtual machine", t0, boot));
     items.push(item("tpm", "Virtuele TPM 2.0 (Windows 11)", t0, tpm));
 
     // 4. YorNet
     progress("YorNet");
     let t0 = Instant::now();
-    items.push(item("yornet", "YorNet (eigen netwerken)", t0, if qemu_ok { yornet_test(loc, host, &tmp) } else { (Status::Skip, "geen QEMU".into()) }));
+    items.push(item("yornet", "YorNet (own networks)", t0, if qemu_ok { yornet_test(loc, host, &tmp) } else { (Status::Skip, "no QEMU".into()) }));
 
     // 4b. Golf 3 en 4: meerdere schermen, seamless-kanaal, SSH-doorgang
     progress("Schermen, seamless en SSH");
     let t0 = Instant::now();
     if qemu_ok {
         let (screens, seamless, ssh) = phase34_test(loc, host, arch, &tmp);
-        items.push(item("screens", "Meerdere schermen (Linux-VM)", t0, screens));
-        items.push(item("seamless", "Seamless-kanaal naar de VM", t0, seamless));
-        items.push(item("ssh-port", "Terminal (SSH): doorgang naar de VM", t0, ssh));
+        items.push(item("screens", "Multiple screens (Linux VM)", t0, screens));
+        items.push(item("seamless", "Seamless channel to the VM", t0, seamless));
+        items.push(item("ssh-port", "Terminal (SSH): passage to the VM", t0, ssh));
     } else {
-        for (k, t) in [("screens", "Meerdere schermen (Linux-VM)"), ("seamless", "Seamless-kanaal naar de VM"), ("ssh-port", "Terminal (SSH): doorgang naar de VM")] {
-            items.push(item(k, t, t0, (Status::Skip, "geen QEMU".into())));
+        for (k, t) in [("screens", "Multiple screens (Linux VM)"), ("seamless", "Seamless channel to the VM"), ("ssh-port", "Terminal (SSH): passage to the VM")] {
+            items.push(item(k, t, t0, (Status::Skip, "no QEMU".into())));
         }
     }
     let t0 = Instant::now();
-    items.push(item("ssh-client", "Terminal (SSH): ssh op deze computer", t0, ssh_client_status()));
+    items.push(item("ssh-client", "Terminal (SSH): ssh on this computer", t0, ssh_client_status()));
 
     // 5. Gedeelde mappen
     progress("Gedeelde mappen");
@@ -167,40 +167,40 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     items.push(item("shares", "Gedeelde mappen (WebDAV)", t0, share_test(&tmp)));
 
     // 6. Versleuteling
-    progress("Versleutelde schijf");
+    progress("Encrypted disk");
     let t0 = Instant::now();
-    items.push(item("crypt", "Versleutelde VM's (LUKS)", t0, if qemu_ok { crypt_test(loc, &tmp) } else { (Status::Skip, "geen QEMU".into()) }));
+    items.push(item("crypt", "Encrypted VMs (LUKS)", t0, if qemu_ok { crypt_test(loc, &tmp) } else { (Status::Skip, "no QEMU".into()) }));
 
     // 7. Apparaten in de build
     progress("Geluid, USB, mappen");
     let t0 = Instant::now();
     items.push(item("sound", "Geluid", t0, match crate::devices::audio_backend(loc, host, arch) {
         Some(b) => (Status::Ok, format!("backend {b}")),
-        None if qemu_ok => (Status::Warn, "geen geluidsbackend in deze QEMU-build".into()),
-        None => (Status::Skip, "geen QEMU".into()),
+        None if qemu_ok => (Status::Warn, "no sound backend in this QEMU build".into()),
+        None => (Status::Skip, "no QEMU".into()),
     }));
     let t0 = Instant::now();
     items.push(item("usb", "USB-doorgifte", t0, usb_status(loc, host, arch)));
     let t0 = Instant::now();
-    items.push(item("virtfs", "Snelle gedeelde mappen voor Linux (9p)", t0, if crate::devices::supports_virtfs(loc, host, arch) {
+    items.push(item("virtfs", "Fast shared folders for Linux (9p)", t0, if crate::devices::supports_virtfs(loc, host, arch) {
         (Status::Ok, "beschikbaar".into())
     } else {
-        (Status::Ok, "niet in deze build: Linux-VM's gebruiken dan WebDAV (werkt ook)".into())
+        (Status::Ok, "not in this build: Linux VMs then use WebDAV (also works)".into())
     }));
     let t0 = Instant::now();
     let b = crate::devices::bridges(host);
     items.push(item("bridges", "Bridged netwerk: netwerkkaarten", t0, if b.options.is_empty() {
-        (Status::Warn, format!("geen geschikte netwerkkaart gevonden. {}", b.help))
+        (Status::Warn, format!("no suitable network card found. {}", b.help))
     } else {
-        (Status::Ok, b.options.iter().map(|o| format!("{} ({})", o.label, if o.ready { "klaar" } else { "wordt bij eerste gebruik ingesteld" })).collect::<Vec<_>>().join("\n"))
+        (Status::Ok, b.options.iter().map(|o| format!("{} ({})", o.label, if o.ready { "ready" } else { "will be set up on first use" })).collect::<Vec<_>>().join("\n"))
     }));
 
-    // 8. Controles van "Computer klaarzetten"
+    // 8. Checks of "Set up computer"
     progress("Computer klaarzetten");
     for c in crate::hostsetup::checks(host, loc) {
         let t0 = Instant::now();
         let st = if c.ok { Status::Ok } else { Status::Warn };
-        let extra = if !c.ok && c.auto { " (YorVM kan dit zelf regelen: Instellingen > Computer klaarzetten)" } else { "" };
+        let extra = if !c.ok && c.auto { " (YorVM can arrange this itself: Settings > Set up computer)" } else { "" };
         items.push(item(&format!("setup-{}", c.key), &format!("Klaarzetten: {}", c.title), t0, (st, format!("{}{extra}", c.detail))));
     }
 
@@ -213,7 +213,7 @@ pub fn run(loc: &QemuLocator, host: &HostInfo, app_version: &str, progress: &dyn
     }
 }
 
-/// Rapport als tekstbestand op het bureaublad (anders in de thuismap).
+/// Report as a text file on the desktop (otherwise in the home folder).
 pub fn save_to_desktop(report: &Report) -> crate::Result<std::path::PathBuf> {
     let dir = dirs::desktop_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir);
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -222,11 +222,11 @@ pub fn save_to_desktop(report: &Report) -> crate::Result<std::path::PathBuf> {
     Ok(path)
 }
 
-/// `2026-11-07_1612` (UTC) uit Unix-seconden, zonder datumbibliotheek.
+/// `2026-11-07_1612` (UTC) from Unix seconds, without a date library.
 pub fn stamp(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     let (h, m) = ((secs % 86_400) / 3600, (secs % 3600) / 60);
-    // Burgerlijke datum uit dagen sinds 1970 (algoritme van Howard Hinnant).
+    // Civil date from days since 1970 (algorithm of Howard Hinnant).
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -250,16 +250,16 @@ fn os_version() -> String {
     out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
 }
 
-/// Start een kleine VM zonder besturingssysteem (UEFI blijft in zijn menu)
-/// via exact dezelfde code als de app.
+/// Start a small VM without an operating system (UEFI stays in its menu)
+/// via exactly the same code as the app.
 fn boot_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Path) -> ((Status, String), (Status, String)) {
     use crate::launch::{self, DisplayMode, TpmMode};
     let Ok(store) = crate::store::Store::at(tmp.join("vms")) else {
-        return ((Status::Fail, "tijdelijke map niet aan te maken".into()), (Status::Skip, String::new()));
+        return ((Status::Fail, "temporary folder cannot be created".into()), (Status::Skip, String::new()));
     };
     let key = if arch == Arch::Aarch64 { "linux-arm" } else { "linux-x86" };
     let Some(t) = crate::templates::find(key) else {
-        return ((Status::Fail, format!("sjabloon {key} ontbreekt")), (Status::Skip, String::new()));
+        return ((Status::Fail, format!("template {key} is missing")), (Status::Skip, String::new()));
     };
     let mut vm = t.instantiate("Zelftest");
     vm.memory_mb = 512;
@@ -271,13 +271,13 @@ fn boot_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Pa
     vm.network = crate::vm::NetMode::None;
     let vm = match store.create(vm, loc) {
         Ok(v) => v,
-        Err(e) => return ((Status::Fail, format!("VM aanmaken mislukte: {e}")), (Status::Skip, String::new())),
+        Err(e) => return ((Status::Fail, format!("creating the VM failed: {e}")), (Status::Skip, String::new())),
     };
     let mut r = match launch::start(&store, loc, host, &vm, false, DisplayMode::Headless) {
         Ok(r) => r,
-        Err(e) => return ((Status::Fail, format!("starten mislukte: {e}")), (Status::Skip, String::new())),
+        Err(e) => return ((Status::Fail, format!("starting failed: {e}")), (Status::Skip, String::new())),
     };
-    // Even laten lopen: zakt een versneller of de TPM weg, dan merken we dat.
+    // Let it run for a moment: if an accelerator or the TPM drops out, we notice it.
     std::thread::sleep(Duration::from_secs(6));
     let alive = r.alive();
     let status = crate::qmp::Qmp::connect(r.info.qmp_port)
@@ -288,26 +288,26 @@ fn boot_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Pa
     let accel = r.info.accelerator.clone().unwrap_or_else(|| "?".into());
     let native = host.native_accel.map(|a| a.qemu_name().to_string());
     let boot = if !alive || status != "running" {
-        (Status::Fail, format!("VM stopte (status {status}).\n{}", crate::qemu::log_tail(&r.log, 8)))
+        (Status::Fail, format!("VM stopped (status {status}).\n{}", crate::qemu::log_tail(&r.log, 8)))
     } else if Some(&accel) == native.as_ref() {
-        (Status::Ok, format!("draait met {accel} (hardwareversnelling)"))
+        (Status::Ok, format!("running with {accel} (hardware acceleration)"))
     } else if native.is_some() {
         (Status::Warn, match &r.info.accel_fallback_reason {
-            Some(why) => format!("draait, maar met {accel} in plaats van {}: trager.\nReden: {why}", native.unwrap_or_default()),
-            None => format!("draait, maar met {accel} in plaats van {}: trager. {}", native.unwrap_or_default(), launch::accel_help(host)),
+            Some(why) => format!("running, but with {accel} instead of {}: slower.\nReason: {why}", native.unwrap_or_default()),
+            None => format!("running, but with {accel} instead of {}: slower. {}", native.unwrap_or_default(), launch::accel_help(host)),
         })
     } else {
-        (Status::Ok, format!("draait met {accel}"))
+        (Status::Ok, format!("running with {accel}"))
     };
     let tpm_dir = store.vm_dir(&vm.id).join("tpm");
     let state_files = std::fs::read_dir(&tpm_dir)
         .map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().contains("permall")).count())
         .unwrap_or(0);
     let tpm = match r.info.tpm {
-        TpmMode::Emulated if state_files > 0 => (Status::Ok, "software-TPM draait mee en bewaart zijn staat".into()),
-        TpmMode::Emulated if alive => (Status::Warn, "TPM gestart, maar nog geen staat bewaard".into()),
-        TpmMode::Emulated => (Status::Fail, "TPM gestart, maar de VM stopte".into()),
-        _ => (Status::Warn, "geen software-TPM beschikbaar: Windows 11 installeert via een omweg (zonder TPM)".into()),
+        TpmMode::Emulated if state_files > 0 => (Status::Ok, "software TPM runs along and keeps its state".into()),
+        TpmMode::Emulated if alive => (Status::Warn, "TPM started, but no state kept yet".into()),
+        TpmMode::Emulated => (Status::Fail, "TPM started, but the VM stopped".into()),
+        _ => (Status::Warn, "no software TPM available: Windows 11 installs via a workaround (without TPM)".into()),
     };
     if let Ok(mut q) = crate::qmp::Qmp::connect(r.info.qmp_port) {
         let _ = q.quit();
@@ -321,15 +321,15 @@ fn listening(port: u16) -> bool {
     std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2)).is_ok()
 }
 
-/// Start een kleine Linux-VM met beeld in de app en twee schermen, zoals de
-/// app dat doet: heeft scherm 2 een eigen websocket, zit het seamless-kanaal
-/// in de VM en luistert de SSH-doorgang?
+/// Start a small Linux VM with an image in the app and two screens, like the
+/// app does: does screen 2 have its own websocket, is the seamless channel
+/// in the VM and does the SSH passage listen?
 fn phase34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path::Path) -> ((Status, String), (Status, String), (Status, String)) {
     use crate::launch::{self, DisplayMode};
     let fail = |m: String| ((Status::Fail, m.clone()), (Status::Skip, String::new()), (Status::Skip, String::new()));
-    let Ok(store) = crate::store::Store::at(tmp.join("vms34")) else { return fail("tijdelijke map niet aan te maken".into()) };
+    let Ok(store) = crate::store::Store::at(tmp.join("vms34")) else { return fail("temporary folder cannot be created".into()) };
     let key = if arch == Arch::Aarch64 { "linux-arm" } else { "linux-x86" };
-    let Some(t) = crate::templates::find(key) else { return fail(format!("sjabloon {key} ontbreekt")) };
+    let Some(t) = crate::templates::find(key) else { return fail(format!("template {key} is missing")) };
     let mut vm = t.instantiate("Zelftest-schermen");
     vm.memory_mb = 256;
     vm.cpus = 1;
@@ -338,31 +338,31 @@ fn phase34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path:
     vm.screens = 2;
     let vm = match store.create(vm, loc) {
         Ok(v) => v,
-        Err(e) => return fail(format!("VM aanmaken mislukte: {e}")),
+        Err(e) => return fail(format!("creating the VM failed: {e}")),
     };
     let mut r = match launch::start(&store, loc, host, &vm, false, DisplayMode::InApp) {
         Ok(r) => r,
-        Err(e) => return fail(format!("starten mislukte: {e}")),
+        Err(e) => return fail(format!("starting failed: {e}")),
     };
     std::thread::sleep(Duration::from_secs(2));
     let mut q = crate::qmp::Qmp::connect(r.info.qmp_port).ok();
     let screens = match r.info.vnc.as_ref() {
         Some(v) if v.extra_ws_ports.len() == 1 && listening(v.ws_port) && listening(v.extra_ws_ports[0]) => {
-            (Status::Ok, format!("scherm 1 en 2 hebben elk een eigen verbinding (poorten {} en {})", v.ws_port, v.extra_ws_ports[0]))
+            (Status::Ok, format!("screen 1 and 2 each have their own connection (ports {} and {})", v.ws_port, v.extra_ws_ports[0]))
         }
         Some(v) => (Status::Fail, format!("verwacht 1 extra scherm, kreeg {:?}\n{}", v.extra_ws_ports, crate::qemu::log_tail(&r.log, 6))),
-        None => (Status::Fail, "geen beeld in de app".into()),
+        None => (Status::Fail, "no image in the app".into()),
     };
     let tree = q.as_mut().and_then(|q| q.hmp("info qtree").ok()).unwrap_or_default();
     let seamless = match r.info.seamless_port {
-        Some(p) if tree.contains("org.yorvm.seamless.0") && listening(p) => (Status::Ok, "virtio-poort zit in de VM; YorVM kan de vensters lezen zodra de agent in de VM draait".into()),
-        Some(_) => (Status::Fail, "seamless-poort ontbreekt in de VM".into()),
-        None => (Status::Fail, "geen seamless-kanaal bij beeld in de app".into()),
+        Some(p) if tree.contains("org.yorvm.seamless.0") && listening(p) => (Status::Ok, "virtio port is in the VM; YorVM can read the windows as soon as the agent runs in the VM".into()),
+        Some(_) => (Status::Fail, "seamless port is missing in the VM".into()),
+        None => (Status::Fail, "no seamless channel with the image in the app".into()),
     };
     let ssh = match r.info.ssh_port {
-        Some(p) if listening(p) => (Status::Ok, format!("klaar bij het starten op 127.0.0.1:{p}")),
-        Some(p) => (Status::Fail, format!("poort {p} luistert niet")),
-        None => (Status::Fail, "geen SSH-doorgang voor een Linux-VM op NAT".into()),
+        Some(p) if listening(p) => (Status::Ok, format!("ready when starting on 127.0.0.1:{p}")),
+        Some(p) => (Status::Fail, format!("port {p} is not listening")),
+        None => (Status::Fail, "no SSH passage for a Linux VM on NAT".into()),
     };
     if let Some(mut q) = q {
         let _ = q.quit();
@@ -372,25 +372,25 @@ fn phase34_test(loc: &QemuLocator, host: &HostInfo, arch: Arch, tmp: &std::path:
     (screens, seamless, ssh)
 }
 
-/// De knop Terminal (SSH) heeft een ssh-programma op deze computer nodig.
+/// The Terminal (SSH) button needs an ssh program on this computer.
 fn ssh_client_status() -> (Status, String) {
     match crate::qemu::background_cmd("ssh").arg("-V").output() {
         Ok(o) => (Status::Ok, first_line(&o)),
-        Err(_) if cfg!(windows) => (Status::Warn, "ssh niet gevonden. Zet \"OpenSSH-client\" aan bij Windows-instellingen, Systeem, Optionele onderdelen.".into()),
-        Err(_) => (Status::Warn, "ssh niet gevonden: installeer de OpenSSH-client".into()),
+        Err(_) if cfg!(windows) => (Status::Warn, "ssh not found. Turn on \"OpenSSH client\" in Windows settings, System, Optional features.".into()),
+        Err(_) => (Status::Warn, "ssh not found: install the OpenSSH client".into()),
     }
 }
 
 fn yornet_test(loc: &QemuLocator, host: &HostInfo, tmp: &std::path::Path) -> (Status, String) {
     let store = crate::yornet::YorNetStore::at(&tmp.join("nets"));
-    let Ok(net) = store.get("yornet8") else { return (Status::Fail, "standaardnetwerk ontbreekt".into()) };
+    let Ok(net) = store.get("yornet8") else { return (Status::Fail, "default network is missing".into()) };
     let mgr = crate::yornet::YorNetManager::default();
     let res = match mgr.ensure(&net, loc, host) {
         Ok(port) => {
             std::thread::sleep(Duration::from_millis(800));
             let st = mgr.status(&net.id);
             if st.running && st.router {
-                (Status::Ok, format!("switch op poort {port}, router (DHCP/NAT/DNS) draait"))
+                (Status::Ok, format!("switch on port {port}, router (DHCP/NAT/DNS) running"))
             } else {
                 (Status::Fail, format!("switch {} / router {}", st.running, st.router))
             }
@@ -404,39 +404,39 @@ fn yornet_test(loc: &QemuLocator, host: &HostInfo, tmp: &std::path::Path) -> (St
 fn share_test(tmp: &std::path::Path) -> (Status, String) {
     let dir = tmp.join("deel");
     if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("hallo.txt"), "YorVM")).is_err() {
-        return (Status::Fail, "testmap niet aan te maken".into());
+        return (Status::Fail, "test folder cannot be created".into());
     }
     let token = crate::share::new_token();
     let shares = [crate::vm::SharedFolder { name: "test".into(), path: dir, read_only: true }];
     let srv = match crate::share::ShareServer::start(&shares, 0, token) {
         Ok(s) => s,
-        Err(e) => return (Status::Fail, format!("server start niet: {e}")),
+        Err(e) => return (Status::Fail, format!("server does not start: {e}")),
     };
     let url = format!("{}/hallo.txt", srv.url("127.0.0.1", "test"));
     match ureq::get(&url).call() {
         Ok(mut r) => match r.body_mut().read_to_string() {
-            Ok(b) if b == "YorVM" => (Status::Ok, format!("WebDAV-server antwoordt (poort {})", srv.port())),
+            Ok(b) if b == "YorVM" => (Status::Ok, format!("WebDAV server answers (port {})", srv.port())),
             Ok(b) => (Status::Fail, format!("onverwacht antwoord {b:?}")),
             Err(e) => (Status::Fail, format!("{e}")),
         },
-        Err(e) => (Status::Fail, format!("geen antwoord: {e} (blokkeert een firewall 127.0.0.1?)")),
+        Err(e) => (Status::Fail, format!("no answer: {e} (is a firewall blocking 127.0.0.1?)")),
     }
 }
 
 fn crypt_test(loc: &QemuLocator, tmp: &std::path::Path) -> (Status, String) {
     let disk = tmp.join("geheim.qcow2");
     let Ok(key) = crate::disk::KeyFile::new(tmp, "juist-wachtwoord") else {
-        return (Status::Fail, "sleutelbestand niet aan te maken".into());
+        return (Status::Fail, "key file cannot be created".into());
     };
     if let Err(e) = crate::disk::create_encrypted(loc, &disk, 1, &key) {
-        return (Status::Fail, format!("aanmaken mislukte: {e}"));
+        return (Status::Fail, format!("creating failed: {e}"));
     }
     if let Err(e) = crate::disk::verify_key(loc, &disk, &key) {
         return (Status::Fail, format!("juist wachtwoord geweigerd: {e}"));
     }
     let Ok(wrong) = crate::disk::KeyFile::new(tmp, "fout") else { return (Status::Fail, "sleutel".into()) };
     match crate::disk::verify_key(loc, &disk, &wrong) {
-        Err(_) => (Status::Ok, "aanmaken, openen en weigeren van een fout wachtwoord werken".into()),
+        Err(_) => (Status::Ok, "creating, opening and refusing a wrong password work".into()),
         Ok(()) => (Status::Fail, "fout wachtwoord werd aanvaard".into()),
     }
 }
@@ -450,18 +450,18 @@ fn usb_status(loc: &QemuLocator, host: &HostInfo, arch: Arch) -> (Status, String
                 let running = crate::usbip::usbipd_running();
                 let state = crate::usbip::usbipd_state();
                 if running {
-                    (Status::Ok, format!("usbipd-win draait ({} apparaten volgens usbipd)", state.len()))
+                    (Status::Ok, format!("usbipd-win is running ({} devices according to usbipd)", state.len()))
                 } else {
-                    (Status::Warn, "usbipd-win is geïnstalleerd maar draait niet: herstart de computer".into())
+                    (Status::Warn, "usbipd-win is installed but not running: restart the computer".into())
                 }
             }
-            None => (Status::Warn, "geen USB-weg (UsbDk of usbipd-win ontbreekt)".into()),
+            None => (Status::Warn, "no USB route (UsbDk or usbipd-win missing)".into()),
         },
         _ => {
             if crate::devices::supports_device(loc, arch, "usb-host") {
                 (Status::Ok, format!("usb-host ({n} apparaten zichtbaar)"))
             } else {
-                (Status::Warn, "deze QEMU-build heeft geen usb-host".into())
+                (Status::Warn, "this QEMU build has no usb-host".into())
             }
         }
     }
