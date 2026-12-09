@@ -25,6 +25,7 @@ allow = [
   "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "BSL-1.0",
   "Unicode-3.0", "Unicode-DFS-2016", "CC0-1.0", "MPL-2.0",
   "GPL-3.0-or-later", "LGPL-2.1-or-later", "CDLA-Permissive-2.0",
+  "LicenseRef-PolyForm-Strict-1.0.0",
 ]
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
