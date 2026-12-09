@@ -704,12 +704,12 @@ Oorzaak: het YorVM-station werd bij Linux-guests alleen aangekoppeld als gedeeld
 Oplossing: het station zit nu bij elke VM (launch.rs). Het is een kleine alleen-lezen USB-stick met installeer-linux.sh en yorvm-check.sh. Een bestaande VM krijgt het bij de volgende start. In Linux staat het daarna als /dev/sda (lsblk) en vaak onder /media/<gebruiker>/YORVMTOOLS; anders `sudo mount -o ro /dev/sda1 /mnt`.
 Bevestigd (19 nov.): na de herstart stond de stick als sda (504 MB) met sda1 in lsblk. Aankoppelen moet op de partitie: `sudo mount -o ro /dev/sda1 /mnt`. Met `/dev/sda` (de hele schijf) geeft mount "wrong fs type" (eerst fout in de docs, nu verbeterd).
 
-## F58. VM-scherm toont "Display output is not active" na het vergroten van het YorVM-venster (Linux-tekstconsole) (2026-11-19) (OPEN)
+## F58. VM-scherm toont "Display output is not active" na het vergroten van het YorVM-venster (Linux-tekstconsole) (2026-11-19) (aangepast, nog te bevestigen)
 
 Symptoom: in een Ubuntu-VM zonder bureaublad (tekstconsole) gaf het vergroten van het YorVM-venster "Display output is not active". Het ging pas weg na een herstart van de VM.
 Waarschijnlijke oorzaak (nog niet bevestigd): YorVM vraagt de VM bij elke groottewijziging een nieuwe resolutie (SetDesktopSize). Een grafisch bureaublad past zich aan, maar een kale tekstconsole zet de uitgang niet opnieuw aan, waardoor QEMU een leeg scherm meldt.
 Te proberen zonder herstart (blind typen kan, het toetsenbord werkt nog): `sudo chvt 2` en dan `sudo chvt 1`. Komt het beeld terug, dan is dit de oorzaak.
-Daarna te doen: een bureaublad installeren (docs/LINUX-GUEST.md) en kijken of het vergroten daar goed gaat; zo niet, dan de automatische resolutie voor Linux-guests zonder bureaublad uitzetten of ingrijpen bij een leeg scherm.
+Oplossing (code): nieuwe Linux-VM's krijgen de automatische resolutie niet meer standaard (templates.rs: `auto_resize: self.windows_guest`). Windows blijft aan. Bestaande VM's houden hun instelling; in Instellingen (Schermresolutie automatisch aanpassen) is het per VM te zetten. Test: templates::tests::auto_resize_only_for_windows_guests. Nog te doen met de hand: de chvt-test hierboven bevestigen, en een Linux-VM met bureaublad na het vergroten controleren; als het daar goed gaat, kan de standaard later terug naar aan.
 
 
 ## F59. Linux-console: onderste regel half afgesneden (2026-11-19)

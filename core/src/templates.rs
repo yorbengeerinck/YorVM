@@ -146,7 +146,8 @@ impl Template {
             pci_devices: Vec::new(),
             shares: Vec::new(),
             sound: true,
-            auto_resize: true,
+            // shortcut: Linux-guests standaard uit (F58: lege tekstconsole na groottewijziging), upgraden als dit zonder bureaublad veilig blijkt
+            auto_resize: self.windows_guest,
             encrypted: false,
             unattended_pending: false,
             guest_station: true,
@@ -162,6 +163,13 @@ mod tests {
     fn all_templates_are_valid() {
         for t in super::all() {
             t.instantiate("test").validate().unwrap();
+        }
+    }
+
+    #[test]
+    fn auto_resize_only_for_windows_guests() {
+        for t in super::all() {
+            assert_eq!(t.instantiate("test").auto_resize, t.windows_guest, "{}", t.key);
         }
     }
 }
