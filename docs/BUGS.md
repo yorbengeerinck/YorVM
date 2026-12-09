@@ -1,773 +1,807 @@
-# Foutenlogboek YorVM
+# YorVM error log
 
-Elke fout die we tegenkomen, met symptoom, oorzaak, gevolg, oplossing en de
-les die we ook elders toepassen. Nieuwe fouten komen onderaan, met datum.
-Doel: dezelfde fout nooit twee keer maken, en bij nieuwe onderdelen vooraf
-weten waar het mis kan gaan.
+Every error we run into, with symptom, cause, effect, fix and the lesson we also
+apply elsewhere. New errors go at the bottom, with a date.
+Goal: never make the same error twice, and for new parts know in advance
+where things can go wrong.
 
-## Algemene lessen (uit alle fouten hieronder)
+## General lessons (from all errors below)
 
-1. **Nooit een foutmelding weggooien.** Als een poging mislukt en we een
-   volgende proberen, bewaren we de uitvoer van de eerste (zie F19). Een
-   terugval zonder reden is een raadsel; met reden is het een taak.
-2. **Een controle moet hetzelfde doen als het echte gebruik.** Een
-   "werkt het?"-test met andere argumenten dan de echte start geeft valse
-   uitslagen (F17).
-3. **Testen in lagen, van kaal naar volledig.** Eerst QEMU zonder iets, dan
-   met machine, dan met firmware, dan met elk apparaat apart. Zo wijst de
-   eerste test die faalt meteen de oorzaak aan (F16, F20).
-4. **Vergelijken met een referentie.** Faalt onze build, test dan de
-   officiele build met dezelfde opdracht. Faalt die ook, dan ligt het niet
-   aan ons (F16).
-5. **Windows is niet Linux.** Werkmap, hoofdletters in paden, regeleinden,
-   symlinks, processen die niet stoppen, virusscanners: elk onderdeel dat op
-   Windows draait, controleren we op deze punten.
-6. **Een tijdelijke fout eerst opnieuw proberen, met minder druk.** Een
-   compiler die crasht op code die eerder wel lukte, is geen fout in de code
-   (F23).
-7. **Native eerst.** Elke val naar emulatie (TCG) is een fout die we
-   oplossen, geen eindtoestand (zie FEATURES.md, golf 3 en 4).
+1. **Never throw away an error message.** If an attempt fails and we try a
+   next one, we keep the output of the first (see F19). A fallback without a
+   reason is a mystery; with a reason it is a task.
+2. **A check must do the same as real use.** A "does it work?" test with
+   other arguments than the real start gives false results (F17).
+3. **Test in layers, from bare to complete.** First QEMU without anything, then
+   with a machine, then with firmware, then with each device separately. That way
+   the first test that fails points straight at the cause (F16, F20).
+4. **Compare with a reference.** If our build fails, test the official build with
+   the same command. If that fails too, it is not our fault (F16).
+5. **Windows is not Linux.** Working folder, capitals in paths, line endings,
+   symlinks, processes that do not stop, virus scanners: we check every part that
+   runs on Windows for these points.
+6. **Retry a temporary error first, with less pressure.** A compiler that
+   crashes on code that compiled before is not an error in the code (F23).
+7. **Native first.** Every fall back to emulation (TCG) is an error we fix, not
+   a final state (see FEATURES.md, phases 3 and 4).
 
 ---
 
-## F01. Patch twee keer toegepast
+## F01. Patch applied twice
 
-- **Symptoom:** `git am` meldt "already exists in working directory".
-- **Oorzaak:** dezelfde patch werd een tweede keer toegepast.
-- **Gevolg:** git am blijft halverwege staan; volgende commando's falen.
-- **Oplossing:** `git am --skip` (of `git am --abort`).
-- **Les:** voor het toepassen eerst `git log --oneline -3` bekijken; bij het
-  aanleveren van een patch controleren met `git apply --check`.
+- **Symptom:** `git am` reports "already exists in working directory".
+- **Cause:** the same patch was applied a second time.
+- **Effect:** git am stays halfway; following commands fail.
+- **Fix:** `git am --skip` (or `git am --abort`).
+- **Lesson:** before applying, look at `git log --oneline -3`; when supplying a patch,
+  check with `git apply --check`.
 
-## F02. usbredir ontbreekt in MSYS2 MINGW64
+## F02. usbredir missing in MSYS2 MINGW64
 
-- **Symptoom:** CI-fout "target not found: mingw-w64-x86_64-usbredir".
-- **Oorzaak:** MSYS2 bouwt nieuwe pakketten alleen nog voor UCRT64 en
-  CLANG-omgevingen; MINGW64 loopt achter.
-- **Gevolg:** geen usbredirect in de Windows-bundel, dus geen USB-doorgifte.
-- **Oplossing:** UCRT64 gebruiken (`mingw-w64-ucrt-x86_64-...`, paden
-  `/ucrt64`).
-- **Les:** voor Windows x64 altijd UCRT64, voor ARM64 CLANGARM64. Nieuwe
-  MSYS2-afhankelijkheden eerst opzoeken in de pakketlijst van die omgeving.
+- **Symptom:** CI error "target not found: mingw-w64-x86_64-usbredir".
+- **Cause:** MSYS2 now builds new packages only for the UCRT64 and CLANG
+  environments; MINGW64 lags behind.
+- **Effect:** no usbredirect in the Windows bundle, so no USB passthrough.
+- **Fix:** use UCRT64 (`mingw-w64-ucrt-x86_64-...`, paths `/ucrt64`).
+- **Lesson:** for Windows x64 always UCRT64, for ARM64 CLANGARM64. Look up new
+  MSYS2 dependencies first in the package list of that environment.
 
-## F03. Nieuwe clippy-waarschuwing breekt CI
+## F03. New clippy warning breaks CI
 
-- **Symptoom:** clippy `chunks_exact_to_as_chunks` in unattend.rs.
-- **Oorzaak:** een nieuwere Rust-versie op CI kent een nieuwe lint; CI zet
-  waarschuwingen om in fouten.
-- **Gevolg:** de build faalt zonder dat er iets kapot is.
-- **Oplossing:** `as_chunks::<2>()` gebruiken.
-- **Les:** lokaal met dezelfde toolchain als CI controleren
-  (`cargo clippy --all-targets`) voor elke push.
+- **Symptom:** clippy `chunks_exact_to_as_chunks` in unattend.rs.
+- **Cause:** a newer Rust version on CI knows a new lint; CI turns warnings into errors.
+- **Effect:** the build fails although nothing is broken.
+- **Fix:** use `as_chunks::<2>()`.
+- **Lesson:** check locally with the same toolchain as CI (`cargo clippy --all-targets`)
+  before every push.
 
-## F04. Workflows draaien niet op een zijtak
+## F04. Workflows do not run on a side branch
 
-- **Symptoom:** na een push naar `golf-2` gebeurt er niets op GitHub.
-- **Oorzaak:** de workflows reageren alleen op main, pull requests,
-  handmatig starten en `v*`-tags.
-- **Gevolg:** het lijkt alsof CI stuk is.
-- **Oplossing:** een pull request openen of handmatig starten.
-- **Les:** bij twijfel eerst de `on:`-regels van de workflow lezen.
+- **Symptom:** after a push to `golf-2` nothing happens on GitHub.
+- **Cause:** the workflows only react to main, pull requests, manual starts and `v*` tags.
+- **Effect:** it looks as if CI is broken.
+- **Fix:** open a pull request or start manually.
+- **Lesson:** when in doubt, first read the `on:` rules of the workflow.
 
-## F05. libtpms: tag en commit verschillen
+## F05. libtpms: tag and commit differ
 
-- **Symptoom:** controle van de bron faalt: de hash van tag v0.10.2 klopt
-  niet.
-- **Oorzaak:** een geannoteerde tag is een eigen object (92ce03...) met een
-  andere hash dan de commit waar hij naar wijst (03ff2481...).
-- **Gevolg:** de build stopt, terecht, want de bron lijkt niet te kloppen.
-- **Oplossing:** controleren op de commit (`git rev-parse tag^{commit}`).
-- **Les:** bij het vastpinnen van bronnen altijd de commit-hash gebruiken,
-  nooit die van de tag.
+- **Symptom:** checking the source fails: the hash of tag v0.10.2 does not match.
+- **Cause:** an annotated tag is its own object (92ce03...) with a different hash
+  from the commit it points to (03ff2481...).
+- **Effect:** the build stops, rightly, because the source does not seem right.
+- **Fix:** check on the commit (`git rev-parse tag^{commit}`).
+- **Lesson:** when pinning sources always use the commit hash, never that of the tag.
 
-## F06. pod2man ontbreekt bij het bouwen van libtpms
+## F06. pod2man missing when building libtpms
 
-- **Symptoom:** `make install` faalt op het maken van man-pagina's.
-- **Oorzaak:** de MSYS2-omgeving heeft geen pod2man; de man-pagina's zitten
-  in het standaarddoel.
-- **Gevolg:** geen libtpms, dus geen TPM.
-- **Oplossing:** alleen `make -C src` en `make -C include install`.
-- **Les:** alleen bouwen wat we nodig hebben; documentatie overslaan in
-  bundel-builds.
+- **Symptom:** `make install` fails while making the man pages.
+- **Cause:** the MSYS2 environment has no pod2man; the man pages are in the default target.
+- **Effect:** no libtpms, so no TPM.
+- **Fix:** only `make -C src` and `make -C include install`.
+- **Lesson:** build only what we need; skip documentation in bundle builds.
 
-## F07. .gitignore negeerde patches/qemu
+## F07. .gitignore ignored patches/qemu
 
-- **Symptoom:** CI vindt `patches/qemu/0001-...patch` niet.
-- **Oorzaak:** de regel `qemu/` in .gitignore negeert elke map die `qemu`
-  heet, ook `patches/qemu`.
-- **Gevolg:** de patch werd nooit gecommit; de TPM-build faalde.
-- **Oplossing:** de regel verankeren: `app/src-tauri/qemu/`.
-- **Les:** ignore-regels altijd met volledig pad; na een nieuwe map
-  controleren met `git status --ignored` of `git check-ignore -v`.
+- **Symptom:** CI does not find `patches/qemu/0001-...patch`.
+- **Cause:** the rule `qemu/` in .gitignore ignores every folder called `qemu`,
+  including `patches/qemu`.
+- **Effect:** the patch was never committed; the TPM build failed.
+- **Fix:** anchor the rule: `app/src-tauri/qemu/`.
+- **Lesson:** always write ignore rules with a full path; after a new folder check
+  with `git status --ignored` or `git check-ignore -v`.
 
-## F08. GitHub Actions-minuten op
+## F08. GitHub Actions minutes used up
 
-- **Symptoom:** jobs starten niet: "spending limit needs to be increased".
-- **Oorzaak:** privé-repo; Windows-minuten tellen dubbel, macOS tienvoudig.
-- **Gevolg:** geen CI en geen releases.
-- **Oplossing:** lokaal bouwen; voorstel voor zuinigere workflows (macOS
-  alleen bij een release, TPM-QEMU-build cachen). Nog niet goedgekeurd.
-- **Les:** dure jobs (macOS, QEMU bouwen) alleen bij een release of
-  handmatig; resultaten cachen.
+- **Symptom:** jobs do not start: "spending limit needs to be increased".
+- **Cause:** private repo; Windows minutes count double, macOS ten times.
+- **Effect:** no CI and no releases.
+- **Fix:** build locally; proposal for leaner workflows (macOS only on a release,
+  cache the TPM QEMU build). Not yet approved.
+- **Lesson:** expensive jobs (macOS, building QEMU) only on a release or manually;
+  cache results.
 
-## F09. PKGBUILD kreeg Windows-regeleinden
+## F09. PKGBUILD got Windows line endings
 
-- **Symptoom:** makepkg faalt met vreemde fouten in het PKGBUILD.
-- **Oorzaak:** Python onder MSYS2 schrijft standaard CRLF.
-- **Gevolg:** bash leest `\r` mee in elke regel.
-- **Oplossing:** `open(..., newline="\n")` en de checkout herstellen met
-  `git reset --hard`.
-- **Les:** elk script dat op Windows bestanden schrijft voor bash, make of
-  git: regeleinden expliciet op LF zetten.
+- **Symptom:** makepkg fails with strange errors in the PKGBUILD.
+- **Cause:** Python under MSYS2 writes CRLF by default.
+- **Effect:** bash reads `\r` along with every line.
+- **Fix:** `open(..., newline="\n")` and restore the checkout with `git reset --hard`.
+- **Lesson:** every script that writes files for bash, make or git on Windows:
+  set line endings explicitly to LF.
 
-## F10. curl vertrouwt het certificaat niet (MSYS2)
+## F10. curl does not trust the certificate (MSYS2)
 
-- **Symptoom:** "unable to get local issuer certificate" bij het
-  downloaden van de QEMU-broncode.
-- **Oorzaak:** de CA-lijst van MSYS2 kent het certificaat niet dat een
-  virusscanner of proxy op de laptop ertussen zet.
-- **Gevolg:** de build stopt bij de download.
-- **Oplossing:** terugvallen op PowerShell `Invoke-WebRequest` (gebruikt de
-  Windows-certificaten) en altijd de sha256 controleren; Rust-crates vooraf
-  ophalen met Windows-cargo.
-- **Les:** downloads in buildscripts altijd met een terugval en altijd met
-  een vaste hash; nooit TLS-controle uitzetten.
+- **Symptom:** "unable to get local issuer certificate" when downloading the QEMU source.
+- **Cause:** the CA list of MSYS2 does not know the certificate that a virus scanner
+  or proxy on the laptop puts in between.
+- **Effect:** the build stops at the download.
+- **Fix:** fall back to PowerShell `Invoke-WebRequest` (uses the Windows certificates)
+  and always check the sha256; fetch Rust crates beforehand with Windows cargo.
+- **Lesson:** downloads in build scripts always with a fallback and always with a
+  fixed hash; never switch off TLS checking.
 
-## F11. Symlinks maken mag niet (WinError 1314)
+## F11. Creating symlinks not allowed (WinError 1314)
 
-- **Symptoom:** het uitpakken of bouwen faalt op een symlink.
-- **Oorzaak:** Windows staat symlinks alleen toe met beheerdersrechten of in
-  ontwikkelaarsmodus.
-- **Gevolg:** de QEMU-build stopt.
-- **Oplossing:** ontwikkelaarsmodus aanzetten.
-- **Les:** in de build-documentatie vermelden; buildscripts vooraf laten
-  controleren of symlinks lukken en anders duidelijk melden waarom.
+- **Symptom:** unpacking or building fails on a symlink.
+- **Cause:** Windows only allows symlinks with administrator rights or in developer mode.
+- **Effect:** the QEMU build stops.
+- **Fix:** turn on developer mode.
+- **Lesson:** mention it in the build documentation; have build scripts first check
+  whether symlinks work and otherwise report clearly why.
 
-## F12. QEMU-testhulp gebruikt kill/SIGKILL
+## F12. QEMU test helper uses kill/SIGKILL
 
-- **Symptoom:** compileerfout in `tests/qtest/tpm-util.c` op Windows.
-- **Oorzaak:** onze TPM-patch raakte code die POSIX-signalen gebruikt; die
-  bestaan niet op Windows.
-- **Gevolg:** de QEMU-build faalt.
-- **Oplossing:** een `#ifdef _WIN32`-tak met `TerminateProcess`.
-- **Les:** elke patch op QEMU op alle drie de systemen compileren, ook de
-  tests die meegebouwd worden.
+- **Symptom:** compile error in `tests/qtest/tpm-util.c` on Windows.
+- **Cause:** our TPM patch touched code that uses POSIX signals; those do not exist on Windows.
+- **Effect:** the QEMU build fails.
+- **Fix:** an `#ifdef _WIN32` branch with `TerminateProcess`.
+- **Lesson:** compile every patch on QEMU on all three systems, including the tests
+  that are built along.
 
-## F13. Installer kan yorvm.exe niet overschrijven
+## F13. Installer cannot overwrite yorvm.exe
 
-- **Symptoom:** "Error opening file for writing yorvm.exe".
-- **Oorzaak:** de oude YorVM (of een QEMU-proces ervan) draaide nog.
-- **Gevolg:** installatie half af.
-- **Oplossing:** eerst `Stop-Process` op yorvm, qemu-system-*, yorvm-tpm,
-  usbredirect.
-- **Les:** de installer moet zelf een draaiende YorVM afsluiten.
-- **Opgelost op 11 november 2026 (de waarschuwing is bevestigd op Windows op 11
-  november 2026, de rest nog niet):** het
-  Tauri-sjabloon sluit `yorvm.exe` zelf al af, maar niet de onderdelen die
-  YorVM zelf start (QEMU, yorvm-tpm, usbredirect) en die bestanden in de
-  programmamap vasthouden. `app/src-tauri/windows/hooks.nsh` sluit die nu af,
-  bij installeren én verwijderen. Draait er nog een VM, dan vraagt de installer
-  eerst (hard afsluiten is als de stroom laten uitvallen); zonder scherm (stil
-  of passief, zoals de updater) stopt hij liever dan een VM af te kappen. Getest:
-  het script compileert met NSIS 3.09 in een proefinstaller. Niet uitgevoerd
-  (Wine start hier geen 32-bits NSIS), dus bevestigen met een echte
-  herinstallatie, ook met een draaiende VM.
+- **Symptom:** "Error opening file for writing yorvm.exe".
+- **Cause:** the old YorVM (or a QEMU process of it) was still running.
+- **Effect:** installation half done.
+- **Fix:** first `Stop-Process` on yorvm, qemu-system-*, yorvm-tpm, usbredirect.
+- **Lesson:** the installer itself must close a running YorVM.
+- **Solved on 11 November 2026 (the warning is confirmed on Windows on 11 November
+  2026, the rest not yet):** the Tauri template already closes `yorvm.exe` itself,
+  but not the components that YorVM itself starts (QEMU, yorvm-tpm, usbredirect),
+  which keep the files in the program folder. `app/src-tauri/windows/hooks.nsh` now
+  closes those, both when installing and uninstalling. If a VM is still running, the
+  installer asks first (a hard stop is like the power failing); without a screen (silent
+  or passive, like the updater) it stops rather than cutting off a VM. Tested: the
+  script compiles with NSIS 3.09 in a test installer. Not run (Wine does not start
+  32-bit NSIS here), so confirm with a real reinstall, also with a running VM.
 
-## F14. Diagnosescript met paden met spaties
+## F14. Diagnostic script with paths that contain spaces
 
-- **Symptoom:** QEMU kreeg kapotte argumenten; tests faalden zonder reden.
-- **Oorzaak:** paden onder `C:\Program Files` niet tussen aanhalingstekens,
-  en `$args` gebruikt als eigen variabele (in PowerShell een ingebouwde).
-- **Gevolg:** valse uitslagen in de diagnose.
-- **Oplossing:** elk argument met spaties quoten; variabele hernoemd.
-- **Les:** in PowerShell nooit `$args`, `$input`, `$error` als eigen naam;
-  argumenten voor `Start-Process` altijd zelf quoten.
+- **Symptom:** QEMU got broken arguments; tests failed for no reason.
+- **Cause:** paths under `C:\Program Files` not in quotes, and `$args` used as our own
+  variable (in PowerShell a built-in one).
+- **Effect:** false results in the diagnosis.
+- **Fix:** quote every argument with spaces; variable renamed.
+- **Lesson:** in PowerShell never use `$args`, `$input`, `$error` as our own name;
+  always quote arguments for `Start-Process` ourselves.
 
 ## F15. VNC: "Could not open 'en-us': Permission denied"
 
-- **Symptoom:** QEMU met `-vnc` start niet.
-- **Oorzaak:** QEMU zoekt een keymap eerst als los bestand in de werkmap.
-  Een PowerShell als beheerder start in `C:\Windows\System32`, en daar staat
-  een map `en-US`. Windows maakt geen onderscheid in hoofdletters, dus QEMU
-  probeert die map als bestand te openen.
-- **Gevolg:** geen scherm in de app.
-- **Oplossing:** QEMU start altijd in de map van de VM (`current_dir`).
-- **Les:** elk extern programma dat we starten krijgt een vaste werkmap.
-  Nooit afhangen van de werkmap van de gebruiker.
-
-## F16. TCG crasht meteen (0xC0000409)
-
-- **Symptoom:** elke VM zonder WHPX stopt meteen, zonder melding. Ook de
-  officiele MSYS2-QEMU.
-- **Oorzaak:** TCG springt uit gegenereerde code terug met `longjmp`. De
-  `longjmp` van de Windows-runtime (ucrtbase) breekt het proces af
-  (`int 0x29`, fast fail) bij een sprong uit code zonder unwind-info. Gezien
-  op Windows 11 build 26300.
-- **Gevolg:** geen emulatie; ARM-VM's op een x64-pc en pc's zonder WHPX
-  konden niets starten.
-- **Oplossing:** QEMU-patch 0002: eigen `setjmp`/`longjmp` in assembly voor
-  Windows x64, zonder stack-afwikkeling (zoals QEMU op ARM al deed).
-- **Les:** systeemfuncties van Windows kunnen per build strenger worden.
-  Bij een crash zonder melding: gdb gebruiken (MSYS2) voor een backtrace,
-  en de volledige uitvoer bewaren (zie F25).
-
-## F17. WHPX-controle gaf een valse uitslag
-
-- **Symptoom:** de app meldt "WHPX aangezet maar nog niet actief", terwijl
-  WHPX werkt.
-- **Oorzaak:** de controle startte QEMU met `-machine none`. WHPX op x86
-  vereist een x86-machine; QEMU crasht dan op een interne controle.
-- **Gevolg:** verkeerde raad aan de gebruiker (herstarten).
-- **Oplossing:** controle met de echte machine (q35/virt), gepauzeerd
-  (`-S`).
-- **Les:** zie algemene les 2.
-
-## F18. Secure Boot werkt niet met WHPX
-
-- **Symptoom:** "System Management Mode not supported by this hypervisor".
-- **Oorzaak:** de Secure Boot-firmware van QEMU vereist SMM; WHPX heeft
-  geen SMM.
-- **Gevolg:** elke Windows 11-VM met Secure Boot viel terug op TCG.
-- **Oplossing:** op WHPX gewone UEFI; het Windows 11-antwoordbestand slaat
-  de Secure Boot-controle over. TPM blijft actief.
-- **Les:** per hypervisor nagaan welke functies ontbreken (SMM, nested,
-  bepaalde apparaten). Open taak: OVMF met Secure Boot zonder SMM.
-
-## F19. Reden van de terugval naar TCG ging verloren
-
-- **Symptoom:** de Zelftest meldde alleen "draait met tcg in plaats van
-  whpx".
-- **Oorzaak:** de TCG-poging overschreef `qemu.log` van de WHPX-poging.
-- **Gevolg:** de echte fout was onzichtbaar; we zochten op de verkeerde
-  plek.
-- **Oplossing:** log per poging bewaren (`qemu-whpx.log`) en de reden tonen
-  in de app en de Zelftest.
-- **Les:** zie algemene les 1.
-
-## F20. WHPX crasht op de TPM ("failed to unmap GPA range")
-
-- **Symptoom:** met `-device tpm-tis` en WHPX stopt QEMU meteen.
-- **Oorzaak:** het PPI-geheugen van de TPM is 0x400 bytes, kleiner dan een
-  pagina. WHPX kan het niet koppelen en probeerde het dan te ontkoppelen,
-  terwijl het nooit gekoppeld was. Windows weigert; QEMU roept abort().
-- **Gevolg:** elke VM met TPM (dus elke Windows 11-VM) viel terug op TCG.
-- **Oplossing:** QEMU-patch 0003: niet-uitgelijnde secties overslaan; QEMU
-  emuleert die toegangen, zoals bij KVM.
-- **Les:** apparaten met kleine geheugenblokken (PPI, ROM's, MMIO-vensters)
-  apart testen per hypervisor. Patch upstream aanbieden.
-
-## F21. Tientallen yorvm.exe die niet te stoppen zijn
-
-- **Symptoom:** 14 tot 15 processen "YorVM" met 0,1 tot 2 MB, geen venster;
-  `Stop-Process -Force` helpt niet.
-- **Oorzaak:** herhaald klikken (gestart door explorer.exe) terwijl de
-  eerste start bleef hangen; de processen zaten vast in een aanroep naar een
-  driver (net na het installeren van drivers, met WHPX nog niet actief).
-  Zo'n proces stopt pas als die aanroep terugkomt.
-- **Gevolg:** geheugen en handles vast tot een herstart.
-- **Oplossing:** herstart; plus `tauri-plugin-single-instance`, zodat een
-  tweede klik het bestaande venster toont.
-- **Les:** elke app maar één keer laten draaien; na het installeren van
-  drivers een herstart aanraden. Bij processen die niet stoppen: herstarten
-  in plaats van blijven proberen.
-
-## F22. Build lijkt te hangen
-
-- **Symptoom:** cargo staat lang stil bij webview2-com-sys, tao en het
-  buildscript van tauri.
-- **Oorzaak:** een nieuwe afhankelijkheid veranderde de features van
-  gedeelde crates, waardoor veel opnieuw gebouwd werd; dit zijn de zwaarste
-  crates. Norton scant elk nieuw bestand.
-- **Gevolg:** het lijkt vast, maar het werkt.
-- **Oplossing:** wachten; in Taakbeheer controleren of rustc CPU gebruikt.
-- **Les:** rustc op 0% CPU betekent vast, anders bezig. Overweeg een
-  Norton-uitzondering voor `target`.
-
-## F23. GCC crasht tijdens de QEMU-build
-
-- **Symptoom:** "internal compiler error: Segmentation fault" in
-  `tcg/tcg-op-gvec.c`.
-- **Oorzaak:** tijdelijke crash van de compiler (geheugendruk met 16
-  gelijktijdige compilaties, of verstoring door een virusscanner). Dezelfde
-  code compileerde eerder wel.
-- **Gevolg:** build na ongeveer 1500 van de 4346 stappen gestopt.
-- **Oplossing:** opnieuw met `MAKEFLAGS=-j8`. Lukte.
-- **Les:** zie algemene les 6.
-
-## F24. Diagnose-uitvoer onleesbaar (spaties tussen elke letter)
-
-- **Symptoom:** het tekstbestand van de diagnose toont "= =   1 .   O n z e".
-- **Oorzaak:** `Tee-Object -Append` schrijft in Windows PowerShell 5.1
-  UTF-16, het eerste deel was UTF-8.
-- **Gevolg:** moeilijk te lezen en te doorzoeken.
-- **Oplossing:** `Add-Content -Encoding UTF8` plus `Write-Host`.
-- **Les:** in scripts voor PowerShell 5.1 altijd expliciet `-Encoding UTF8`.
-
-## F25. Backtrace van gdb weggevallen
-
-- **Symptoom:** de diagnose toonde alleen een lijst DLL's, geen backtrace.
-- **Oorzaak:** het script toonde alleen de laatste 40 regels; de backtrace
-  stond ervoor.
-- **Gevolg:** een extra ronde met de gebruiker.
-- **Oplossing:** het volledige bestand gebruiken.
-- **Les:** volledige uitvoer bewaren in een bestand; alleen in het overzicht
-  inkorten. Het belangrijkste (backtrace) eerst laten afdrukken.
-
-## F26. macOS-build: hdiutil "Resource busy"
-
-- **Symptoom:** de DMG-stap faalt soms op CI.
-- **Oorzaak:** macOS houdt het schijfkopie-volume nog vast (Spotlight of
-  een vorige mount).
-- **Gevolg:** release-job faalt willekeurig.
-- **Oplossing:** voorgesteld: opnieuw proberen met korte pauze (wacht op
-  goedkeuring, want het raakt de workflows).
-- **Les:** stappen die afhangen van het besturingssysteem met een
-  herhaalpoging uitvoeren.
-
-## F27. Lege uitvoer bij omleiden of verouderde mapweergave
-
-- **Symptoom:** `gh ... > bestand` gaf een leeg bestand; een mapweergave
-  via de koppeling toonde oude bestanden.
-- **Oorzaak:** gh schrijft sommige uitvoer naar stderr; de gekoppelde map
-  ververst niet altijd meteen.
-- **Gevolg:** verwarring over wat er echt is.
-- **Oplossing:** `2>&1` mee omleiden; bij twijfel de uitvoer laten plakken
-  of het bestand opnieuw lezen.
-- **Les:** bij omleiden altijd ook stderr meenemen.
-
-## F28. Commando dubbel geplakt
-
-- **Symptoom:** "A parameter cannot be found that matches parameter name
-  'ForceGet-Process'".
-- **Oorzaak:** twee keer hetzelfde commando zonder scheiding geplakt.
-- **Gevolg:** niets gestopt; installatie faalde daarna.
-- **Oplossing:** opnieuw één keer uitvoeren.
-- **Les:** commando's voor de gebruiker kort en per regel houden.
-
-## F29. Windows Setup sloeg de Secure Boot-controle niet over (2026-11-08)
-
-- **Symptoom:** in een Windows 11-VM op WHPX meldt Setup "De pc moet
-  beveiligd opstarten ondersteunen". De TPM-controle slaagt wel.
-- **Oorzaak:** de omweg (een stick met `autounattend.xml` die de controle
-  uitzet) werd alleen gekoppeld bij de knop "Starten vanaf ISO". De
-  gebruiker klikte "Starten"; met een lege schijf startte de firmware toch
-  van de ISO (tweede opstartbron), dus Setup draaide zonder de omweg.
-- **Gevolg:** Windows 11 was niet te installeren op WHPX, hoewel alles
-  werkte (WHPX, TPM 2.0).
-- **Oplossing:** de omweg hangt nu af van de echte toestand: zit er een ISO
-  in de VM, dan gaat het antwoordbestand mee. De test start nu bewust met
-  gewoon "Starten".
-- **Les:** beslissingen baseren op de werkelijke toestand (wat zit erin,
-  wat start er echt), niet op welke knop werd ingedrukt. Tests ook via de
-  andere knop laten lopen.
-
-## F30. Knop "Starten vanaf ISO" legde techniek bloot (2026-11-08)
-
-- **Symptoom:** twee startknoppen; de gebruiker weet niet welke te kiezen
-  en kiest (logisch) gewoon "Starten".
-- **Oorzaak:** de app liet de gebruiker de opstartvolgorde kiezen, terwijl
-  YorVM zelf kan zien of de schijf nog leeg is.
-- **Gevolg:** verwarring en fouten zoals F29; Windows Setup vroeg bovendien
-  "Press any key to boot from CD", wat zonder toets mislukt.
-- **Oplossing:** één knop "Starten". Lege schijf en een ISO erin: YorVM
-  start vanzelf van de ISO (en drukt de toets voor Windows zelf). Shift+klik
-  is de specialistenroute: eenmalig van de ISO (herstel-ISO).
-- **Les:** wat de app zelf kan weten, vraagt ze niet aan de gebruiker.
-  Specialistenopties bestaan, maar staan niet in de weg (sneltoets, tooltip,
-  instellingen).
-
-## F31. Drivers in een zelf geïnstalleerde Windows-VM moesten met de hand gestart worden (2026-11-11)
-
-- **Symptoom:** na een gewone Windows 11-installatie (Starten met een ISO)
-  waren de virtio-drivers en de SPICE-agent niet aanwezig. De gebruiker
-  moest "Installeer YorVM.cmd" zelf starten. Het scherm hapert daardoor
-  ook sneller (geen virtio-beelddriver, geen agent).
-- **Onderzoek:** de golf 2-controle (`diagnose\yorvm-golf2.ps1`) toonde dat
-  alles aanwezig was: `virtio-win.iso` (837 MB) stond op de computer en de
-  driver-cd en het YORVMTOOLS-station hingen aan de laatste start. Het lag dus
-  niet aan de download of de koppeling.
-- **Oorzaak:** het antwoordbestand dat bij zo'n installatie meegaat
-  (`WIN11_BYPASS_UNATTEND`) bevatte alleen het overslaan van de Windows 11-
-  controles. De opdracht die na de eerste aanmelding de drivers installeert
-  (`FirstLogonCommands`) stond alleen in het antwoordbestand van de volledig
-  automatische installatie. Wie zelf door Setup klikt, kreeg dus nooit een
-  driverinstallatie.
-- **Gevolg:** een van de belangrijkste beloftes van golf 2 (drivers vanzelf)
-  gold alleen voor de automatische installatie en niet voor de weg die de
-  meeste gebruikers kiezen. Dit bleef onopgemerkt omdat de tests alleen
-  controleerden of het bestand er was, niet wat erin stond.
-- **Oplossing:** `unattend::manual_windows_xml(bypass)`. Bij elke
-  installatiestart van een Windows-VM gaat een antwoordbestand mee met alleen
-  `FirstLogonCommands` (WebDAV-instellingen, drivers, gedeelde mappen) voor x64
-  en ARM64. De Windows 11-omweg komt er alleen bij als de VM geen TPM of Secure
-  Boot kan bieden. Het bestand neemt de installatie niet over: geen accounts,
-  geen autologon, geen OOBE-instellingen. Windows bewaart het zelf voor de
-  stappen na de eerste herstart, dus op latere starten is het niet nodig.
-  Nieuwe test `manual_windows_xml_installs_drivers_and_bypass_only_when_needed`.
-- **Bevestigd op 11 november 2026 (echte installatie):** Windows 11 25H2 via
-  een gewone Setup (account door de gebruiker zelf aangemaakt, WHPX, TPM 2.0).
-  `FirstLogonCommands` draaide: `C:\ProgramData\YorVM\yorvm-guest.log` bevat
-  `virtio-win-guest-tools: exitcode 0` en `Setup klaar`. Nog te meten:
-  Apparaatbeheer zonder uitroeptekens en automatisch schermformaat.
-- **Bestaande VM's:** een VM die al zonder drivers is geïnstalleerd, krijgt
-  ze alleen via "Installeer YorVM.cmd" op het YORVMTOOLS-station.
-- **Les:** een test die controleert of iets bestaat, bewijst niet dat het
-  werkt. Voor elke belofte hoort een test op de inhoud én een bewijs op de
-  echte weg (hier: een installatie zonder antwoordbestand van de gebruiker).
-
-## F32. Windows-VM had de klok op UTC in plaats van de lokale tijd (2026-11-11)
-
-- **Symptoom:** tijdens de eerste inrichting van Windows 11 (na de installatie)
-  verscheen "Oeps, de internetverbinding is verbroken", ook na "Opnieuw
-  proberen". Windows meldde zelf even "Netwerk: verbonden".
-- **Onderzoek:** `diagnose\yorvm-net.ps1` toonde dat het netwerk niet de
-  oorzaak was. QEMU had 48 verbindingen naar buiten en geen enkele bleef
-  hangen, vier gingen naar Microsofts inlogserver (443), en de computer zelf
-  haalde de Microsoft-verbindingscontrole zonder problemen op. Norton en de
-  firewall blokkeerden niets. In de VM had de netwerkkaart een adres
-  (10.0.2.15) en een gateway.
-- **Oorzaak (waarschijnlijk, niet los gemeten):** in de QEMU-opdracht stond geen `-rtc`. QEMU
-  geeft de hardwareklok dan als UTC door, terwijl Windows verwacht dat hij de
-  lokale tijd toont. De klok in de VM wijkt daardoor af met het verschil met
-  UTC (in België een uur). Microsoft-inloggen en tijdgevoelige controles
-  tijdens de inrichting kunnen daar op stuklopen. Dit is de standaardinstelling
-  voor Windows-gasten (libvirt zet dit ook), maar dat dit de melding hier
-  veroorzaakte, is nog niet gemeten.
-- **Gevolg:** een verkeerde klok in elke Windows-VM, en mogelijk een
-  inrichting die niet door het netwerkscherm komt.
-- **Oplossing:** `-rtc base=localtime` voor Windows-gasten
-  (`core/src/qemu.rs`, test `windows_guests_get_a_local_time_clock`).
-- **Bevestigd op 11 november 2026:** met `-rtc base=localtime` toegepast
-  werkte het internet in de nieuwe Windows-VM (inrichting kwam door het
-  netwerkscherm, surfen werkt) en de klok toonde de lokale tijd. Omdat de fix
-  samen met de nieuwe installatie werd getest, is niet los gemeten of alleen de
-  klok de oorzaak was. De fix blijft in elk geval correct.
-- **Oorspronkelijke controlevraag:** een nieuwe Windows-VM; staat de klok goed en komt de
-  inrichting door het netwerkscherm? Zo niet, dan blijft dit een geldige
-  verbetering en zoeken we verder: eerst IPv6 in de NAT (Windows kreeg alleen
-  een lokaal IPv6-adres), dan de DNS-server van de NAT.
-- **Les:** een foutmelding over het netwerk wil niet zeggen dat het netwerk de
-  oorzaak is. Meet eerst de verbindingen aan beide kanten voordat je een
-  firewall of virusscanner de schuld geeft.
-
-## F33. Na USB-doorgifte weigert QEMU's beheerverbinding (QMP) nieuwe verbindingen (2026-11-11)
-
-- **Symptoom:** in een draaiende Windows 11-VM (WHPX) de USB-stick
-  doorgegeven met de USB-knop. De stick verscheen in de VM (Ventoy, H: en
-  I:). Daarna: terug aanvinken (teruggeven) gaf direct "No connection could be
-  made because the target machine actively refused it. (os error 10061)", twee
-  keer achter elkaar. De knop "Afsluiten" in YorVM deed ook niets meer. De
-  VM zelf liep gewoon, afsluiten vanuit Windows werkte.
-- **Wat dit betekent:** `usb_live` en "Afsluiten" openen elke keer een nieuwe
-  QMP-verbinding met `127.0.0.1:<qmp-poort>`. "Geweigerd" wil zeggen dat
-  niemand op die poort luistert. QEMU sluit bij een TCP-server zijn luisterpoort
-  zodra er een client verbonden is. Er hangt dus waarschijnlijk een verbinding
-  vast die na de doorgifte niet meer wordt losgelaten.
-- **Meting (yorvm-usb.ps1, 11 november 2026, 20:06):** QEMU luistert nog op de
-  QMP-poort, maar er staan 29 verbindingen van YorVM met die poort in
-  CLOSE_WAIT (bij QEMU) en FIN_WAIT_2 (bij YorVM). YorVM heeft ze dus gesloten
-  en QEMU heeft ze nooit afgehandeld; er is geen enkele ESTABLISHED verbinding.
-  Scherm en toetsenbord van de VM werkten op dat moment gewoon, dus QEMU's
-  hoofdlus draait, maar de QMP-chardev leest niet. Even later (20:08) werkte
-  "Afsluiten" in YorVM wel weer. Er draaide geen usbredirect en de lijst in de
-  app toonde niets aangevinkt. De hangende toestand komt en gaat dus.
-- **Meting 2 (yorvm-usb2.ps1, 21:44 tot 21:45):** elke 2 seconden de QMP-poort
-  geprobeerd. Voor het aanvinken alles in orde, maar het aantal CLOSE_WAIT
-  bij QEMU liep van 10 naar 30 (ongeveer een erbij per 2 s) met 0 echte
-  verbindingen en geen usbredirect. Op het moment van aanvinken (usbredirect
-  start, 4 verbindingen) waren alle volgende probes time-outs.
-- **Oorzaak (aannemelijk):** QEMU op Windows sluit een QMP-socket die de client
-  al heeft gesloten niet af (CLOSE_WAIT blijft staan). YorVM opende voor elke
-  aanroep (lijst-poll, afsluiten, USB, de toetsdrukken bij de start) een nieuwe
-  verbinding, dus er lekt steeds een socket bij. Rond de 30 lekken stopt
-  QEMU's hoofdlus met het bedienen van nieuwe socketgebeurtenissen (waarschijnlijk
-  de grens van de Windows-wachtlijst), en de USB-doorgifte zelf zet het over de
-  rand. Daardoor werken terugnemen en Afsluiten niet meer. Niet los bewezen;
-  de test hieronder moet het laten zien.
-- **Oplossing:** YorVM houdt per VM een enkele vaste QMP-verbinding en zet
-  aanroepen achter elkaar (`QmpLease` in de app). De lijst-poll maakt zelf geen
-  verbinding meer. De opstarttoetsen voor Windows-ISO's gebruiken de verbinding
-  van de start, in plaats van elke seconde een nieuwe. Een stuk verbinding
-  wordt weggegooid en bij de volgende aanroep opnieuw gemaakt.
-- **Bevestigd (22:04):** met de vaste verbinding blijft CLOSE_WAIT op 2 en
-  werken aanvinken en uittrekken. De time-outs van de probe zijn verwacht
-  (QEMU bedient maar een QMP-client tegelijk).
-- **Te testen:** voor en na een tijd draaien (5 minuten) mag het aantal
-  CLOSE_WAIT niet meer groeien; daarna USB aanvinken en weer uitvinken, en
-  Afsluiten. `diagnose\yorvm-usb2.ps1` laat dit zien.
-- **Meten:** `diagnose\yorvm-usb.ps1` voor en na de doorgifte draaien; het
-  toont wie met de QMP-poort verbonden is en welke hulpprocessen draaien.
-- **Gevolg:** de gebruiker kan een doorgegeven USB-apparaat niet meer
-  terugnemen en de VM niet netjes via YorVM stoppen zolang dit niet is opgelost.
-- **Te controleren na het afsluiten van de VM:** of de stick dan weer op de
-  computer verschijnt.
-
-## F34. NAT-internet in een bestaande Windows-VM valt weg na een bridged-start (2026-11-11)
-
-- **Symptoom:** de VM `golf2-test` stond op NAT en kreeg eerder wel internet
-  (11 november, na de klokfix). Na een start met bridged Wi-Fi en terugzetten
-  op NAT toont Windows "Geen internettoegang, alleen toegang tot andere
-  apparaten op het lokale netwerk" (Ethernet verbonden). Ook na een verse
-  start zonder USB (20:09). Dit lijkt op de melding tijdens de installatie.
-- **Gemeten op de computer (Netwerkverbindingen, 11 november 2026):** de brug
-  van de bridged-test is blijven staan. Er is een adapter "Netwerkbrug" (naam
-  van het netwerk: `deco geerinck-Paridaens 7`), de Wi-Fi-kaart staat als
-  "Enabled, Bridged" in die brug, en de TAP-adapter "YorVM golf2-test 1"
-  hangt er nog aan. YorVM haalt de brug dus na het stoppen niet weg: de
-  wifi-kaart van de computer blijft overbrugd. Dat is bewust zo ontworpen (een
-  keer toestemming), maar heeft als bijwerking dat de verbinding van de
-  computer nu via de brug loopt.
-- **Nog niet bekend:** of die blijvende brug de oorzaak is van "geen
-  internet" op NAT in de VM. De computer zelf heeft gewoon internet.
-- **Bevestigd op 11 november 2026:** na het verwijderen van de brug (Wi-Fi en
-  TAP uit "Netwerkbrug" gehaald) en een herstart op NAT werkte het internet in
-  de VM weer. De blijvende brug was dus de oorzaak.
-- **Eerste poging mislukte (11 november 2026):** het script zette alleen de
-  brugbinding uit (`Disable-NetAdapterBinding -ComponentID ms_bridge`). Het
-  toestemmingsvenster kwam en werd goedgekeurd, maar "Netwerkbrug" bleef staan
-  in Netwerkverbindingen. Die binding heft de brug dus niet op.
-- **Oplossing, tweede poging (nog niet getest):** zodra de laatste overbrugde VM
-  stopt, ruimt YorVM de brug op (`core/scripts/windows-unbridge.ps1`,
-  `hostsetup::release_windows_bridge`, aangeroepen vanuit `reap` in de app) met
-  het gedocumenteerde `netsh bridge destroy <GUID>` (Windows 11 22H2 en
-  nieuwer), waarvan de GUID uit `netsh bridge list` komt. De brugbinding
-  uitzetten blijft als terugval. Dit vraagt een toestemmingsvenster na elke
-  overbrugde sessie. Gekozen door de gebruiker.
-- **Bevestigd op 11 november 2026 (tweede poging):** na het stoppen van de
-  overbrugde VM en het goedkeuren van het toestemmingsvenster is "Netwerkbrug"
-  verdwenen en werkt het netwerk van de computer normaal. F34 is opgelost.
-  Log bij problemen: `%TEMP%\yorvm-unbridge.log`.
-
-
-## F35. Beeld in de VM sprong tussen 64, 32, 21 en 16 fps en haalde nooit een vast tempo (2026-11-12)
-
-- **Symptoom:** bij een vast doel van 30 fps kwam het scherm in de app op
-  ongeveer 22 fps, met uitschieters naar 6 tot 15 en soms 40 tot 60. Zonder
-  doel (onbeperkt) schommelde het tussen 19 en 42 fps. Reactietijd bleef goed.
-- **Aanwijzing in de cijfers:** de fps clusterden rond 64, 32, 21 en 16. Dat
-  zijn veelvouden van 15,6 ms, de standaard timerstap van Windows
-  (1000/15,6 = 64).
-- **Onderzocht en uitgesloten:** het kwam niet door de app (bandbreedte
-  onder 10 MB/s, reactie 2 tot 30 ms), niet door het beeldprofiel (Snel,
-  Gebalanceerd en Scherp gaven vergelijkbare cijfers) en niet door QEMU's
-  VNC-opties. Een setTimeout-klok in de app gaf een extra afronding; die is
-  vervangen door requestAnimationFrame.
-- **Gemeten oorzaak (12 november 2026):** de Windows-timerstap in de VM. In een
-  PowerShell in de VM (niet als beheerder) `timeBeginPeriod(1)` aanroepen en
-  die PowerShell open laten, gaf bij doel 30 fps en TestUFO een stabiel
-  26 tot 33 fps (gemiddeld ongeveer 30) in plaats van ongeveer 22.
-- **Oplossing:** `guest-windows.ps1` kreeg de modus `-Timer`, die
-  `timeBeginPeriod(1)` zet en blijft draaien. `-Setup` registreert twee taken
-  ("YorVM timer" bij opstarten als SYSTEM en "YorVM timer (gebruiker)" bij
-  aanmelden). De aanmeldtaak voor gedeelde mappen start het timerproces ook,
-  zodat VM's die al ingesteld zijn het na een nieuwe `-Setup` krijgen.
-- **Bestaande VM bijwerken:** open in de VM het station YORVMTOOLS en dubbelklik
-  op "Installeer YorVM.cmd" (vraagt beheerdersrechten). Nieuwe VM's krijgen het
-  bij de installatie.
-- **Nog te bevestigen:** meting na installeren in `golf2-test` met 30 en 60 fps.
-- **Eerste installatie werkte niet (12 november 2026):** na de eenmalige stap in
-  de VM bestonden de taken, maar er draaide geen timerproces en er kwam geen
-  regel in het logboek. Oorzaak: de parameter `-Timer` stond niet in de
-  `param(...)`-regel van het script (een vervanging was bij het toevoegen niet
-  doorgekomen), dus `-Timer` werd genegeerd. Gevonden door het script met
-  PowerShell 7 op Linux te draaien (`Timer=` bleef leeg). Ook bleek het script
-  op de computer met CRLF te staan, waardoor het naar het station met CR CR LF
-  werd geschreven; dat wordt nu eerst genormaliseerd en getest.
-
-### F35 aanvulling: vast tempo via eigen verzoekklok
-
-Symptoom: bij een ingesteld doel (30 of 60) ongeveer 22 fps, terwijl Onbeperkt ongeveer 45 haalde. Oorzaak: een eigen klok voor beeldverzoeken vertraagde de VM-kant. Oplossing: verzoeken blijven bij noVNC, alleen het tekenen wordt op het raster gezet.
-
-### F35 aanvulling: de VNC-server van QEMU kijkt maar elke 30 ms (2026-11-13)
-
-Symptoom: nooit een vaste 30 fps, gemiddeld 26, ook als de gast meer aanbiedt. Oorzaak (gemeten met QEMU-tracing): vaste klok van 30 ms in de VNC-server en een afremming naar 80 ms na elke lege tik. Oplossing: `patches/qemu/0004-vnc-refresh-option.patch` (optie `refresh=N`), door YorVM meegegeven op Windows met de eigen QEMU-build. Gemeten: Onbeperkt van gemiddeld 26 naar ruim 60 fps. Zie docs/SMOOTH-IMAGE.md.
-
-## F36. Seamless: YorVM krijgt geen vensters door (2026-11-13)
-
-Symptoom: knop Seamless meldt dat er geen vensters binnenkomen, terwijl de controle in de VM toont dat de seamless-agent draait. Oorzaak: de agent draait als gewone gebruiker (alleen die ziet de vensters), maar Windows laat alleen SYSTEM en beheerders naar de virtio-poort schrijven (CreateFile gaf foutcode 5, toegang geweigerd). De agent logde die fout niet. Oplossing: een relay als SYSTEM (taak "YorVM seamless relay") houdt de poort open; de agent schrijft via een lokale pijp die alleen schrijven van aangemelde gebruikers toelaat. Fouten bij het openen komen nu met foutcode in het logboek, en "Check YorVM.cmd" toont of seamless verbonden is.
-
-## F37. Automatische Linux-installatie start niet: "The bootindex 0 has already been used" (2026-11-14)
-
-Symptoom: een nieuwe Linux-VM met automatische installatie (Debian 13 netinst) stopt meteen met `ide-cd ... bootindex=0: The bootindex 0 has already been used`. Oorzaak: bij automatische installatie start YorVM de kernel van de ISO rechtstreeks (`-kernel`), en QEMU geeft die kernel zelf bootindex 0; YorVM gaf de installatie-cd ook bootindex 0. Oplossing: met `-kernel` krijgt de cd bootindex 2. Nagebootst met een echte QEMU (0 faalt, 2 start) en vastgelegd in een test. Tweede stap (zelfde dag): na de start zette YorVM de cd via QMP nog eens op bootindex 2 ("na de installatie niet meer vanaf de ISO"); QEMU weigert dat als de cd die waarde al heeft ("The bootindex 2 has already been used"). Met `-kernel` wordt die stap nu overgeslagen; ook nagebootst met een echte QEMU.
-
-## F38. Debian-installatie: "Kon GRUB niet op /dev/sda installeren" (2026-11-14)
-
-Symptoom: de automatische Debian-installatie loopt tot het einde en stopt dan met een fatale fout bij grub-install /dev/sda. Oorzaak: het antwoordbestand zit als kleine USB-stick in de VM en heet daar /dev/sda; de echte (virtio-)schijf is /dev/vda. De preseed zei `grub-installer/bootdev string default`, en dat koos de eerste schijf: de stick. Oplossing: `partman/early_command` zoekt de eerste schijf die niet via USB hangt en zet die voor partman en GRUB. Getest met een nagemaakte installatieomgeving (stick sda, schijf vda: kiest vda); ook geldig voor SATA en NVMe.
-
-## F39. Debian na automatische installatie: qwerty in plaats van het gekozen toetsenbord (2026-11-14)
-
-Symptoom: regio "Nederlands (België)" gekozen, maar na de installatie typt het aanmeldscherm qwerty. Oorzaak: de preseed zette alleen `keyboard-configuration/xkb-keymap`; dat geldt tijdens de installatie, maar het geïnstalleerde systeem leest /etc/default/keyboard. Oplossing: ook `layoutcode` in de preseed, en `late_command` schrijft /etc/default/keyboard met XKBLAYOUT van de regio. Een bestaande VM herstel je met `sudo localectl set-x11-keymap be pc105`.
-
-## F40. App sluiten met een draaiende VM: QEMU blijft draaien en YorVM gaat niet meer open (2026-11-14)
-
-Symptoom: na het sluiten van het venster draaide de VM gewoon door, en een nieuwe start van YorVM deed niets. Ook "Terminal openen..." bleef hangen tijdens een Debian-installatie. Oorzaak: bij afsluiten wachtte YorVM zonder tijdslimiet op QEMU (via een tweede QMP-verbinding die QEMU niet aannam), waardoor het onzichtbare proces bleef bestaan en de enkele-instantie-regel elke nieuwe start doorstuurde naar dat proces. De SSH-knop vroeg om dezelfde reden via QMP een poort aan. Oplossing: de SSH-poort wordt al bij het starten vastgelegd (geen QMP meer), de knop is verborgen tijdens een automatische installatie, sluiten met draaiende VM's schakelt ze eerst netjes uit (aan-uitknop, met de keuze om hard te stoppen) en YorVM sluit pas als alles gestopt is. Alle QEMU-hulpprocessen zitten in een Windows-taakobject van YorVM: stopt YorVM om welke reden ook, dan stopt Windows ze mee. Het afsluiten zelf wacht nooit langer dan 5 s per VM.
-
-### F40 aanvulling: sluiten tijdens het opstarten van een VM
-
-Gevonden bij het zelf testen: kruisje vlak na Starten sloot YorVM meteen, want de VM stond nog niet in de lijst van draaiende VM's (QEMU en TPM starten nog). Oplossing: opstartende VM's tellen mee; tijdens het sluiten starten geen nieuwe VM's meer en een VM die toch nog klaar komt, krijgt meteen de aan-uitknop. Ook de knoppen van de vraag waren Engels (Yes/No): nu Ja/Nee.
-
-## F41. Gevonden bij een volledige testronde in de app (2026-11-14)
-
-- Scherm 2 stond onder scherm 1 en viel buiten het venster (niet volledig zichtbaar). Nu staan alle schermen in de app naast elkaar en worden ze kleiner zodat alles past.
-- De knop Seamless bleef oranje (aan) als er geen agent in de VM draait. Nu gaat hij na 4 s weer uit, met de uitleg.
-- De titelbalk van het venster bleef licht bij het donkere thema. Volgt nu het gekozen thema.
-- YorVM vergat of het venster gemaximaliseerd was. Grootte en maximaliseren worden nu onthouden.
-- Het overzicht van een VM toonde het aantal schermen en eigen QEMU-argumenten niet. Staan er nu bij.
-- De zelftest controleerde golf 3 en 4 niet. Nu ook: twee schermen, seamless-kanaal, SSH-doorgang en of ssh op de pc staat.
-
-## F42. Het hele venster kon scrollen, met een lege strook bovenaan (2026-11-14)
-
-Symptoom: na het openen (gemaximaliseerd) stond er bovenaan een lege strook en was onderaan de zijbalk (Zelftest, Voorkeuren) afgesneden; de pagina zelf liet zich verschuiven. Oorzaak: twee dingen samen. De pagina mocht als geheel scrollen (alleen horizontaal was dicht), en het maximaliseren gebeurde vanuit JavaScript nadat de pagina al getekend was, waardoor de webview even een andere maat had dan het venster. Oplossing: html en body scrollen nooit meer (alleen het inhoudsdeel rechts mag schuiven, zoals in elke app), en het venster start onzichtbaar: YorVM zet eerst de vorige grootte of maximaliseert in Rust, en toont het venster pas daarna. De grootte wordt bewaard in window.json.
-
-## F43. test-all.ps1: twee valse fouten (2026-11-14)
-
-- "VNC refresh=N": QEMU vond zijn toetsenbordkaarten niet omdat het script QEMU zonder -L startte (de app geeft die map wel mee). Het script geeft nu -L ...\qemu\share mee.
-- "Automatische tests (cargo): 0 geslaagd": de echte uitvoer ging verloren. Het script bewaart die nu in diagnose\cargo-test.txt en toont de eerste foutregel en de exitcode.
-- Daarna bleek de echte oorzaak: de tests compileerden niet op Windows (qemu_smoke gebruikte Unix-symlinks; enkele proeven roepen sh aan). Die proeven draaien nu alleen op Linux en macOS (#[cfg(unix)]); de rest draait overal.
-
-## F44. Extra schermen toonden altijd hetzelfde als scherm 1 (2026-11-14)
-
-Symptoom: alle schermen lieten hetzelfde zien, en de VM rekende met een enorm beeld (5120x2160) zodat de tekst piepklein werd. Oorzaak: YorVM gaf de VM wel meerdere uitgangen, maar zei de VM nooit hoe ze te gebruiken; de tekstconsole van Linux toont op elke uitgang hetzelfde, en een bureaublad zonder instructie kiest zelf. Oplossing: per scherm een keuze (uitbreiden, dupliceren, uit), bewaard in de VM en via het YorVM-kanaal (dezelfde virtio-poort als seamless, nu in beide richtingen) naar de agent in de VM gestuurd; die zet het om in xrandr (X11) of gdctl (GNOME op Wayland). In een tekstconsole kan uitbreiden niet: dat staat bij de keuze uitgelegd. Met 3 of 4 schermen staan ze nu in een vierkant van 2 x 2.
-
-## F45. test-all.ps1: ARM-tests crashen met 0xC0000409 (2026-11-15)
-
-Symptoom: 88 geslaagd, 2 mislukt (tests/arm.rs: "QEMU stopte meteen (exit code: 0xc0000409)"). Oorzaak: de tests zochten QEMU naast het testprogramma (target\debug\deps), vonden daar niets en namen een andere QEMU op de pc (C:\Program Files\qemu), zonder onze patch 0002. Emulatie (TCG), nodig voor ARM op een x86-pc, crasht daarin op Windows 11 (F-patch 0002). De app zelf gebruikt altijd de meegeleverde, gepatchte QEMU. Oplossing: het script zet YORVM_QEMU_DIR op app\src-tauri\qemu, zodat de tests dezelfde QEMU gebruiken als de app; met --no-fail-fast draaien ook alle tests na een mislukte, en de namen van mislukte tests staan in het rapport.
-Ook in de code: QemuLocator zoekt bij cargo test en cargo run eerst app\src-tauri\qemu (de meegeleverde, gepatchte QEMU), ook zonder het script.
-
-## F46. Live snapshot op Windows: "State blocked due to missing dirty memory tracking support" (2026-11-15)
-
-Gevonden door test-all.ps1 (qemu_smoke, features). Oorzaak: QEMU met WHPX (Windows Hypervisor Platform) kan de toestand van een draaiende VM niet bewaren; savevm (snapshot met werkgeheugen) wordt dus geweigerd. Een snapshot maken van een draaiende VM lukte daardoor op Windows nooit. Oplossing: valt savevm op die blokkade, dan maakt YorVM een snapshot van alleen de schijf (blockdev-snapshot-internal-sync), zoals een stroomonderbreking op dat moment, en zegt dat in een melding. Zo'n snapshot terugzetten kan alleen met de VM uit; YorVM legt dat uit in plaats van een QEMU-fout te tonen. Op Linux (KVM) en macOS blijft het werkgeheugen gewoon mee bewaard.
-
-## F47. Hervatten werkt niet; "Display output is not active"; REST-API telt 1 VM bij 2 (2026-11-15)
-
-- De VM stond stil en Hervatten deed niets zichtbaars. Hervatten stuurde altijd `cont`; viel de guest zelf in slaap (Windows-energiebeheer), dan helpt alleen `system_wakeup`. Nu kiest YorVM zelf, wacht tot de VM echt draait, maakt het scherm van de guest wakker met een kleine muisbeweging, en zegt anders waarom (b.v. schijffout bij een volle schijf). De badge toont "slaapstand" of "schijffout" in plaats van altijd "gepauzeerd".
-- Windows-VM's zetten hun scherm niet meer uit en gaan niet meer in slaap (powercfg in "Install YorVM drivers.cmd").
-- test-all.ps1 telde de VM's verkeerd: PowerShell 5.1 geeft een JSON-lijst als één object terug. Nu uitgepakt, met de namen erbij.
-- Tests op Windows vonden qemu-img, qemu-io en de BIOS-bestanden niet (die staan niet in PATH): de tests gebruiken nu de locator en -L, zoals de app.
-
-## F48. OVA-import: "disk1.vmdk lijkt een raw-schijf" (2026-11-15)
-
-Gevonden door test-all.ps1 op Windows. Oorzaak: de eigen tar-lezer van YorVM kende alleen het eenvoudigste tar-formaat. tar op Windows (en GNU tar met --sparse) slaat een schijfbestand met gaten op als "sparse" met een pax-kop: alleen de gevulde stukken plus een kaart. YorVM schreef die kaart en stukken achter elkaar weg, zodat de VMDK onleesbaar werd. Ook OVA's met schijven boven 8 GB (pax-grootte of base-256) en lange bestandsnamen zouden mislukken. Oplossing: de lezer kent nu pax-koppen (pad en grootte), GNU-lange namen, base-256-groottes en GNU sparse 0.1 en 1.0, en bouwt het bestand met de gaten correct terug. Getest met een zelfgemaakte tar en met echte GNU tar --sparse --format=pax.
-
-## F49. Verkenner, Netwerk: "Geen toegang tot \\10.0.2.2@46680" (2026-11-15)
-
-Symptoom: in de Windows-VM toont de Verkenner onder Netwerk een computer 10.0.2.2@poort; openen geeft een netwerkfout. Oorzaak: dat is de WebDAV-server van YorVM voor de gedeelde mappen. Elke map zit achter een geheim token per VM; de wortel van de server weigerde alles (bewust: zonder token niets prijsgeven), en Windows toont dat als fout. De mappen zelf werkten (gekoppeld als station onder Deze pc). Oplossing: de wortel antwoordt nu met een map met één uitlegbestand ("Gedeelde mappen staan onder Deze pc.txt"); het token en de mappen blijven geheim, schrijven in de wortel kan niet.
-
-## F50. Seamless: beeld klopt niet en de muis komt de VM niet meer in (2026-11-15)
-
-Zelf nagespeeld in de app (golf2-test, Windows 11, scherm met 150% schaal):
-- Na een klik buiten de seamless-vensters werkte geen enkele klik meer in de VM, ook niet in de app en ook niet na Seamless uit; pas na opnieuw verbinden wel. Oorzaak: noVNC legt bij het indrukken van de muisknop een onzichtbare laag over het hele venster tot de knop loslaat. Laat je los in een ander venster (een seamless-venster of het hoofdvenster), dan blijft die laag liggen en eet hij elke klik op. Oplossing: bij het verlaten van een venster (blur, verborgen) en bij een klik op die laag wordt de vangst losgelaten; in het hoofdvenster, de seamless-vensters en de schermvensters.
-- De vensters stonden op de juiste plek, maar de VM had een kleinere resolutie dan je scherm: de taakbalk van de VM hing midden op je bureaublad en het scherm in de app toonde alles nog eens dubbel. Oplossing: bij Seamless krijgt de VM de resolutie van je scherm (en na Seamless uit weer die van het vak in de app), het scherm in de app maakt plaats voor een melding met de knop "Seamless uit", en het hoofdvenster wordt geminimaliseerd zodra de vensters van de VM er zijn.
-- Vervolg (zelfde dag): de taakbalk van de VM bleef midden op het scherm. Gemeten: de VM sprong bij Seamless naar 1280x800 in plaats van 1920x1200. Vermoedelijke oorzaak: de virtuele grafische kaart kreeg xres=1920,yres=1080 mee en de Windows-driver weigert een resolutie daarboven (1200 hoog) en valt terug op 1280x800. De kaart krijgt nu minstens de maat van het grootste scherm van de computer. Geldt pas na een herstart van de VM. Nog te bevestigen op de laptop. Ook: YorVM opnieuw openen toont nu altijd het hoofdvenster (niet een los seamless-venster), en de vensters dragen de titel uit de VM.
-- Echte oorzaak gevonden en bevestigd op de laptop (16 nov.): in de Windows-VM ontbrak de dienst "VioGpu Resolution Service" (vgpusrv) van de beelddriver. Zonder die dienst volgt Windows de gevraagde resolutie niet en kiest het een standaardmaat (1280x720, 1280x800). De installer van virtio-win registreert de dienst niet. Na "vgpusrv.exe -i" (als beheerder, vanaf de driver-cd, map viogpudo\w11\amd64) volgt de VM het vak weer op een pixel na en staat de taakbalk bij Seamless onderaan. "Install YorVM drivers.cmd" doet dit nu zelf en "Check YorVM.cmd" meldt het als de dienst ontbreekt.
-
-## F51. Windows-VM start met "Display output is not active" (640x480) (2026-11-16)
-
-Symptoom: golf2-test bleef na het starten op een zwart scherm met "Display output is not active". Oorzaak: mijn wijziging bij F50 gaf de virtuele grafische kaart de maat van het grootste scherm mee (xres/yres). Zolang alleen het laptopscherm hing aan de pc bleef dat 1920x1080; met het externe scherm erbij werd het 2560x1440 en kreeg de VM geen beeld meer. Die wijziging was bovendien niet de oplossing van F50 (dat was de resolutiedienst). Oplossing: de kaart staat weer vast op 1920x1080; de resolutie volgt daarna het vak of het werkgebied via de dienst in de VM. Grotere maten dan 1920x1080 zijn werk voor golf 5 (keuze grafische kaart en VRAM), met een test erbij.
-- Correctie (16 nov.): de VM liep niet vast. Ze startte alleen traag omdat er eerst een andere VM opstartte; na een tijd kwam het bureaublad gewoon. De vaste maat van 1920x1080 blijft, omdat de wijziging uit F50 niets oploste.
-
-## F52. Losgetrokken venster: dialogen onbruikbaar en venster sprong vanzelf terug (2026-11-16)
-
-Symptoom: in een losgetrokken venster (bijvoorbeeld Kladblok) kon je Bestand > Openen niet gebruiken: het dialoogvenster en menu's verschenen niet en waren niet klikbaar. Bleef het venster even boven het VM-scherm van YorVM staan (bijvoorbeeld met YorVM gemaximaliseerd achter je bureaublad), dan ging het vanzelf terug naar de VM.
-Oorzaak: de agent in de VM meldde alleen vensters met een titel en zonder eigenaar, dus dialogen, menu's en keuzelijsten bestonden voor YorVM niet. Het terugsturen keek alleen of de titelbalk 600 ms stilstond boven het VM-scherm, niet of je echt aan het slepen was.
-Oplossing: de agent meldt nu alle zichtbare vensters met de eigenaar (o) en een popup-vlag (p). YorVM toont dialogen en menu's van een losgetrokken programma automatisch als eigen vensters zonder rand, op dezelfde plek tegenover het programma, en sluit ze als ze in de VM verdwijnen. Terugsturen gebeurt alleen nog na een sleepbeweging die buiten het VM-scherm begon en erbinnen stopt; stilstaan alleen doet niets. Test: seamless::tests::keeps_owner_and_popup en stap 4a van de testlijst.
-
-## F53. Seamless op het verkeerde scherm en losgetrokken venster boven de VM (2026-11-16)
-
-Symptoom: Seamless was niet klikbaar of sleepbaar terwijl YorVM op het externe scherm (Q24G2) stond. De VM kreeg 1707x920, terwijl het werkgebied van dat scherm anders is. Een losgetrokken venster opende midden op het scherm, dus boven het VM-scherm in YorVM, en leek nog in de VM te zitten.
-Oorzaak: de positie en maat van het Seamless-venster kwamen uit window.screen van de webpagina. Met twee schermen met een andere schaal (laptop 150 %, Q24G2 100 %) klopt dat niet: het venster, de uitgesneden vorm en de klikbare plekken lagen niet op dezelfde plek als het beeld. Bij een test op het laptopscherm (door Claude met computer use) werkten klikken, menu's en slepen wel. Dat wees naar de schermberekening. Losgetrokken vensters werden altijd gecentreerd.
-Oplossing: de kern berekent het nu zelf in fysieke pixels. seamless_cover legt het Seamless-venster over het werkgebied van het scherm waarop YorVM staat en geeft de VM die maat. seamless_place zet een losgetrokken venster eerst op een ander scherm, dan naast YorVM, en anders midden op het scherm terwijl YorVM zich minimaliseert. Terugsturen telt pas vanaf 1,5 s na het lostrekken en alleen vanaf een rustpositie buiten het VM-scherm.
-Nog te doen: menu's in Seamless werden in die test afgesneden. Dat hoort de nieuwe agent (F52) op te lossen, dus "Install YorVM drivers.cmd" opnieuw uitvoeren in de VM.
-
-## F54. Na Venster lostrekken reageert het scherm in YorVM niet meer (2026-11-16)
-
-Symptoom: na een tweede keer lostrekken bleef het VM-scherm in het hoofdvenster stilstaan. De klok in de VM bleef op 21:19 staan terwijl de pc al 21:35 aanwees. Klikken leek niets te doen, ook niet na "Alles terugsturen". Door Claude nagespeeld met computer use op de laptop.
-Oorzaak: het beeld bevroor, niet de muis. noVNC tekent JPEG-stukjes in volgorde, en een stukje dat niet laadt (geen load-gebeurtenis, een fout of een verkeerde maat) legde de hele tekenwachtrij voor altijd stil. Zolang die wachtrij wacht, vraagt noVNC geen nieuw beeld meer. Daarnaast konden onzichtbare titelloze vensters van Windows in de VM als "menu" worden meegenomen en als groot venster boven YorVM komen te liggen.
-Oplossing: vendor/novnc/core/display.js slaat een stukje over na een fout, bij een verkeerde maat of na 1 s, zodat het beeld altijd doorloopt. Na lostrekken (Alles terugsturen of het laatste venster terug) verbindt het scherm in YorVM opnieuw, net als na Seamless. Titelloze vensters zonder eigenaar tellen alleen als menu als ze na het lostrekken verschenen en niet groter zijn dan het programma.
-
-## F55. Seamless: na enkele seconden geen muis meer (2026-11-16)
-
-Symptoom: in Seamless werkte de muis eerst goed, maar binnen enkele seconden kwam hij niet meer in de VM-vensters.
-Oorzaak (waarschijnlijk): het scherm in het hoofdvenster verbond opnieuw terwijl Seamless aanstond, bijvoorbeeld na lostrekken (F54) of bij het verversen. Een nieuwe verbinding kreeg weer "resolutie volgt het vak". Het hoofdvenster staat dan geminimaliseerd, dus de VM werd naar een kleine maat gezet. Daardoor klopten de vensters en de uitgesneden vorm niet meer met waar je muis stond.
-Oplossing: tijdens Seamless volgt een nieuwe verbinding het vak niet en vraagt ze opnieuw de maat van het werkgebied. Seamless starten stuurt losgetrokken vensters terug zonder het scherm opnieuw te verbinden.
-
-## F56. Losgetrokken venster verdwijnt na een tijdje werken (2026-11-16)
-
-Symptoom: na een tijdje veel doen in een losgetrokken venster ging het vanzelf terug naar de VM, en dan kon je er niet meer in.
-Oorzaak: de agent meldt sinds F52 ook menu's, tooltips en dialogen, maar de kern hield maar 64 vensters bij (de agent 96), in volgorde van boven naar onder. Hoe meer je deed, hoe meer vensters er in de VM boven het programma kwamen. Viel het programma buiten die 64, dan leek het gesloten en sloot YorVM het losse venster.
-Oplossing: kern en agent houden nu 256 vensters bij (regel tot 256 KB). Een losgetrokken venster sluit pas als het 1,5 s lang ontbreekt. Test: seamless::tests::parses_and_cleans met 300 vensters.
-
-## F57. Linux-VM heeft geen YorVM-station (YORVMTOOLS ontbreekt) (2026-11-19)
-
-Symptoom: in een Ubuntu-VM stond install-linux.sh nergens. lsblk toonde alleen de schijf (vda) en de installatie-cd (sr0, 2,7 GB), geen USB-stick met het label YORVMTOOLS.
-Oorzaak: het YorVM-station werd bij Linux-guests alleen aangekoppeld als gedeelde mappen via WebDAV nodig waren (Windows-host zonder 9p). Zonder gedeelde mappen kreeg een Linux-VM het station dus nooit, terwijl de testlijst (4b) en FEATURES het wel veronderstellen.
-Oplossing: het station zit nu bij elke VM (launch.rs). Het is een kleine alleen-lezen USB-stick met install-linux.sh en yorvm-check.sh. Een bestaande VM krijgt het bij de volgende start. In Linux staat het daarna als /dev/sda (lsblk) en vaak onder /media/<gebruiker>/YORVMTOOLS; anders `sudo mount -o ro /dev/sda1 /mnt`.
-Bevestigd (19 nov.): na de herstart stond de stick als sda (504 MB) met sda1 in lsblk. Aankoppelen moet op de partitie: `sudo mount -o ro /dev/sda1 /mnt`. Met `/dev/sda` (de hele schijf) geeft mount "wrong fs type" (eerst fout in de docs, nu verbeterd).
-
-## F58. VM-scherm toont "Display output is not active" na het vergroten van het YorVM-venster (Linux-tekstconsole) (2026-11-19) (aangepast, nog te bevestigen)
-
-Symptoom: in een Ubuntu-VM zonder bureaublad (tekstconsole) gaf het vergroten van het YorVM-venster "Display output is not active". Het ging pas weg na een herstart van de VM.
-Waarschijnlijke oorzaak (nog niet bevestigd): YorVM vraagt de VM bij elke groottewijziging een nieuwe resolutie (SetDesktopSize). Een grafisch bureaublad past zich aan, maar een kale tekstconsole zet de uitgang niet opnieuw aan, waardoor QEMU een leeg scherm meldt.
-Te proberen zonder herstart (blind typen kan, het toetsenbord werkt nog): `sudo chvt 2` en dan `sudo chvt 1`. Komt het beeld terug, dan is dit de oorzaak.
-Oplossing (code): nieuwe Linux-VM's krijgen de automatische resolutie niet meer standaard (templates.rs: `auto_resize: self.windows_guest`). Windows blijft aan. Bestaande VM's houden hun instelling; in Instellingen (Schermresolutie automatisch aanpassen) is het per VM te zetten. Test: templates::tests::auto_resize_only_for_windows_guests. Nog te doen met de hand: de chvt-test hierboven bevestigen, en een Linux-VM met bureaublad na het vergroten controleren; als het daar goed gaat, kan de standaard later terug naar aan.
-
-
-## F59. Linux-console: onderste regel half afgesneden (2026-11-19)
-
-Symptoom: in de tekstconsole van een Ubuntu-VM stond de onderste tekstregel half afgesneden, alsof de tekst onderaan verdween.
-Oorzaak: YorVM geeft de VM de maat van het vak (hier 792x445). De console tekent regels van 16 pixels hoog, dus 445 pixels is 27 regels en nog 13 pixels van een 28e: een half afgesneden regel. Windows heeft hier geen last van, de Linux-console wel.
-Oplossing: bij een Linux-VM vraagt YorVM nu een breedte in stappen van 8 en een hoogte in stappen van 16 (app.js, roundGuestSize). Windows-VM's krijgen nog precies de maat van het vak. Het vak kan daardoor tot 15 pixels groter zijn dan de VM; het beeld wordt dan bijna onmerkbaar geschaald.
-Terugscrollen in de console: Shift+PageUp en Shift+PageDown (het muiswiel werkt in een kale Linux-console niet, zonder extra programma's). Test: Linux-tekstconsole, YorVM-venster vergroten of verkleinen; de onderste regel moet altijd heel zijn.
-
-## F60. Seamless in Linux: misleidende melding bij een Wayland-sessie (2026-11-19)
-
-Symptoom: in een Ubuntu-VM met bureaublad (GNOME) zei YorVM bij Seamless en Venster lostrekken: "Voer in de VM Check YorVM.cmd uit". Dat is een Windows-bestand. yorvm-check.sh meldde "Sessie X11: FOUT, Wayland".
-Oorzaak: Ubuntu start standaard een Wayland-sessie, en Wayland geeft de vensterlijst niet vrij. De agent kan dan niets melden. De melding in YorVM sprak alleen over Windows.
-Oplossing: de melding voor Linux-VM's legt nu uit dat een X11-sessie nodig is (afmelden, tandwiel) en verwijst naar install-linux.sh, yorvm-check.sh en docs/LINUX-GUEST.md. Schermindeling (uitbreiden, dupliceren, uit) werkt wel in Wayland (gdctl), Seamless niet.
-Bevestigd (19 nov.): na installeren van het bureaublad meldt yorvm-check.sh voor het klembord, de agent, x11-utils en de schermen OK.
-Correctie (19 nov.): "Ubuntu on Xorg" bestaat in Ubuntu 25.10 en nieuwer niet meer (GNOME is daar alleen Wayland), dus ook niet in 26.04. De melding en de docs verwijzen nu naar een ander X11-bureaublad: `sudo apt install xfce4` en kies "Xfce Session". Bron: aankondiging van Canonical, "Ubuntu 25.10 drops support for GNOME on Xorg" (discourse.ubuntu.com).
-
-## F61. Snapshot verwijderen terwijl de VM draait: "Device 'pflash1' is writable but does not support snapshots" (2026-11-19)
-
-Symptoom: via de REST-API (en dus ook de knop in YorVM) lukte het maken van een snapshot bij een draaiende Windows-VM, maar verwijderen gaf "QMP-fout: Device 'pflash1' is writable but does not support snapshots".
-Oorzaak: een VM met UEFI heeft een beschrijfbare firmware-schijf (pflash) die geen snapshots kent. Het commando delvm van QEMU wil alle beschrijfbare schijven meenemen en weigert daarom. Het maken van de snapshot werkte wel, omdat YorVM daar al terugviel op een snapshot van alleen de schijf.
-Oplossing: verwijderen valt nu op dezelfde manier terug: als delvm om deze reden weigert, verwijdert YorVM de schijfsnapshot rechtstreeks (blockdev-snapshot-delete-internal-sync). Dezelfde melding geldt nu ook als "toestand geblokkeerd" bij maken en terugzetten, zodat een UEFI-VM op Linux (KVM) ook netjes terugvalt. Test: qmp::tests::delete_snapshot_falls_back_to_disk. Nog te doen met de hand: C stap 4 opnieuw.
-Bevestigd (19 nov.): na de nieuwe build maakte en verwijderde de API de snapshot apitest bij de draaiende golf2-test zonder fout; de lijst was daarna leeg.
-
-## F62. Klein venster: knoppen Nieuwe VM en Importeren naast elkaar, te weinig ruimte voor de VM (2026-11-19)
-
-Symptoom: op een klein scherm (het hoofdvenster van YorVM kleiner dan het scherm) stonden Nieuwe VM en Importeren naast elkaar in de zijbalk. De zijbalk nam daardoor veel ruimte in, en de VM kreeg minder.
-Oplossing: onder 1100 px breedte staan de knoppen onder elkaar en is de zijbalk smaller (196 px, en 150 px onder 760 px). De kleine schermen houden de keuze Smal, Normaal en Breed. Test: F-test, klein venster, en controleer of de tekst in de zijbalk niet afbreekt.
-
-## F63. Teststart-melding na import niet zichtbaar: groot importscherm bleef voor de kleine melding staan (2026-11-19)
-
-Symptoom: na Importeren bleef het grote importscherm op de voorgrond. De melding "Teststart… (de VM draait kort op een wegwerpkopie)" zat daarachter, zodat het leek of er niets gebeurde.
-Oorzaak: het importscherm is een native dialoog (showModal, top layer). De voortgangsmelding was een schermvullende laag die daaronder viel.
-Oplossing: het importscherm sluit meteen na klikken op Importeren. De voortgangsmelding is nu een kleine melding linksonder, zonder donkere achtergrond en zonder klikblokkade, met hoge z-index. Bij een fout gaat het importscherm weer open met de foutmelding. Bestanden: app/ui/app.js (import-form, busy), app/ui/style.css (.busy, .busy-box).
-Te testen: importeer klein.vmdk en controleer dat het importscherm weg is, de kleine melding met spinner zichtbaar is, en daarna het resultaatvenster verschijnt.
-Aanpassing (19 nov.): de teststart na import gaat nu zonder vraag. Standaard aan; in Voorkeuren onder "Importeren" is het uit te zetten (bewaard in localStorage, sleutel yorvm-prefs, veld autotest). Uit = na import alleen de melding "geïmporteerd".
-Aanpassing (19 nov.): tijdens een import kan Importeren niet nog eens gestart worden. De knop in de zijbalk en de knop in het importscherm staan uit tot de import klaar of mislukt is (vlag importing in app.js). Test: klik na Importeren nog eens op Importeren; er mag geen tweede import of bestandskiezer komen.
-Aanpassing (19 nov.): de voortgangsmelding was nog steeds achter het importscherm te zien (alleen zichtbaar als dat venster dicht was). De melding is nu zelf een modale dialoog (`<dialog id="busy">`, showModal), die altijd bovenop andere dialogen staat. Ze is transparant en staat linksonder. Tijdens het werk is de rest van het scherm daarmee ook geblokkeerd, wat dubbel klikken voorkomt.
-
-## F64. Tijdens een import niets anders kunnen doen, en trage schijfomzetting (2026-11-19)
-
-Symptoom: terwijl de voortgangsmelding stond (modale dialoog), was de rest van de app geblokkeerd. Het omzetten van een schijf bij importeren leek traag.
-Oorzaak: (1) de melding was een modale dialoog en maakt de pagina onbruikbaar; (2) qemu-img convert draaide met compressie (-c), wat traag is en een groot deel van de tijd kost.
-Oplossing: de meldingen zijn nu een popover (top layer, zonder blokkade, klikken gaan erdoorheen) en kunnen meerdere tegelijk onder elkaar staan. Dialogen die later opengaan komen er niet overheen. Het zware werk draaide al op een aparte thread (spawn_blocking), dus de app blijft bruikbaar. Bij importeren draait qemu-img nu met -m 16 (16 parallelle opdrachten) en -t unsafe (geen flush per blok), zonder -c. Gevolg: sneller, maar de geïmporteerde qcow2 is groter dan een gecomprimeerde. Op een proefschijf was het ongeveer 2 keer zo snel; de snelheid op je echte schijven moet je meten. Exporteren en klonen (disk::convert_with_key) blijven ongewijzigd.
-Test: import van ETHHACKPROJ-KALIATTACK (40 GB), en tijdens het omzetten een andere VM openen of starten. Noteer de tijd van de omzetting.
-
-## F65. pfSense (FreeBSD) blijft hangen bij het opstarten na "da0: Write Protected" (2026-11-19)
-
-Symptoom: de geïmporteerde pfSense-VM start, ZFS wordt gemount (`ada0` is de SATA-schijf) maar daarna blijft het scherm minstens 4 minuten op "da0: Write Protected" staan.
-Oorzaak (aannemelijk, nog te bevestigen): sinds F57 koppelt YorVM het YorVM-station altijd aan. Dat is een USB-schijf (vvfat, alleen lezen) en FreeBSD ziet die als `da0`. De guest blijft erop wachten.
-Oplossing: nieuw veld guest_station per VM (standaard aan), in Instellingen op het tabblad Beeld ("YorVM-station aankoppelen"). Bij importeren van een onbekende gast (pfSense, BSD, appliances) staat het uit. Bestanden: core/src/vm.rs, launch.rs, import.rs, templates.rs, app/ui/app.js, index.html.
-Te doen voor de bestaande pfSense-VM: stop de VM, Instellingen, tabblad Beeld, YorVM-station uitzetten, opslaan en opnieuw starten. Of importeer opnieuw (dan staat het al uit).
-Correctie (19 nov.): het YorVM-station was niet de oorzaak. Zonder station bleef het scherm op `uhid0` staan en kwam daarna de echte fout (F66). Het veld guest_station blijft (nuttig voor gasten die geen station willen).
-
-## F66. pfSense (FreeBSD) crasht: "Fatal trap 9: general protection fault" in z_rd_int (ZFS) (2026-11-19)
-
-Symptoom: de geïmporteerde pfSense-VM start, ZFS wordt gemount en daarna volgt een kernel panic ("Fatal trap 9: general protection fault while in kernel mode", current process z_rd_int, `db>`). De lange pauze bij `uhid0` was dezelfde start, alleen traag.
-Oorzaak (aannemelijk, nog te bevestigen): YorVM geeft de VM onder WHPX de processor "max" (alle functies). FreeBSD gebruikt die in de ZFS-leesroutine (controlesommen met SSE/AVX of XSAVE) en WHPX levert er niet alle van betrouwbaar. De fout zit in de gast-kernel, bij het lezen van de schijf.
-Oplossing: nieuw veld cpu_compat per VM (standaard uit). Aan = QEMU krijgt `-cpu Nehalem` (SSE4.2 zonder AVX) in plaats van "max". In Instellingen, tabblad Hardware: "Compatibele processor". Bij importeren van een onbekende gast (pfSense, BSD) staat het aan, en staan geluid en YorVM-station uit. Test: qemu::tests::compat_cpu_uses_nehalem_on_x86_only.
-Te doen voor de bestaande pfSense-VM: stop de VM, zet bij Hardware "Compatibele processor" aan, en start opnieuw. Werkt dat niet: probeer qemu64 (zeg het, dan voeg ik die keuze toe).
-Bevestigd (19 nov.): met "Compatibele processor" aan start de pfSense-VM zonder crash.
+- **Symptom:** QEMU with `-vnc` does not start.
+- **Cause:** QEMU looks for a keymap first as a loose file in the working folder. A
+  PowerShell run as administrator starts in `C:\Windows\System32`, and there is a folder
+  `en-US`. Windows makes no distinction between capitals, so QEMU tries to open that
+  folder as a file.
+- **Effect:** no screen in the app.
+- **Fix:** QEMU always starts in the folder of the VM (`current_dir`).
+- **Lesson:** every external program that we start gets a fixed working folder.
+  Never depend on the working folder of the user.
+
+## F16. TCG crashes at once (0xC0000409)
+
+- **Symptom:** every VM without WHPX stops at once, without a message. Also the
+  official MSYS2 QEMU.
+- **Cause:** TCG jumps back from generated code with `longjmp`. The `longjmp` of the
+  Windows runtime (ucrtbase) ends the process (`int 0x29`, fast fail) when jumping out of
+  code without unwind info. Seen on Windows 11 build 26300.
+- **Effect:** no emulation; ARM VMs on an x64 PC and PCs without WHPX could not start anything.
+- **Fix:** QEMU patch 0002: our own `setjmp`/`longjmp` in assembly for Windows x64,
+  without stack unwinding (as QEMU already did on ARM).
+- **Lesson:** system functions of Windows can become stricter per build. With a crash
+  without a message: use gdb (MSYS2) for a backtrace, and keep the full output (see F25).
+
+## F17. WHPX check gave a false result
+
+- **Symptom:** the app says "WHPX enabled but not active yet", while WHPX works.
+- **Cause:** the check started QEMU with `-machine none`. WHPX on x86 requires an x86
+  machine; QEMU then crashes on an internal check.
+- **Effect:** wrong advice to the user (restart).
+- **Fix:** check with the real machine (q35/virt), paused (`-S`).
+- **Lesson:** see general lesson 2.
+
+## F18. Secure Boot does not work with WHPX
+
+- **Symptom:** "System Management Mode not supported by this hypervisor".
+- **Cause:** the Secure Boot firmware of QEMU requires SMM; WHPX has no SMM.
+- **Effect:** every Windows 11 VM with Secure Boot fell back to TCG.
+- **Fix:** on WHPX plain UEFI; the Windows 11 answer file skips the Secure Boot check.
+  TPM stays active.
+- **Lesson:** per hypervisor check which features are missing (SMM, nested, certain
+  devices). Open task: OVMF with Secure Boot without SMM.
+
+## F19. Reason for the fall back to TCG got lost
+
+- **Symptom:** the self-test only reported "running with tcg instead of whpx".
+- **Cause:** the TCG attempt overwrote `qemu.log` of the WHPX attempt.
+- **Effect:** the real error was invisible; we looked in the wrong place.
+- **Fix:** keep the log per attempt (`qemu-whpx.log`) and show the reason in the app
+  and the self-test.
+- **Lesson:** see general lesson 1.
+
+## F20. WHPX crashes on the TPM ("failed to unmap GPA range")
+
+- **Symptom:** with `-device tpm-tis` and WHPX QEMU stops at once.
+- **Cause:** the PPI memory of the TPM is 0x400 bytes, smaller than a page. WHPX cannot
+  map it and then tried to unmap it, while it was never mapped. Windows refuses; QEMU calls abort().
+- **Effect:** every VM with TPM (so every Windows 11 VM) fell back to TCG.
+- **Fix:** QEMU patch 0003: skip unaligned sections; QEMU emulates those accesses, as with KVM.
+- **Lesson:** test devices with small memory blocks (PPI, ROMs, MMIO windows)
+  separately per hypervisor. Offer the patch upstream.
+
+## F21. Dozens of yorvm.exe that cannot be stopped
+
+- **Symptom:** 14 to 15 "YorVM" processes with 0.1 to 2 MB, no window;
+  `Stop-Process -Force` does not help.
+- **Cause:** repeated clicking (started by explorer.exe) while the first start stayed
+  stuck; the processes were stuck in a call to a driver (just after installing drivers,
+  with WHPX not yet active). Such a process only stops when that call returns.
+- **Effect:** memory and handles stuck until a restart.
+- **Fix:** restart; plus `tauri-plugin-single-instance`, so a second click shows the
+  existing window.
+- **Lesson:** let every app run only once; recommend a restart after installing drivers.
+  For processes that do not stop: restart instead of continuing to try.
+
+## F22. Build seems to hang
+
+- **Symptom:** cargo stands still for a long time at webview2-com-sys, tao and the
+  build script of tauri.
+- **Cause:** a new dependency changed the features of shared crates, so many crates were
+  rebuilt; these are the heaviest crates. Norton scans every new file.
+- **Effect:** it looks stuck, but it works.
+- **Fix:** wait; in Task Manager check whether rustc uses CPU.
+- **Lesson:** rustc at 0% CPU means stuck, otherwise busy. Consider a Norton exception for `target`.
+
+## F23. GCC crashes during the QEMU build
+
+- **Symptom:** "internal compiler error: Segmentation fault" in `tcg/tcg-op-gvec.c`.
+- **Cause:** temporary crash of the compiler (memory pressure with 16 simultaneous
+  compilations, or interference from a virus scanner). The same code compiled before.
+- **Effect:** build stopped after about 1500 of the 4346 steps.
+- **Fix:** again with `MAKEFLAGS=-j8`. It worked.
+- **Lesson:** see general lesson 6.
+
+## F24. Diagnostic output unreadable (spaces between every letter)
+
+- **Symptom:** the text file of the diagnosis shows "= =   1 .   O n z e".
+- **Cause:** `Tee-Object -Append` writes UTF-16 in Windows PowerShell 5.1; the first part was UTF-8.
+- **Effect:** hard to read and to search.
+- **Fix:** `Add-Content -Encoding UTF8` plus `Write-Host`.
+- **Lesson:** in scripts for PowerShell 5.1 always use `-Encoding UTF8` explicitly.
+
+## F25. gdb backtrace lost
+
+- **Symptom:** the diagnosis showed only a list of DLLs, no backtrace.
+- **Cause:** the script showed only the last 40 lines; the backtrace was before that.
+- **Effect:** an extra round with the user.
+- **Fix:** use the full file.
+- **Lesson:** keep the full output in a file; shorten only in the overview. Print the
+  most important part (backtrace) first.
+
+## F26. macOS build: hdiutil "Resource busy"
+
+- **Symptom:** the DMG step sometimes fails on CI.
+- **Cause:** macOS still holds the disk image volume (Spotlight or a previous mount).
+- **Effect:** release job fails at random.
+- **Fix:** proposed: retry with a short pause (awaiting approval, because it touches the workflows).
+- **Lesson:** run steps that depend on the operating system with a retry.
+
+## F27. Empty output when redirecting, or outdated folder view
+
+- **Symptom:** `gh ... > file` gave an empty file; a folder view through the link
+  showed old files.
+- **Cause:** gh writes some output to stderr; the linked folder does not always refresh at once.
+- **Effect:** confusion about what really exists.
+- **Fix:** redirect `2>&1` too; when in doubt paste the output or read the file again.
+- **Lesson:** when redirecting always include stderr as well.
+
+## F28. Command pasted twice
+
+- **Symptom:** "A parameter cannot be found that matches parameter name 'ForceGet-Process'".
+- **Cause:** the same command pasted twice without a separation.
+- **Effect:** nothing stopped; the installation failed afterwards.
+- **Fix:** run once more, once.
+- **Lesson:** keep commands for the user short and one per line.
+
+## F29. Windows Setup did not skip the Secure Boot check (2026-11-08)
+
+- **Symptom:** in a Windows 11 VM on WHPX Setup says "The PC must support secure boot".
+  The TPM check passes.
+- **Cause:** the workaround (a stick with `autounattend.xml` that switches the check off)
+  was only attached with the button "Start from ISO". The user clicked "Start";
+  with an empty disk the firmware still booted from the ISO (second boot source), so
+  Setup ran without the workaround.
+- **Effect:** Windows 11 could not be installed on WHPX, although everything worked
+  (WHPX, TPM 2.0).
+- **Fix:** the workaround now depends on the real state: if an ISO is in the VM, the
+  answer file goes along. The test start now deliberately uses plain "Start".
+- **Lesson:** base decisions on the actual state (what is in it, what really starts),
+  not on which button was pressed. Also run tests through the other button.
+
+## F30. "Start from ISO" button exposed technology (2026-11-08)
+
+- **Symptom:** two start buttons; the user does not know which to choose and
+  (logically) chooses "Start".
+- **Cause:** the app let the user choose the boot order, while YorVM can itself see
+  whether the disk is still empty.
+- **Effect:** confusion and errors as in F29; moreover Windows Setup asked "Press any key
+  to boot from CD", which fails without a key press.
+- **Fix:** one button "Start". Empty disk and an ISO in it: YorVM starts from the ISO by
+  itself (and presses the key for Windows itself). Shift+click is the specialist route:
+  once from the ISO (recovery ISO).
+- **Lesson:** what the app can know itself, it does not ask the user. Specialist options
+  exist, but must not be in the way (shortcut, tooltip, settings).
+
+## F31. Drivers in a self-installed Windows VM had to be started by hand (2026-11-11)
+
+- **Symptom:** after a normal Windows 11 installation (Start with an ISO) the virtio
+  drivers and the SPICE agent were missing. The user had to start "Install YorVM.cmd"
+  by hand. The screen therefore also stuttered more (no virtio display driver, no agent).
+- **Research:** the phase 2 check (`diagnose\yorvm-golf2.ps1`) showed that everything was
+  present: `virtio-win.iso` (837 MB) was on the computer and the driver CD and the
+  YORVMTOOLS station were attached at the last start. So it was not the download or the attaching.
+- **Cause:** the answer file that goes along with such an installation
+  (`WIN11_BYPASS_UNATTEND`) only contained skipping the Windows 11 checks. The command that
+  installs the drivers after the first sign-in (`FirstLogonCommands`) was only in the
+  answer file of the fully automatic installation. Whoever clicked through Setup themselves
+  never got a driver installation.
+- **Effect:** one of the most important promises of phase 2 (drivers automatically) only
+  applied to the automatic installation and not to the route most users choose. This went
+  unnoticed because the tests only checked whether the file was there, not what was in it.
+- **Fix:** `unattend::manual_windows_xml(bypass)`. At every installation start of a
+  Windows VM an answer file goes along with only `FirstLogonCommands` (WebDAV settings,
+  drivers, shared folders) for x64 and ARM64. The Windows 11 workaround is only added if
+  the VM cannot offer a TPM or Secure Boot. The file does not take over the installation:
+  no accounts, no autologon, no OOBE settings. Windows keeps it itself for the steps
+  after the first restart, so on later starts it is not needed.
+  New test `manual_windows_xml_installs_drivers_and_bypass_only_when_needed`.
+- **Confirmed on 11 November 2026 (real installation):** Windows 11 25H2 via a normal
+  Setup (account created by the user themselves, WHPX, TPM 2.0). `FirstLogonCommands` ran:
+  `C:\ProgramData\YorVM\yorvm-guest.log` contains `virtio-win-guest-tools: exitcode 0` and
+  `Setup done`. Still to measure: Device Manager without exclamation marks and automatic screen size.
+- **Existing VMs:** a VM that was installed without drivers only gets them via
+  "Install YorVM.cmd" on the YORVMTOOLS station.
+- **Lesson:** a test that checks whether something exists does not prove that it works.
+  Every promise needs a test on the content and proof on the real route (here: an
+  installation without an answer file from the user).
+
+## F32. Windows VM had the clock on UTC instead of local time (2026-11-11)
+
+- **Symptom:** during the first setup of Windows 11 (after installation) "Oops, your
+  internet connection was lost" appeared, also after "Try again". Windows itself briefly
+  reported "Network: connected".
+- **Research:** `diagnose\yorvm-net.ps1` showed that the network was not the cause. QEMU had
+  48 connections outward and none stayed stuck; four went to Microsoft's sign-in server (443),
+  and the computer itself fetched the Microsoft connectivity check without problems.
+  Norton and the firewall blocked nothing. In the VM the network card had an address
+  (10.0.2.15) and a gateway.
+- **Cause (probable, not measured separately):** the QEMU command had no `-rtc`. QEMU then
+  passes the hardware clock as UTC, while Windows expects it to show local time. The clock
+  in the VM therefore differs by the difference with UTC (one hour in Belgium). Microsoft
+  sign-in and time-sensitive checks during setup can break on that. This is the default
+  for Windows guests (libvirt also sets it), but that this caused the message here has
+  not been measured.
+- **Effect:** a wrong clock in every Windows VM, and possibly a setup that does not get past the network screen.
+- **Fix:** `-rtc base=localtime` for Windows guests (`core/src/qemu.rs`, test
+  `windows_guests_get_a_local_time_clock`).
+- **Confirmed on 11 November 2026:** with `-rtc base=localtime` applied the internet worked
+  in the new Windows VM (setup got past the network screen, browsing works) and the clock showed
+  local time. Because the fix was tested together with the new installation, it has not been measured
+  separately whether the clock alone was the cause. The fix stays correct in any case.
+- **Original check question:** a new Windows VM; is the clock right and does setup get past
+  the network screen? If not, this remains a valid improvement and we keep looking: first
+  IPv6 in the NAT (Windows only got a local IPv6 address), then the DNS server of the NAT.
+- **Lesson:** an error about the network does not mean that the network is the cause.
+  Measure the connections on both sides before blaming a firewall or virus scanner.
+
+## F33. After USB passthrough QEMU's management connection (QMP) refuses new connections (2026-11-11)
+
+- **Symptom:** in a running Windows 11 VM (WHPX) passed a USB stick with the USB button.
+  The stick appeared in the VM (Ventoy, H: and I:). Afterwards: ticking it off again (giving it back)
+  gave at once "No connection could be made because the target machine actively refused it.
+  (os error 10061)", twice in a row. The button "Close" in YorVM also did nothing any more.
+  The VM itself kept running, shutting down from Windows worked.
+- **What this means:** `usb_live` and "Close" open a new QMP connection every time to
+  `127.0.0.1:<qmp-port>`. "Refused" means that nobody listens on that port. QEMU closes
+  its listening port with a TCP server as soon as a client is connected. So a connection
+  probably stays stuck that is not released after the passthrough.
+- **Measurement (yorvm-usb.ps1, 11 November 2026, 20:06):** QEMU still listens on the
+  QMP port, but 29 connections from YorVM to that port are in CLOSE_WAIT (at QEMU) and
+  FIN_WAIT_2 (at YorVM). YorVM has closed them and QEMU never handled them; there is not a
+  single ESTABLISHED connection. Screen and keyboard of the VM worked at that moment, so QEMU's
+  main loop runs, but the QMP chardev does not read. Later (20:08) "Close" in YorVM worked
+  again. No usbredirect was running and the list in the app showed nothing ticked. The stuck state therefore comes and goes.
+- **Measurement 2 (yorvm-usb2.ps1, 21:44 to 21:45):** every 2 seconds the QMP port was probed.
+  Before ticking everything was fine, but the number of CLOSE_WAIT at QEMU went from 10
+  to 30 (about one more per 2 s) with 0 real connections and no usbredirect. At the moment
+  of ticking (usbredirect starts, 4 connections) all following probes were time-outs.
+- **Cause (plausible):** QEMU on Windows does not close a QMP socket that the client has
+  already closed (CLOSE_WAIT stays). YorVM opened a new connection for every call (list poll,
+  close, USB, the key presses at start), so a socket leaked every time. At around 30 leaks QEMU's
+  main loop stops serving new socket events (probably the limit of the Windows wait list),
+  and the USB passthrough itself tipped it over. As a result giving back and Close stop working.
+  Not proven separately; the test below must show it.
+- **Fix:** YorVM keeps one fixed QMP connection per VM and runs calls one after another
+  (`QmpLease` in the app). The list poll no longer makes a connection itself. The start key
+  presses for Windows ISOs use the connection of the start, instead of a new one every second.
+  A broken connection is thrown away and made again on the next call.
+- **Confirmed (22:04):** with the fixed connection CLOSE_WAIT stays at 2 and ticking and
+  unticking work. The time-outs of the probe are expected (QEMU serves only one QMP client at a time).
+- **To test:** running for a while (5 minutes) before and after, the number of CLOSE_WAIT
+  must no longer grow; then tick USB and untick again, and Close. `diagnose\yorvm-usb2.ps1` shows this.
+- **Measuring:** run `diagnose\yorvm-usb.ps1` before and after the passthrough; it shows
+  who is connected to the QMP port and which helper processes run.
+- **Effect:** the user cannot take back a passed USB device and cannot stop the VM cleanly
+  via YorVM as long as this is not fixed.
+- **To check after shutting down the VM:** whether the stick then appears again on the computer.
+
+## F34. NAT internet in an existing Windows VM drops after a bridged start (2026-11-11)
+
+- **Symptom:** the VM `golf2-test` was on NAT and had internet before (11 November, after the
+  clock fix). After a start with bridged Wi-Fi and switching back to NAT, Windows shows "No
+  internet access, only access to other devices on the local network" (Ethernet connected).
+  Also after a fresh start without USB (20:09). This looks like the message during installation.
+- **Measured on the computer (Network Connections, 11 November 2026):** the bridge of the
+  bridged test stayed in place. There is an adapter "Network bridge" (name of the network:
+  `deco geerinck-Paridaens 7`), the Wi-Fi card is listed as "Enabled, Bridged" in that bridge,
+  and the TAP adapter "YorVM golf2-test 1" is still attached. YorVM therefore does not remove
+  the bridge after stopping: the Wi-Fi card of the computer stays bridged. That was designed
+  this way on purpose (one permission), but it has the side effect that the computer's connection
+  now runs through the bridge.
+- **Not yet known:** whether that remaining bridge is the cause of "no internet" on NAT in the VM.
+  The computer itself has internet normally.
+- **Confirmed on 11 November 2026:** after removing the bridge (Wi-Fi and TAP removed from
+  "Network bridge") and a restart on NAT the internet in the VM worked again. The remaining
+  bridge was therefore the cause.
+- **First attempt failed (11 November 2026):** the script only switched off the bridge binding
+  (`Disable-NetAdapterBinding -ComponentID ms_bridge`). The permission window came and was
+  approved, but "Network bridge" stayed in Network Connections. That binding does not remove the bridge.
+- **Fix, second attempt (not yet tested):** as soon as the last bridged VM stops, YorVM removes
+  the bridge (`core/scripts/windows-unbridge.ps1`, `hostsetup::release_windows_bridge`, called
+  from `reap` in the app) with the documented `netsh bridge destroy <GUID>` (Windows 11 22H2
+  and newer), whose GUID comes from `netsh bridge list`. Switching off the bridge binding remains
+  as a fallback. This asks for a permission window after every bridged session. Chosen by the user.
+- **Confirmed on 11 November 2026 (second attempt):** after stopping the bridged VM and
+  approving the permission window "Network bridge" is gone and the network of the computer works
+  normally. F34 is solved. Log if there are problems: `%TEMP%\yorvm-unbridge.log`.
+
+## F35. Image in the VM jumped between 64, 32, 21 and 16 fps and never reached a fixed pace (2026-11-12)
+
+- **Symptom:** with a fixed target of 30 fps the screen in the app reached about 22 fps,
+  with peaks down to 6 to 15 and sometimes 40 to 60. Without a target (unlimited) it
+  fluctuated between 19 and 42 fps. Response time stayed good.
+- **Clue in the numbers:** the fps clustered around 64, 32, 21 and 16. Those are multiples of
+  15.6 ms, the standard timer step of Windows (1000/15.6 = 64).
+- **Investigated and ruled out:** it was not the app (bandwidth under 10 MB/s, response 2 to 30 ms),
+  not the image profile (Fast, Balanced and Sharp gave similar numbers) and not QEMU's VNC
+  options. A setTimeout clock in the app gave an extra rounding; that has been replaced by
+  requestAnimationFrame.
+- **Measured cause (12 November 2026):** the Windows timer step in the VM. In a PowerShell in
+  the VM (not as administrator) calling `timeBeginPeriod(1)` and leaving that PowerShell open
+  gave, at target 30 fps and TestUFO, a stable 26 to 33 fps (average about 30) instead of about 22.
+- **Fix:** `guest-windows.ps1` got the mode `-Timer`, which sets `timeBeginPeriod(1)` and keeps
+  running. `-Setup` registers two tasks ("YorVM timer" at start-up as SYSTEM and "YorVM timer (user)"
+  at sign-in). The sign-in task for shared folders also starts the timer process, so VMs that are
+  already set up get it after a new `-Setup`.
+- **Updating an existing VM:** in the VM open the YORVMTOOLS station and double-click
+  "Install YorVM.cmd" (asks for administrator rights). New VMs get it at installation.
+- **Still to confirm:** measurement after installing in `golf2-test` with 30 and 60 fps.
+- **First installation did not work (12 November 2026):** after the one-time step in the VM
+  the tasks existed, but no timer process ran and no line appeared in the log. Cause: the
+  parameter `-Timer` was not in the `param(...)` line of the script (a replacement did not
+  come through when adding it), so `-Timer` was ignored. Found by running the script with
+  PowerShell 7 on Linux (`Timer=` stayed empty). It also turned out that the script on the
+  computer had CRLF, so it was written to the station with CR CR LF; this is now normalised
+  first and tested.
+
+### F35 addendum: fixed pace via our own request clock
+
+Symptom: with a set target (30 or 60) about 22 fps, while unlimited reached about 45. Cause: our own
+clock for image requests slowed the VM side. Fix: requests stay with noVNC, only the drawing is put on a fixed grid.
+
+### F35 addendum: QEMU's VNC server only checks every 30 ms (2026-11-13)
+
+Symptom: never a steady 30 fps, average 26, even when the guest offers more. Cause (measured with
+QEMU tracing): fixed clock of 30 ms in the VNC server and a slow-down to 80 ms after every empty tick.
+Fix: `patches/qemu/0004-vnc-refresh-option.patch` (option `refresh=N`), passed by YorVM on Windows with
+our own QEMU build. Measured: unlimited from an average of 26 to just over 60 fps. See docs/SMOOTH-IMAGE.md.
+
+## F36. Seamless: YorVM receives no windows (2026-11-13)
+
+- **Symptom:** the Seamless button reports that no windows come in, while the check in the VM shows
+  that the seamless agent runs.
+- **Cause:** the agent runs as an ordinary user (only that user sees the windows), but Windows only lets
+  SYSTEM and administrators write to the virtio port (CreateFile gave error code 5, access denied). The
+  agent did not log that error.
+- **Fix:** a relay as SYSTEM (task "YorVM seamless relay") keeps the port open; the agent writes through
+  a local pipe that only allows writes from signed-in users. Errors when opening now come with an error
+  code in the log, and "Check YorVM.cmd" shows whether seamless is connected.
+
+## F37. Automatic Linux installation does not start: "The bootindex 0 has already been used" (2026-11-14)
+
+- **Symptom:** a new Linux VM with automatic installation (Debian 13 netinst) stops at once with
+  `ide-cd ... bootindex=0: The bootindex 0 has already been used`.
+- **Cause:** with automatic installation YorVM starts the kernel of the ISO directly (`-kernel`), and QEMU
+  gives that kernel bootindex 0 itself; YorVM also gave the installation CD bootindex 0.
+- **Fix:** with `-kernel` the CD gets bootindex 2. Reproduced with a real QEMU (0 fails, 2 starts) and
+  recorded in a test. Second step (same day): after the start YorVM set the CD via QMP to bootindex 2 again
+  ("not from the ISO after installation"); QEMU refuses that if the CD already has that value ("The bootindex 2
+  has already been used"). With `-kernel` that step is now skipped; also reproduced with a real QEMU.
+
+## F38. Debian installation: "Could not install GRUB to /dev/sda" (2026-11-14)
+
+- **Symptom:** the automatic Debian installation runs to the end and then stops with a fatal error at
+  grub-install /dev/sda.
+- **Cause:** the answer file sits as a small USB stick in the VM and is called /dev/sda there; the real
+  (virtio) disk is /dev/vda. The preseed said `grub-installer/bootdev string default`, and that chose the
+  first disk: the stick.
+- **Fix:** `partman/early_command` finds the first disk that is not attached via USB and sets it for partman and GRUB.
+  Tested with a simulated installation environment (stick sda, disk vda: chooses vda); also valid for SATA and NVMe.
+
+## F39. Debian after automatic installation: qwerty instead of the chosen keyboard (2026-11-14)
+
+- **Symptom:** region "Dutch (Belgium)" chosen, but after installation the sign-in screen types qwerty.
+- **Cause:** the preseed only set `keyboard-configuration/xkb-keymap`; that applies during installation, but
+  the installed system reads /etc/default/keyboard.
+- **Fix:** also `layoutcode` in the preseed, and `late_command` writes /etc/default/keyboard with XKBLAYOUT of the
+  region. An existing VM is repaired with `sudo localectl set-x11-keymap be pc105`.
+
+## F40. Closing the app with a running VM: QEMU keeps running and YorVM will not open again (2026-11-14)
+
+- **Symptom:** after closing the window the VM kept running, and a new start of YorVM did nothing. "Open terminal..."
+  also hung during a Debian installation.
+- **Cause:** when closing, YorVM waited without time limit for QEMU (via a second QMP connection that QEMU did not
+  accept), so the invisible process stayed alive, and the single-instance rule forwarded every new start to that process.
+  The SSH button asked for a port via QMP for the same reason.
+- **Fix:** the SSH port is recorded at start (no QMP any more), the button is hidden during an automatic installation,
+  closing with running VMs first switches them off cleanly (power button, with the choice to stop hard) and YorVM only
+  closes once everything has stopped. All QEMU helper processes sit in a Windows job object of YorVM: if YorVM stops
+  for whatever reason, Windows stops them too. The closing itself never waits longer than 5 s per VM.
+
+### F40 addendum: closing while a VM is starting
+
+Found while testing myself: the cross just after Start closed YorVM at once, because the VM was not yet in the list of
+running VMs (QEMU and TPM still start). Fix: starting VMs count too; while closing no new VMs start, and a VM that still
+comes ready gets the power button at once. The buttons of the question were also English (Yes/No): now Yes/No.
+
+## F41. Found in a full test round in the app (2026-11-14)
+
+- Screen 2 was below screen 1 and fell outside the window (not fully visible). Now all screens sit next to each other in
+  the app and become smaller so that everything fits.
+- The Seamless button stayed orange (on) when no agent runs in the VM. Now it goes off after 4 s again, with the explanation.
+- The title bar of the window stayed light in the dark theme. It now follows the chosen theme.
+- YorVM forgot whether the window was maximised. Size and maximising are now remembered.
+- The overview of a VM did not show the number of screens and its own QEMU arguments. They are shown now.
+- The self-test did not check phases 3 and 4. Now also: two screens, seamless channel, SSH forwarding and whether ssh is on the PC.
+
+## F42. The whole window could scroll, with an empty strip at the top (2026-11-14)
+
+- **Symptom:** after opening (maximised) there was an empty strip at the top and the sidebar at the bottom
+  (self-test, preferences) was cut off; the page itself could be shifted.
+- **Cause:** two things together. The page was allowed to scroll as a whole (only horizontal was locked), and
+  maximising happened from JavaScript after the page was already drawn, so for a moment the webview had a different
+  size than the window.
+- **Fix:** html and body never scroll (only the content part on the right may scroll, as in any app), and the window
+  starts invisible: YorVM first sets the previous size or maximises in Rust, and only then shows the window. The size is
+  kept in window.json.
+
+## F43. test-all.ps1: two false errors (2026-11-14)
+
+- "VNC refresh=N": QEMU did not find its keymaps because the script started QEMU without -L (the app does pass that
+  folder). The script now passes -L ...\qemu\share.
+- "Automatic tests (cargo): 0 passed": the real output was lost. The script now keeps it in diagnose\cargo-test.txt and
+  shows the first error line and the exit code.
+- Then the real cause appeared: the tests did not compile on Windows (qemu_smoke used Unix symlinks; some trials call sh).
+  Those trials now run only on Linux and macOS (#[cfg(unix)]); the rest runs everywhere.
+
+## F44. Extra screens always showed the same as screen 1 (2026-11-14)
+
+- **Symptom:** all screens showed the same, and the VM calculated with an enormous image (5120x2160) so that the text
+  became tiny.
+- **Cause:** YorVM gave the VM several outputs, but never told the VM how to use them; the Linux text console shows the same
+  on every output, and a desktop without instruction chooses itself.
+- **Fix:** per screen a choice (extend, duplicate, off), kept in the VM and sent via the YorVM channel (the same virtio port as
+  seamless, now in both directions) to the agent in the VM; that turns it into xrandr (X11) or gdctl (GNOME on Wayland). In a text
+  console extending is not possible: that is explained at the choice. With 3 or 4 screens they now sit in a 2 x 2 square.
+
+## F45. test-all.ps1: ARM tests crash with 0xC0000409 (2026-11-15)
+
+- **Symptom:** 88 passed, 2 failed (tests/arm.rs: "QEMU stopped at once (exit code: 0xc0000409)").
+- **Cause:** the tests looked for QEMU next to the test program (target\debug\deps), found nothing there and used another
+  QEMU on the PC (C:\Program Files\qemu), without our patch 0002. Emulation (TCG), needed for ARM on an x86 PC, crashes
+  there on Windows 11 (patch 0002). The app itself always uses the bundled, patched QEMU.
+- **Fix:** the script sets YORVM_QEMU_DIR to app\src-tauri\qemu, so the tests use the same QEMU as the app; with
+  --no-fail-fast all tests also run after a failed one, and the names of failed tests are in the report.
+  Also in the code: QemuLocator first looks in app\src-tauri\qemu (the bundled, patched QEMU) during cargo test and cargo run,
+  even without the script.
+
+## F46. Live snapshot on Windows: "State blocked due to missing dirty memory tracking support" (2026-11-15)
+
+- **Symptom:** found by test-all.ps1 (qemu_smoke, features).
+- **Cause:** QEMU with WHPX (Windows Hypervisor Platform) cannot save the state of a running VM; savevm (snapshot with
+  working memory) is therefore refused. Taking a snapshot of a running VM never worked on Windows as a result.
+- **Fix:** if savevm hits that block, YorVM makes a snapshot of the disk only (blockdev-snapshot-internal-sync), like a power
+  cut at that moment, and says so in a message. Restoring such a snapshot is only possible with the VM off; YorVM explains that
+  instead of showing a QEMU error. On Linux (KVM) and macOS the working memory is still kept.
+
+## F47. Resume does not work; "Display output is not active"; REST API counts 1 VM for 2 (2026-11-15)
+
+- The VM stood still and Resume did nothing visible. Resume always sent `cont`; if the guest itself fell asleep (Windows
+  power management), only `system_wakeup` helps. Now YorVM chooses itself, waits until the VM really runs, wakes the guest's
+  screen with a small mouse movement, and otherwise says why (e.g. a disk error when the disk is full). The badge shows
+  "sleep mode" or "disk error" instead of always "paused".
+- Windows VMs no longer switch their screen off and no longer go to sleep (powercfg in "Install YorVM drivers.cmd").
+- test-all.ps1 counted the VMs wrongly: PowerShell 5.1 returns a JSON list as one object. Now unpacked, with the names.
+- Tests on Windows did not find qemu-img, qemu-io and the BIOS files (they are not in PATH): the tests now use the locator and
+  -L, as the app does.
+
+## F48. OVA import: "disk1.vmdk looks like a raw disk" (2026-11-15)
+
+- **Cause:** the own tar reader of YorVM only knew the simplest tar format. tar on Windows (and GNU tar with --sparse) stores
+  a disk file with holes as "sparse" with a pax header: only the filled parts plus a map. YorVM wrote that map and the parts one
+  after another, so the VMDK became unreadable. Also OVAs with disks above 8 GB (pax size or base-256) and long file names would fail.
+- **Fix:** the reader now knows pax headers (path and size), GNU long names, base-256 sizes and GNU sparse 0.1 and 1.0, and rebuilds
+  the file with the holes correctly. Tested with a self-made tar and with real GNU tar --sparse --format=pax.
+
+## F49. Explorer, Network: "No access to \\10.0.2.2@port" (2026-11-15)
+
+- **Symptom:** in the Windows VM Explorer shows under Network a computer 10.0.2.2@port; opening gives a network error.
+- **Cause:** that is the WebDAV server of YorVM for the shared folders. Each folder sits behind a secret token per VM;
+  the root of the server refused everything (deliberately: give nothing away without a token), and Windows shows that as an error.
+  The folders themselves worked (mapped as a drive under This PC).
+- **Fix:** the root now answers with a folder containing one explanation file ("Shared folders are under This PC.txt"); the token and
+  the folders stay secret, writing in the root is not possible.
+
+## F50. Seamless: the image is wrong and the mouse no longer gets into the VM (2026-11-15)
+
+Replayed myself in the app (golf2-test, Windows 11, screen with 150% scaling):
+- After a click outside the seamless windows no click worked in the VM any more, also not in the app and not after Seamless off;
+  only after reconnecting. Cause: noVNC puts an invisible layer over the whole window while the mouse button is pressed, until
+  the button is released. If you release in another window (a seamless window or the main window), that layer stays and eats every click.
+  Fix: when leaving a window (blur, hidden) and on a click on that layer, the capture is released; in the main window, the seamless
+  windows and the screen windows.
+- The windows were in the right place, but the VM had a smaller resolution than your screen: the taskbar of the VM hung in the middle
+  of your desktop and the screen in the app showed everything twice. Fix: with Seamless the VM gets the resolution of your screen (and after
+  Seamless off that of the area in the app again), the screen in the app makes room for a message with the button "Seamless off", and the
+  main window is minimised as soon as the VM windows are there.
+- Follow-up (same day): the taskbar of the VM stayed in the middle of the screen. Measured: the VM jumped to 1280x800 with Seamless instead of
+  1920x1200. Probable cause: the virtual graphics card got xres=1920,yres=1080 and the Windows driver refuses a resolution above that
+  (1200 high) and falls back to 1280x800. The card now gets at least the size of the largest screen of the computer. Only applies after a
+  restart of the VM. Still to confirm on the laptop. Also: reopening YorVM now always shows the main window (not a loose seamless window),
+  and the windows carry the title from the VM.
+- Real cause found and confirmed on the laptop (16 Nov.): in the Windows VM the service "VioGpu Resolution Service" (vgpusrv) of the
+  display driver was missing. Without that service Windows does not follow the requested resolution and chooses a default size
+  (1280x720, 1280x800). The installer of virtio-win does not register the service. After "vgpusrv.exe -i" (as administrator, from the
+  driver CD, folder viogpudo\w11\amd64) the VM follows the area again to the pixel and the taskbar sits at the bottom with Seamless.
+  "Install YorVM drivers.cmd" now does this itself, and "Check YorVM.cmd" reports it if the service is missing.
+
+## F51. Windows VM starts with "Display output is not active" (640x480) (2026-11-16)
+
+- **Symptom:** golf2-test stayed on a black screen with "Display output is not active" after starting.
+- **Cause:** my change for F50 gave the virtual graphics card the size of the largest screen (xres/yres). As long as only the laptop
+  screen was attached to the PC that stayed 1920x1080; with the external screen it became 2560x1440 and the VM got no image any more.
+  That change was also not the solution of F50 (that was the resolution service).
+- **Fix:** the card is fixed again at 1920x1080; the resolution then follows the area or the work area via the service in the VM.
+  Sizes larger than 1920x1080 are work for phase 5 (choice of graphics card and VRAM), with a test attached.
+- **Correction (16 Nov.):** the VM did not freeze. It only started slowly because another VM was starting first; after a while the
+  desktop came up normally. The fixed size of 1920x1080 stays, because the change from F50 solved nothing.
+
+## F52. Torn-off window: dialogs unusable and window jumped back by itself (2026-11-16)
+
+Symptom: in a torn-off window (for example Notepad) you could not use File > Open: the dialog and menus did not appear and were not
+clickable. If the window stayed for a moment above the VM screen of YorVM (for example with YorVM maximised behind your desktop), it went
+back to the VM by itself.
+Cause: the agent in the VM only reported windows with a title and without an owner, so dialogs, menus and drop-down lists did not exist for
+YorVM. Sending back only checked whether the title bar stood still for 600 ms above the VM screen, not whether you were really dragging.
+Fix: the agent now reports all visible windows with the owner (o) and a popup flag (p). YorVM shows dialogs and menus of a torn-off program
+automatically as own windows without a border, at the same place opposite the program, and closes them when they disappear in the VM. Sending
+back now only happens after a drag movement that started outside the VM screen and ends inside it; standing still does nothing. Test:
+seamless::tests::keeps_owner_and_popup and step 4a of the test list.
+
+## F53. Seamless on the wrong screen and torn-off window above the VM (2026-11-16)
+
+Symptom: Seamless was not clickable or draggable while YorVM stood on the external screen (Q24G2). The VM got 1707x920, while the work area of that
+screen is different. A torn-off window opened in the middle of the screen, so above the VM screen in YorVM, and seemed to still be in the VM.
+Cause: the position and size of the Seamless window came from window.screen of the web page. With two screens with a different scale (laptop 150%,
+Q24G2 100%) that is not right: the window, the cut-out shape and the clickable places did not lie where the image was. In a test on the laptop screen
+(by Claude with computer use) clicking, menus and dragging did work. That pointed to the screen calculation. Torn-off windows were always centred.
+Fix: the core now calculates it itself in physical pixels. seamless_cover places the Seamless window over the work area of the screen on which YorVM
+stands and gives the VM that size. seamless_place first puts a torn-off window on another screen, then next to YorVM, and otherwise centred on the
+screen while YorVM minimises itself. Sending back only counts from 1.5 s after tearing off and only from a rest position outside the VM screen.
+Still to do: menus in Seamless were cut off in that test. That is for the new agent (F52) to solve, so run "Install YorVM drivers.cmd" again in the VM.
+
+## F54. After Tear off window the screen in YorVM no longer responds (2026-11-16)
+
+- **Symptom:** after a second tear off the VM screen in the main window stood still. The clock in the VM stayed at 21:19 while the PC showed 21:35.
+  Clicking seemed to do nothing, also not after "Send everything back". Replayed by Claude with computer use on the laptop.
+- **Cause:** the image froze, not the mouse. noVNC draws JPEG pieces in order, and a piece that does not load (no load event, an error or a wrong size)
+  stalled the whole drawing queue forever. As long as that queue waits, noVNC requests no new image. Also invisible untitled windows of Windows in the VM could be taken
+  along as a "menu" and come to lie as a large window above YorVM.
+- **Fix:** vendor/novnc/core/display.js skips a piece after an error, with a wrong size or after 1 s, so the image always keeps running. After tearing off (Send everything back
+  or the last window back) the screen in YorVM reconnects, just as after Seamless. Untitled windows without an owner only count as a menu if they appeared after tearing off and are not larger than the program.
+
+## F55. Seamless: after a few seconds no mouse any more (2026-11-16)
+
+- **Symptom:** in Seamless the mouse first worked well, but within a few seconds it no longer got into the VM windows.
+- **Cause (probable):** the screen in the main window reconnected while Seamless was on, for example after tearing off (F54) or on refresh. A new connection got "resolution follows the area" again. The main window
+  is then minimised, so the VM was set to a small size. As a result the windows and the cut-out shape no longer matched where your mouse was.
+- **Fix:** during Seamless a new connection does not follow the area and asks again for the size of the work area. Starting Seamless sends torn-off windows back without reconnecting the screen.
+
+## F56. Torn-off window disappears after working for a while (2026-11-16)
+
+- **Symptom:** after doing a lot in a torn-off window for a while, it went back to the VM by itself, and then you could not get into it any more.
+- **Cause:** since F52 the agent also reports menus, tooltips and dialogs, but the core only kept 64 windows (the agent 96), in order from top to bottom. The more you did, the more windows came into the VM above the program. If the program fell outside those 64, it seemed closed and YorVM closed the loose window.
+- **Fix:** core and agent now keep 256 windows (line up to 256 KB). A torn-off window only closes when it has been missing for 1.5 s. Test: seamless::tests::parses_and_cleans with 300 windows.
+
+## F57. Linux VM has no YorVM station (YORVMTOOLS missing) (2026-11-19)
+
+- **Symptom:** in an Ubuntu VM install-linux.sh was nowhere. lsblk only showed the disk (vda) and the installation CD (sr0, 2.7 GB), no USB stick with the label YORVMTOOLS.
+- **Cause:** for Linux guests the YorVM station was only attached when shared folders via WebDAV were needed (Windows host without 9p). Without shared folders a Linux VM therefore never got the station, while the test list (4b) and FEATURES assume it.
+- **Fix:** the station is now in every VM (launch.rs). It is a small read-only USB stick with install-linux.sh and yorvm-check.sh. An existing VM gets it at the next start. In Linux it then appears as /dev/sda (lsblk) and often under /media/<user>/YORVMTOOLS; otherwise `sudo mount -o ro /dev/sda1 /mnt`.
+- **Confirmed (19 Nov.):** after the restart the stick showed as sda (504 MB) with sda1 in lsblk. Mounting has to be done on the partition: `sudo mount -o ro /dev/sda1 /mnt`. With `/dev/sda` (the whole disk) mount gives "wrong fs type" (first error in the docs, now corrected).
+
+## F58. VM screen shows "Display output is not active" after enlarging the YorVM window (Linux text console) (2026-11-19) (changed, still to confirm)
+
+- **Symptom:** in an Ubuntu VM without a desktop (text console) enlarging the YorVM window gave "Display output is not active". It only went away after a restart of the VM.
+- **Probable cause (not yet confirmed):** YorVM asks the VM for a new resolution at every size change (SetDesktopSize). A graphical desktop adapts, but a bare text console does not switch the output on again, so QEMU reports an empty screen.
+- **To try without a restart (typing blind works, the keyboard still works):** `sudo chvt 2` and then `sudo chvt 1`. If the image comes back, this is the cause.
+- **Fix (code):** new Linux VMs no longer get automatic resolution by default (templates.rs: `auto_resize: self.windows_guest`). Windows stays on. Existing VMs keep their setting; in Settings (Automatically adjust screen resolution) it can be set per VM. Test: templates::tests::auto_resize_only_for_windows_guests. Still to do by hand: confirm the chvt test above, and check a Linux VM with a desktop after enlarging; if that goes well, the default can later go back to on.
+
+## F59. Linux console: bottom line half cut off (2026-11-19)
+
+- **Symptom:** in the text console of an Ubuntu VM the bottom line of text was cut off in half, as if the text disappeared at the bottom.
+- **Cause:** YorVM gives the VM the size of the area (here 792x445). The console draws lines 16 pixels high, so 445 pixels is 27 lines and another 13 pixels of a 28th: half a cut-off line. Windows does not have that problem, the Linux console does.
+- **Fix:** for a Linux VM YorVM now asks for a width in steps of 8 and a height in steps of 16 (app.js, roundGuestSize). Windows VMs still get exactly the size of the area. The area can therefore be up to 15 pixels larger than the VM; the image is then scaled almost unnoticeably.
+- Scrolling back in the console: Shift+PageUp and Shift+PageDown (the mouse wheel does not work in a bare Linux console, without extra programs). Test: Linux text console, enlarge or shrink the YorVM window; the bottom line must always be whole.
+
+## F60. Seamless in Linux: misleading message in a Wayland session (2026-11-19)
+
+- **Symptom:** in an Ubuntu VM with a desktop (GNOME) YorVM said for Seamless and Tear off window: "Run Check YorVM.cmd in the VM". That is a Windows file. yorvm-check.sh reported "Session X11: FAIL, Wayland".
+- **Cause:** Ubuntu starts a Wayland session by default, and Wayland does not release the window list. The agent can then report nothing. The message in YorVM only spoke about Windows.
+- **Fix:** the message for Linux VMs now explains that an X11 session is needed (sign out, gear icon) and refers to install-linux.sh, yorvm-check.sh and docs/LINUX-GUEST.md. The screen layout (extend, duplicate, off) does work in Wayland (gdctl), Seamless does not.
+- **Confirmed (19 Nov.):** after installing the desktop yorvm-check.sh reports OK for the clipboard, the agent, x11-utils and the screens.
+- **Correction (19 Nov.):** "Ubuntu on Xorg" no longer exists in Ubuntu 25.10 and newer (GNOME is only Wayland there), so also not in 26.04. The message and the docs now refer to another X11 desktop: `sudo apt install xfce4` and choose "Xfce Session". Source: Canonical's announcement, "Ubuntu 25.10 drops support for GNOME on Xorg" (discourse.ubuntu.com).
+
+## F61. Deleting a snapshot while the VM runs: "Device 'pflash1' is writable but does not support snapshots" (2026-11-19)
+
+- **Symptom:** via the REST API (and so also the button in YorVM) creating a snapshot of a running Windows VM worked, but deleting gave "QMP error: Device 'pflash1' is writable but does not support snapshots".
+- **Cause:** a VM with UEFI has a writable firmware disk (pflash) that does not know snapshots. The command delvm of QEMU wants to include all writable disks and therefore refuses. Making the snapshot did work, because YorVM already fell back there to a snapshot of the disk only.
+- **Fix:** deleting now falls back in the same way: if delvm refuses for this reason, YorVM deletes the disk snapshot directly (blockdev-snapshot-delete-internal-sync). The same message now also counts as "state blocked" when making and restoring, so that a UEFI VM on Linux (KVM) also falls back cleanly. Test: qmp::tests::delete_snapshot_falls_back_to_disk. Still to do by hand: step 4 of C again.
+- **Confirmed (19 Nov.):** after the new build the API made and deleted the snapshot apitest on the running golf2-test without error; the list was empty afterwards.
+
+## F62. Small window: buttons New VM and Import next to each other, too little room for the VM (2026-11-19)
+
+- **Symptom:** on a small screen (the main window of YorVM smaller than the screen) New VM and Import stood next to each other in the sidebar. The sidebar then took a lot of space, and the VM got less.
+- **Fix:** below 1100 px width the buttons stand below each other and the sidebar is narrower (196 px, and 150 px below 760 px). The small screens keep the choice Narrow, Normal and Wide. Test: F-test, small window, and check that the text in the sidebar does not break.
+
+## F63. Test-start message after import not visible: big import screen stayed in front of the small message (2026-11-19)
+
+- **Symptom:** after Import the large import screen stayed in the foreground. The message "Test start... (the VM runs briefly on a throwaway copy)" was behind it, so it seemed as if nothing was happening.
+- **Cause:** the import screen is a native dialog (showModal, top layer). The progress message was a full-screen layer that fell below it.
+- **Fix:** the import screen closes at once after clicking Import. The progress message is now a small message at the bottom left, without a dark background and without a click block, with a high z-index. On an error the import screen opens again with the error message. Files: app/ui/app.js (import-form, busy), app/ui/style.css (.busy, .busy-box).
+- **To test:** import small.vmdk and check that the import screen is gone, the small message with spinner is visible, and then the result window appears.
+- **Adjustment (19 Nov.):** the test start after import now runs without a question. On by default; in Preferences under "Import" it can be switched off (kept in localStorage, key yorvm-prefs, field autotest). Off = after import only the message "imported".
+- **Adjustment (19 Nov.):** during an import Import cannot be started again. The button in the sidebar and the button in the import screen are disabled until the import is done or has failed (flag importing in app.js). Test: after Import click Import again; no second import or file picker may appear.
+- **Adjustment (19 Nov.):** the progress message was still visible behind the import screen (only visible when that window was closed). The message is now itself a modal dialog (`<dialog id="busy">`, showModal), which always stands on top of other dialogs. It is transparent and sits at the bottom left. While working the rest of the screen is also blocked, which prevents double clicks.
+
+## F64. Cannot do anything else during an import, and slow disk conversion (2026-11-19)
+
+- **Symptom:** while the progress message was showing (modal dialog), the rest of the app was blocked. Converting a disk on import seemed slow.
+- **Cause:** (1) the message was a modal dialog and makes the page unusable; (2) qemu-img convert ran with compression (-c), which is slow and takes a large part of the time.
+- **Fix:** the messages are now a popover (top layer, without blocking, clicks go through) and can stand several at once below each other. Dialogs that open later do not come over them. The heavy work already ran on a separate thread (spawn_blocking), so the app stays usable. On import qemu-img now runs with -m 16 (16 parallel operations) and -t unsafe (no flush per block), without -c. Result: faster, but the imported qcow2 is larger than a compressed one. On a test disk it was about 2 times as fast; the speed on your real disks must be measured. Export and cloning (disk::convert_with_key) stay unchanged.
+- **Test:** import of ETHHACKPROJ-KALIATTACK (40 GB), and during the conversion open or start another VM. Note the time of the conversion.
+
+## F65. pfSense (FreeBSD) stays stuck at start-up after "da0: Write Protected" (2026-11-19)
+
+- **Symptom:** the imported pfSense VM starts, ZFS is mounted (`ada0` is the SATA disk) but then the screen stays at least 4 minutes on "da0: Write Protected".
+- **Cause (probable, still to confirm):** since F57 YorVM always attaches the YorVM station. That is a USB disk (vvfat, read-only) and FreeBSD sees it as `da0`. The guest keeps waiting for it.
+- **Fix:** new field guest_station per VM (default on), in Settings on the tab Display ("Attach YorVM station"). When importing an unknown guest (pfSense, BSD, appliances) it is off. Files: core/src/vm.rs, launch.rs, import.rs, templates.rs, app/ui/app.js, index.html.
+- **To do for the existing pfSense VM:** stop the VM, Settings, tab Display, switch off the YorVM station, save and start again. Or import again (then it is already off).
+- **Correction (19 Nov.):** the YorVM station was not the cause. Without the station the screen stayed on `uhid0` and then the real error came (F66). The field guest_station stays (useful for guests that do not want a station).
+
+## F66. pfSense (FreeBSD) crashes: "Fatal trap 9: general protection fault" in z_rd_int (ZFS) (2026-11-19)
+
+- **Symptom:** the imported pfSense VM starts, ZFS is mounted and then a kernel panic follows ("Fatal trap 9: general protection fault while in kernel mode", current process z_rd_int, `db>`). The long pause at `uhid0` was the same start, only slow.
+- **Cause (probable, still to confirm):** YorVM gives the VM under WHPX the processor "max" (all features). FreeBSD uses those in the ZFS read routine (checksums with SSE/AVX or XSAVE) and WHPX does not reliably provide all of them. The fault sits in the guest kernel, when reading the disk.
+- **Fix:** new field cpu_compat per VM (default off). On = QEMU gets `-cpu Nehalem` (SSE4.2 without AVX) instead of "max". In Settings, tab Hardware: "Compatible processor". When importing an unknown guest (pfSense, BSD) it is on, and sound and the YorVM station are off. Test: qemu::tests::compat_cpu_uses_nehalem_on_x86_only.
+- **To do for the existing pfSense VM:** stop the VM, set "Compatible processor" on under Hardware, and start again. If that does not work: try qemu64 (say so, and I will add that choice).
+- **Confirmed (19 Nov.):** with "Compatible processor" on the pfSense VM starts without a crash.
