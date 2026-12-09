@@ -1,18 +1,18 @@
-//! Gedeelde mappen via WebDAV: werkt met elke guest (Windows, Linux, macOS)
-//! en op elke host, ook waar virtio-9p niet bestaat (Windows-host) of de guest
-//! geen 9p-driver heeft (Windows-guest).
+//! Shared folders via WebDAV: works with every guest (Windows, Linux, macOS)
+//! and on every host, also where virtio-9p does not exist (Windows host) or the guest
+//! has no 9p driver (Windows guest).
 //!
-//! Veiligheid:
-//! - De server luistert alleen op 127.0.0.1. De VM bereikt hem via het
-//!   NAT-adres van de host (10.0.2.2), andere computers op je netwerk niet.
-//! - Elke URL begint met een lang, geheim token per VM (128 bit). Zonder dat
-//!   token geeft de server niets prijs, ook niet aan andere programma's op je pc.
-//! - Alleen-lezen mappen accepteren geen schrijfopdrachten (alleen GET/PROPFIND).
+//! Security:
+//!   - The server listens on 127.0.0.1 only. The VM reaches it via the NAT
+//!     address of the host (10.0.2.2); other computers on your network cannot.
+//!   - Every URL starts with a long, secret token per VM (128 bit). Without that
+//!     token the server reveals nothing, also not to other programs on your PC.
+//!   - Read-only folders accept no write requests (only GET/PROPFIND).
 //!
-//! In de guest:
-//! - Windows: `net use Z: http://10.0.2.2:<poort>/<token>/<naam>` (WebClient-dienst)
-//! - Linux:   `gio mount dav://10.0.2.2:<poort>/<token>/<naam>` of davfs2
-//! - macOS:   Finder → Verbind met server → `http://10.0.2.2:<poort>/<token>/<naam>`
+//! In the guest:
+//!   - Windows: `net use Z: http://10.0.2.2:<port>/<token>/<name>` (WebClient service)
+//!   - Linux:   `gio mount dav://10.0.2.2:<port>/<token>/<name>` or davfs2
+//!   - macOS:   Finder → Connect to Server → `http://10.0.2.2:<port>/<token>/<name>`
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -30,7 +30,7 @@ use hyper_util::rt::TokioIo;
 use crate::vm::SharedFolder;
 use crate::{Error, Result};
 
-/// Draaiende WebDAV-server voor één VM. Stopt bij `drop`.
+/// Running WebDAV server for one VM. Stops on `drop`.
 pub struct ShareServer {
     port: u16,
     token: String,
@@ -38,15 +38,15 @@ pub struct ShareServer {
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
-/// Nieuw geheim token (32 hex-tekens = 128 bit).
+/// New secret token (32 hex characters = 128 bit).
 pub fn new_token() -> String {
     let mut b = [0u8; 16];
-    getrandom::fill(&mut b).expect("geen willekeurige getallen van het OS");
+    getrandom::fill(&mut b).expect("no random numbers from the OS");
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Token van een VM: bewaard in de VM-map, zodat de URL in de guest na een
-/// herstart dezelfde blijft (een gekoppelde netwerkschijf blijft werken).
+/// Token of a VM: kept in the VM folder, so the URL in the guest stays the same
+/// after a restart (a mapped network drive keeps working).
 pub fn token_for(vm_dir: &Path) -> Result<String> {
     let f = vm_dir.join("share-token");
     if let Ok(t) = std::fs::read_to_string(&f) {
@@ -60,7 +60,7 @@ pub fn token_for(vm_dir: &Path) -> Result<String> {
     Ok(t)
 }
 
-/// Vaste poort per VM (afgeleid van de id), zodat de URL stabiel blijft.
+/// Fixed port per VM (derived from the id), so the URL stays stable.
 pub fn preferred_port(vm_id: &str) -> u16 {
     let h = vm_id.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193));
     41_000 + (h % 8_000) as u16
@@ -76,7 +76,7 @@ impl ShareServer {
         let mut handlers: HashMap<String, DavHandler> = HashMap::new();
         for sf in shares {
             if !sf.path.is_dir() {
-                return Err(Error::Invalid(format!("gedeelde map '{}' bestaat niet: {}", sf.name, sf.path.display())));
+                return Err(Error::Invalid(format!("shared folder '{}' does not exist: {}", sf.name, sf.path.display())));
             }
             let methods = if sf.read_only { DavMethodSet::WEBDAV_RO } else { DavMethodSet::WEBDAV_RW };
             let h = DavHandler::builder()
@@ -122,7 +122,7 @@ impl ShareServer {
         self.port
     }
 
-    /// URL van een gedeelde map, gezien vanuit de VM (`host_ip` = 10.0.2.2 bij NAT).
+    /// URL of a shared folder, seen from the VM (`host_ip` = 10.0.2.2 with NAT).
     pub fn url(&self, host_ip: &str, share: &str) -> String {
         format!("http://{host_ip}:{}/{}/{share}", self.port, self.token)
     }
@@ -139,7 +139,7 @@ impl Drop for ShareServer {
     }
 }
 
-/// Vergelijk zonder vroeg te stoppen (geen timing-lek van het token).
+/// Compare without stopping early (no timing leak of the token).
 fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -149,8 +149,8 @@ async fn route(req: Request<hyper::body::Incoming>, handlers: &HashMap<String, D
     let mut parts = path.trim_start_matches('/').splitn(3, '/');
     let (t, share) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
 
-    // Windows' WebDAV-client vraagt eerst OPTIONS (en soms PROPFIND) op de
-    // bovenliggende mappen. Daar antwoorden we minimaal, zonder iets te verraden.
+    // Windows' WebDAV client first asks for OPTIONS (and sometimes PROPFIND) on the
+    // parent folders. We answer minimally there, without giving anything away.
     if req.method() == hyper::Method::OPTIONS {
         return Response::builder()
             .status(StatusCode::OK)
@@ -161,7 +161,7 @@ async fn route(req: Request<hyper::body::Incoming>, handlers: &HashMap<String, D
             .unwrap();
     }
     // Windows toont de server ook onder "Netwerk" (\\10.0.2.2@poort). Wie die
-    // opent, krijgt geen fout maar een uitleg; het token en de mappen blijven geheim.
+    // opens it gets an explanation instead of an error; the token and the folders stay secret.
     if t.is_empty() || t == HINT_FILE_URL {
         return root_hint(req.method(), t.is_empty());
     }
@@ -174,15 +174,15 @@ async fn route(req: Request<hyper::body::Incoming>, handlers: &HashMap<String, D
     }
 }
 
-const HINT_FILE_URL: &str = "Gedeelde%20mappen%20staan%20onder%20Deze%20pc.txt";
-const HINT_TEXT: &str = "De gedeelde mappen van YorVM staan in de Verkenner onder \"Deze pc\", als netwerkstation met de naam van de map.\r\n\r\nStaan ze er niet? Voer op het station YORVMTOOLS \"Check YorVM.cmd\" uit; dat zegt wat er ontbreekt.\r\n";
+const HINT_FILE_URL: &str = "Shared%20folders%20are%20under%20This%20PC.txt";
+const HINT_TEXT: &str = "The shared folders of YorVM are in File Explorer under \"This PC\", as network drives named after the folder.\r\n\r\nAre they not there? Run \"Check YorVM.cmd\" on the YORVMTOOLS station; it says what is missing.\r\n";
 
-/// Antwoord op de wortel van de server: een map met alleen een uitlegbestand.
+/// Answer for the root of the server: a folder with only an explanation file.
 fn root_hint(method: &hyper::Method, is_root: bool) -> Response<Body> {
     match method.as_str() {
         "PROPFIND" => {
             let file = format!(
-                "<D:response><D:href>/{HINT_FILE_URL}</D:href><D:propstat><D:prop><D:displayname>Gedeelde mappen staan onder Deze pc.txt</D:displayname><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength><D:getcontenttype>text/plain</D:getcontenttype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
+                "<D:response><D:href>/{HINT_FILE_URL}</D:href><D:propstat><D:prop><D:displayname>Shared folders are under This PC.txt</D:displayname><D:resourcetype/><D:getcontentlength>{}</D:getcontentlength><D:getcontenttype>text/plain</D:getcontenttype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>",
                 HINT_TEXT.len()
             );
             let root = "<D:response><D:href>/</D:href><D:propstat><D:prop><D:displayname>YorVM</D:displayname><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>";
@@ -254,7 +254,7 @@ mod tests {
         let r = http(p, &format!("PUT /{token}/werk/nieuw.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc"));
         assert!(r.starts_with("HTTP/1.1 201") || r.starts_with("HTTP/1.1 204"), "{r}");
         assert_eq!(std::fs::read_to_string(rw.path().join("nieuw.txt")).unwrap(), "abc");
-        // Schrijven in de alleen-lezen map wordt geweigerd
+        // Writing to the read-only folder is refused
         let r = http(p, &format!("PUT /{token}/lezen/nieuw.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc"));
         assert!(r.starts_with("HTTP/1.1 405"), "{r}");
         assert!(!ro.path().join("nieuw.txt").exists());
@@ -263,11 +263,11 @@ mod tests {
         assert!(!r.contains("root:"), "{r}");
         // De wortel (Windows: Netwerk, \\10.0.2.2@poort) geeft een uitleg, geen mappen of token.
         let r = http(p, "PROPFIND / HTTP/1.1\r\nHost: x\r\nDepth: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        assert!(r.starts_with("HTTP/1.1 207") && r.contains("Deze pc") && !r.contains(&token) && !r.contains("werk"), "{r}");
+        assert!(r.starts_with("HTTP/1.1 207") && r.contains("This PC") && !r.contains(&token) && !r.contains("work"), "{r}");
         let r = http(p, &format!("GET /{HINT_FILE_URL} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
-        assert!(r.starts_with("HTTP/1.1 200") && r.contains("Deze pc"), "{r}");
+        assert!(r.starts_with("HTTP/1.1 200") && r.contains("This PC"), "{r}");
         let r = http(p, "PUT /nieuw.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc");
-        assert!(r.starts_with("HTTP/1.1 404"), "schrijven in de wortel kan niet: {r}");
+        assert!(r.starts_with("HTTP/1.1 404"), "writing to the root is not possible: {r}");
         // PROPFIND (mappenlijst) werkt
         let r = http(p, &format!("PROPFIND /{token}/werk/ HTTP/1.1\r\nHost: x\r\nDepth: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
         assert!(r.starts_with("HTTP/1.1 207") && r.contains("hallo.txt"), "{r}");

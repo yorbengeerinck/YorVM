@@ -1,18 +1,18 @@
-//! MAC-vertaling voor bridged netwerk via **wifi** (Linux).
+//! MAC translation for bridged networking over **wifi** (Linux).
 //!
-//! Een wifi-kaart in clientmodus mag alleen frames met haar eigen MAC-adres
-//! versturen; het toegangspunt gooit andere weg. Een gewone Linux-brug werkt
-//! daardoor niet over wifi. VMware lost dat op met MAC-vertaling, en YorVM doet
-//! hetzelfde (alleen IPv4, net als VMware):
+//! A wifi card in client mode may only send frames with its own MAC address;
+//! the access point drops others. A normal Linux bridge therefore does not work
+//! over wifi. VMware solves that with MAC translation, and YorVM does the same
+//! (IPv4 only, like VMware):
 //!
-//! **Uitgaand** (VM → wifi): afzender-MAC wordt het MAC van de wifi-kaart; in
-//! ARP ook. DHCP-verzoeken krijgen de broadcast-vlag, zodat het antwoord via de
-//! wifi-kaart terugkomt; het DHCP-veld `chaddr` blijft het MAC van de VM, dus
-//! elke VM krijgt zijn eigen adres van je router.
+//! **Outgoing** (VM → wifi): the source MAC becomes the MAC of the wifi card; in
+//! ARP too. DHCP requests get the broadcast flag, so the answer comes back via the
+//! wifi card; the DHCP field `chaddr` stays the MAC of the VM, so every VM gets
+//! its own address from your router.
 //!
-//! **Binnenkomend** (wifi → VM): op IP-adres terug naar de juiste VM (geleerd
-//! uit uitgaand verkeer); DHCP-antwoorden op transactie-id. IPv6 wordt niet
-//! doorgegeven (de buurprotocollen bevatten MAC-adressen; de VM gebruikt IPv4).
+//! **Incoming** (wifi → VM): back to the right VM by IP address (learned
+//! from outgoing traffic); DHCP answers by transaction id. IPv6 is not passed on
+//! (the neighbour protocols contain MAC addresses; the VM uses IPv4).
 
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
@@ -25,9 +25,9 @@ const ETH_ARP: u16 = 0x0806;
 #[derive(Debug, Default)]
 pub struct MacNat {
     pub host_mac: Mac,
-    /// IP van een VM -> MAC van die VM
+    /// IP of a VM -> MAC of that VM
     ips: HashMap<Ipv4Addr, Mac>,
-    /// DHCP-transactie -> MAC van de VM die het vroeg
+    /// DHCP transaction -> MAC of the VM that asked
     dhcp: HashMap<u32, Mac>,
 }
 
@@ -39,7 +39,7 @@ fn is_unicast(m: &[u8]) -> bool {
     m[0] & 1 == 0
 }
 
-/// Positie van de UDP-header in een IPv4-frame, met (bronpoort, doelpoort).
+/// Position of the UDP header in an IPv4 frame, with (source port, destination port).
 fn udp(f: &[u8]) -> Option<(usize, u16, u16)> {
     if f.len() < 14 + 20 || ethertype(f) != ETH_IPV4 || f[14 + 9] != 17 {
         return None;
@@ -57,12 +57,12 @@ impl MacNat {
         MacNat { host_mac, ..Default::default() }
     }
 
-    /// Bekende VM's: IP -> MAC (voor tests en weergave).
+    /// Known VMs: IP -> MAC (for tests and display).
     pub fn known(&self) -> &HashMap<Ipv4Addr, Mac> {
         &self.ips
     }
 
-    /// Frame van een VM naar het wifi-netwerk. `false` = niet versturen.
+    /// Frame from a VM to the wifi network. `false` = do not send.
     pub fn outgoing(&mut self, f: &mut [u8]) -> bool {
         if f.len() < 14 {
             return false;
@@ -86,8 +86,8 @@ impl MacNat {
                     self.ips.insert(ip_src, src);
                 }
                 if let Some((u, 68, 67)) = udp(f) {
-                    // DHCP: broadcast-vlag aan (antwoord komt dan als broadcast terug),
-                    // UDP-controlesom op 0 (= "geen", toegestaan bij IPv4).
+                    // DHCP: broadcast flag on (the answer then comes back as broadcast),
+                    // UDP checksum 0 (= "none", allowed with IPv4).
                     let b = u + 8;
                     if f.len() >= b + 240 {
                         let xid = u32::from_be_bytes([f[b + 4], f[b + 5], f[b + 6], f[b + 7]]);
@@ -98,20 +98,20 @@ impl MacNat {
                     }
                 }
             }
-            _ => return false, // IPv6 en andere protocollen niet
+            _ => return false, // no IPv6 or other protocols
         }
         f[6..12].copy_from_slice(&self.host_mac);
         true
     }
 
-    /// Frame van het wifi-netwerk. `true` = doorgeven aan de VM's (doel-MAC is
-    /// dan al omgezet naar de juiste VM, of het is een broadcast).
+    /// Frame from the wifi network. `true` = pass on to the VMs (the destination MAC is
+    /// then already translated to the right VM, or it is a broadcast).
     pub fn incoming(&mut self, f: &mut [u8]) -> bool {
         if f.len() < 14 {
             return false;
         }
         let dst: Mac = f[0..6].try_into().unwrap();
-        // DHCP-antwoord (broadcast door onze vlag): alleen naar de VM die het vroeg.
+        // DHCP answer (broadcast because of our flag): only to the VM that asked.
         if let Some((u, 67, 68)) = udp(f) {
             let b = u + 8;
             if f.len() < b + 240 {
@@ -121,7 +121,7 @@ impl MacNat {
             return match self.dhcp.get(&xid) {
                 Some(vm) => {
                     let vm = *vm;
-                    // Geleerd adres meteen onthouden (ACK: yiaddr).
+                    // Remember the learned address right away (ACK: yiaddr).
                     let yi = Ipv4Addr::new(f[b + 16], f[b + 17], f[b + 18], f[b + 19]);
                     if !yi.is_unspecified() {
                         self.ips.insert(yi, vm);
@@ -129,11 +129,11 @@ impl MacNat {
                     f[0..6].copy_from_slice(&vm);
                     true
                 }
-                None => false, // DHCP voor de host zelf
+                None => false, // DHCP for the host itself
             };
         }
         if !is_unicast(&dst) {
-            return true; // ARP-vragen, mDNS, ... naar alle VM's
+            return true; // ARP requests, mDNS, ... to all VMs
         }
         if dst != self.host_mac {
             return false;
@@ -197,16 +197,16 @@ mod tests {
         let mut n = MacNat::new(HOST);
         let mut req = dhcp(true, 0x1234, VM, [0; 4], [0xff; 6], VM);
         assert!(n.outgoing(&mut req));
-        assert_eq!(&req[6..12], &HOST, "afzender = wifi-kaart");
-        assert_eq!(&req[14 + 20 + 8 + 28..14 + 20 + 8 + 34], &VM, "chaddr blijft de VM");
-        assert_eq!(req[14 + 20 + 8 + 10] & 0x80, 0x80, "broadcast-vlag");
-        assert_eq!(&req[14 + 20 + 6..14 + 20 + 8], &[0, 0], "UDP-controlesom uit");
-        // Antwoord van de router (broadcast) gaat alleen naar die VM.
+        assert_eq!(&req[6..12], &HOST, "source = wifi card");
+        assert_eq!(&req[14 + 20 + 8 + 28..14 + 20 + 8 + 34], &VM, "chaddr stays the VM");
+        assert_eq!(req[14 + 20 + 8 + 10] & 0x80, 0x80, "broadcast flag");
+        assert_eq!(&req[14 + 20 + 6..14 + 20 + 8], &[0, 0], "UDP checksum off");
+        // Answer from the router (broadcast) goes only to that VM.
         let mut ack = dhcp(false, 0x1234, VM, [192, 168, 1, 50], [0xff; 6], ROUTER);
         assert!(n.incoming(&mut ack));
         assert_eq!(&ack[0..6], &VM);
         assert_eq!(n.known().get(&Ipv4Addr::new(192, 168, 1, 50)), Some(&VM));
-        // DHCP van de host zelf (onbekende xid) niet naar de VM's.
+        // DHCP of the host itself (unknown xid) not to the VMs.
         let mut other = dhcp(false, 0x9999, HOST, [192, 168, 1, 7], [0xff; 6], ROUTER);
         assert!(!n.incoming(&mut other));
     }
@@ -214,19 +214,19 @@ mod tests {
     #[test]
     fn arp_and_ip_are_translated_both_ways() {
         let mut n = MacNat::new(HOST);
-        // VM vraagt wie de router is.
+        // VM asks who the router is.
         let mut q = arp(1, VM, [192, 168, 1, 50], [0; 6], [192, 168, 1, 1], [0xff; 6], VM);
         assert!(n.outgoing(&mut q));
         assert_eq!(&q[6..12], &HOST);
-        assert_eq!(&q[14 + 8..14 + 14], &HOST, "ARP-afzender = wifi-kaart");
-        // Router antwoordt aan "de wifi-kaart" voor IP .50 -> naar de VM.
+        assert_eq!(&q[14 + 8..14 + 14], &HOST, "ARP sender = wifi card");
+        // Router answers "the wifi card" for IP .50 -> to the VM.
         let mut r = arp(2, ROUTER, [192, 168, 1, 1], HOST, [192, 168, 1, 50], HOST, ROUTER);
         assert!(n.incoming(&mut r));
         assert_eq!(&r[0..6], &VM);
         assert_eq!(&r[14 + 18..14 + 24], &VM);
-        // IP-pakket voor .50 -> VM; voor het eigen IP van de host -> niet.
-        let mut ip = dhcp(false, 1, [0; 6], [0; 4], HOST, ROUTER); // gewoon een IPv4-frame
-        ip[14 + 9] = 6; // TCP: geen DHCP
+        // IP packet for .50 -> VM; for the host own IP -> not.
+        let mut ip = dhcp(false, 1, [0; 6], [0; 4], HOST, ROUTER); // just an IPv4 frame
+        ip[14 + 9] = 6; // TCP: not DHCP
         ip[30..34].copy_from_slice(&[192, 168, 1, 50]);
         assert!(n.incoming(&mut ip));
         assert_eq!(&ip[0..6], &VM);
@@ -234,7 +234,7 @@ mod tests {
         mine[0..6].copy_from_slice(&HOST);
         mine[30..34].copy_from_slice(&[192, 168, 1, 7]);
         assert!(!n.incoming(&mut mine));
-        // Broadcasts gaan door; IPv6 niet naar buiten; unicast voor anderen niet.
+        // Broadcasts go through; IPv6 not outwards; unicast for others not.
         let mut bc = arp(1, ROUTER, [192, 168, 1, 1], [0; 6], [192, 168, 1, 99], [0xff; 6], ROUTER);
         assert!(n.incoming(&mut bc));
         let mut v6 = q.clone();
