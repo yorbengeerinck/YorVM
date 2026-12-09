@@ -298,7 +298,7 @@ pub struct DirectKernel {
     pub append: String,
 }
 
-/// Komma's in waarden moeten in QEMU-opties verdubbeld worden
+/// Commas in values must be doubled in QEMU options
 /// (otherwise a path with a comma is read as two options).
 pub fn qesc(p: impl AsRef<std::ffi::OsStr>) -> String {
     p.as_ref().to_string_lossy().replace(',', ",,")
@@ -1043,7 +1043,7 @@ mod tests {
         let opts = opts();
         let win = templates::find("windows11").unwrap().instantiate("W");
         let a = build_args(&win, std::path::Path::new("/d.qcow2"), &host, &opts);
-        let i = a.iter().position(|x| x == "-rtc").expect("-rtc voor Windows");
+        let i = a.iter().position(|x| x == "-rtc").expect("-rtc for Windows");
         assert_eq!(a[i + 1], "base=localtime");
         let lin = templates::find("linux-x86").unwrap().instantiate("L");
         assert!(!build_args(&lin, std::path::Path::new("/d.qcow2"), &host, &opts).contains(&"-rtc".to_string()));
@@ -1054,7 +1054,7 @@ mod tests {
         assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=40875 data=36095\n"), Some(TpmEndpoint::Tcp { ctrl: 40875, data: 36095 }));
         assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=/vm/tpm/yorvm-tpm.sock"), Some(TpmEndpoint::Unix("/vm/tpm/yorvm-tpm.sock".into())));
         assert_eq!(parse_tpm_banner("iets anders"), None);
-        assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=12"), None, "TCP zonder datapoort");
+        assert_eq!(parse_tpm_banner("YORVM-TPM ctrl=12"), None, "TCP without data port");
     }
     use super::*;
     use crate::templates;
@@ -1103,7 +1103,7 @@ mod tests {
         vm.iso = Some("/tmp/ubuntu.iso".into());
         let a = build_args(&vm, Path::new("/tmp/d.qcow2"), &host, &opts()).join(" ");
         assert!(a.contains("-accel kvm -accel tcg"));
-        assert!(a.contains("-cpu max")); // TCG als vangnet -> geen "host"
+        assert!(a.contains("-cpu max")); // TCG as the safety net -> no "host"
         let mut o = opts();
         o.accel = Some(Accelerator::Kvm);
         let a = build_args(&vm, Path::new("/tmp/d.qcow2"), &host, &o).join(" ");
@@ -1253,7 +1253,7 @@ mod tests {
         assert!(a.contains("-netdev stream,id=net0,server=off,addr.type=inet,addr.host=127.0.0.1,addr.port=4100"));
         assert!(a.contains("-netdev user,id=net1 "));
         assert!(a.contains("-netdev bridge,id=net2,br=br0"));
-        assert!(!a.contains("net3")); // netwerk niet gestart: geen kaart
+        assert!(!a.contains("net3")); // network not started: no card
         assert_ne!(vm.mac(0), vm.mac(1));
         assert!(a.contains(&vm.mac(2)));
         let win = HostInfo { os: HostOs::Windows, ..host.clone() };
@@ -1283,7 +1283,7 @@ mod tests {
         assert!(a.contains("local,path=/home/jij/Mijn,, docs,mount_tag=docs,security_model=none,id=share0,readonly=on"));
         assert!(a.contains("-object secret,id=yorvm-key,format=raw,file=/vm/key -drive file=/vm/d.qcow2,format=qcow2,if=none,id=disk0,encrypt.key-secret=yorvm-key"));
         assert!(a.contains("-kernel /vm/vmlinuz -initrd /vm/initrd -append autoinstall"));
-        // -kernel neemt bootindex 0: de installatie-cd mag dat dan niet ook (F37).
+        // -kernel takes bootindex 0: the installation CD must then not claim it too (F37).
         let mut with_iso = vm.clone();
         with_iso.iso = Some("/iso/debian.iso".into());
         let mut ob = o.clone();
