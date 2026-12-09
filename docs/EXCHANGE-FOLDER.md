@@ -1,61 +1,61 @@
-# Uitwisselmap (bestanden slepen tussen laptop en VM)
+# Exchange folder (dragging files between laptop and VM)
 
-Hoe het in YorVM heet, waar het staat en hoe je het vindt. Bewezen op 12 november
-2026 met Windows 11 in de VM op Windows 11 (NAT), in beide richtingen.
+What it is called in YorVM, where it is and how you find it. Proven on 12 November
+2026 with Windows 11 in the VM on Windows 11 (NAT), in both directions.
 
-## Namen op een rij
+## Names at a glance
 
-| Waar | Naam |
+| Where | Name |
 |---|---|
-| Instelling van de VM | "Bestanden slepen: uitwisselmap", tabblad "Scherm & geluid" |
-| Map op de laptop | `uitwisselen`, in de map van de VM |
-| In de VM | gedeelde map "Uitwisselen", als netwerkstation onder "Deze pc" |
-| In de kaart bij een draaiende VM | "Gedeelde mappen in de VM", regel "Uitwisselen" |
-| In de code | `VmConfig.exchange`, module `exchange` (`core/src/exchange.rs`) |
+| Setting of the VM | "Drag and drop files: exchange folder", tab "Display & sound" |
+| Folder on the laptop | `uitwisselen` (on-disk name, kept for existing VMs), in the folder of the VM |
+| In the VM | shared folder "Exchange", as a network drive under "This PC" |
+| In the card of a running VM | "Shared folders in the VM", line "Exchange" |
+| In the code | `VmConfig.exchange`, module `exchange` (`core/src/exchange.rs`) |
 
-Op Windows staat de map op laptopzijde hier:
-`C:\Users\<jij>\AppData\Roaming\YorVM\vms\<vm-id>\uitwisselen`
+On Windows the folder on the laptop is here:
+`C:\Users\<you>\AppData\Roaming\YorVM\vms\<vm-id>\uitwisselen`
 
-## Gebruiken
+## Using it
 
-1. VM uit. Instellingen, tabblad "Scherm & geluid", vink "Bestanden slepen:
-   uitwisselmap" aan, Opslaan. De VM moet een NAT-netwerkkaart hebben.
-2. Start de VM. Sleep bestanden of mappen vanuit Verkenner op het YorVM-venster.
-   Tijdens het slepen staat er een stippelkader; na het loslaten volgt een
-   melding. De bestanden worden gekopieerd (het origineel blijft staan).
-3. In de VM: open "Deze pc". Het station "Uitwisselen (\\10.0.2.2@poort...)"
-   staat daar, met de bestanden erin. Bestanden die je daar zelf aanmaakt of
-   wijzigt staan meteen ook in de map `uitwisselen` op de laptop.
+1. VM off. Settings, tab "Display & sound", tick "Drag and drop files: exchange
+   folder", Save. The VM must have a NAT network card.
+2. Start the VM. Drag files or folders from Explorer onto the YorVM window.
+   While dragging a dotted frame appears; after releasing, a message follows.
+   The files are copied (the original stays).
+3. In the VM: open "This PC". The station "Exchange (\\10.0.2.2@port...)" is
+   there, with the files in it. Files you create or change there also appear
+   straight away in the `uitwisselen` folder on the laptop.
 
-## Als het station er niet staat
+## If the station is not there
 
-Windows koppelt de gedeelde mappen alleen bij het inloggen. Staat het station
-er niet (bijvoorbeeld omdat je de uitwisselmap net hebt aangezet):
+Windows only mounts the shared folders at sign-in. If the station is not there
+(for example because you just turned on the exchange folder):
 
-1. Meld je in de VM af en weer aan, of herstart Windows in de VM.
-2. Lukt dat niet: open een opdrachtprompt in de VM en voer de regel uit de kaart
-   "Gedeelde mappen in de VM" van YorVM uit, voor "Uitwisselen". Die ziet er zo uit:
-   `net use * "http://10.0.2.2:<poort>/<token>/Uitwisselen" /persistent:yes`
+1. Sign out and back in inside the VM, or restart Windows in the VM.
+2. If that does not work: open a command prompt in the VM and run the line from
+   the card "Shared folders in the VM" of YorVM, for "Exchange". It looks like this:
+   `net use * "http://10.0.2.2:<port>/<token>/Exchange" /persistent:yes`
 
-## Valkuilen (gemeten)
+## Pitfalls (measured)
 
-- Zoek de map niet onder "Netwerk" in Verkenner. Daar verschijnt alleen
-  `10.0.2.2@poort` en een foutmelding "Geen toegang". De map is een
-  netwerkstation onder "Deze pc", of via de `net use`-regel hierboven.
-- Netwerkdetectie ("bestanden delen aan") hoef je in de VM niet aan te zetten.
-- De instelling aanpassen kan alleen met de VM uit. Een nieuwe map is pas
-  zichtbaar na opnieuw inloggen in de VM (zie hierboven).
-- Een leeg bestand slepen lukt, maar kopieert natuurlijk 0 bytes. Test met een
-  bestand met inhoud.
-- Mappen en bestanden die al bestaan worden niet overschreven; het nieuwe
-  bestand krijgt de naam `naam (2).txt`.
-- Snelkoppelingen (symlinks) worden niet gevolgd bij het slepen van een map.
-- Geen NAT-kaart (bijvoorbeeld alleen een YorNet): dan is de map niet bereikbaar;
-  de kaart zegt dat ook.
+- Do not look for the folder under "Network" in Explorer. There you only see
+  `10.0.2.2@port` and an error "No access". The folder is a network drive under
+  "This PC", or via the `net use` line above.
+- You do not need to turn on network discovery ("share files") in the VM.
+- The setting can only be changed with the VM off. A new folder only becomes
+  visible after signing in again in the VM (see above).
+- Dragging an empty file works, but of course copies 0 bytes. Test with a file
+  that has content.
+- Folders and files that already exist are not overwritten; the new file gets
+  the name `name (2).txt`.
+- Symbolic links are not followed when dragging a folder.
+- No NAT card (for example only a YorNet): then the folder cannot be reached;
+  the card says so too.
 
-## Bewijs (12 nov. 2026)
+## Proof (12 Nov. 2026)
 
-- Slepen van laptop naar VM: bestand stond in `uitwisselen` op de laptop.
-- In de VM geopend in Kladblok (`test1.txt`), daar tekst getypt en opgeslagen:
-  op de laptop stond dezelfde `test1.txt` met 2 bytes (andere richting).
-- In de VM `terug.txt` aangemaakt: stond direct in `uitwisselen` op de laptop.
+- Dragging from laptop to VM: the file appeared in `uitwisselen` on the laptop.
+- Opened in Notepad in the VM (`test1.txt`), typed text there and saved: on the
+  laptop the same `test1.txt` had 2 bytes (other direction).
+- Created `terug.txt` in the VM: it appeared straight away in `uitwisselen` on the laptop.

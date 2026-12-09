@@ -1,59 +1,59 @@
-# Beveiliging
+# Security
 
-## Een kwetsbaarheid melden
+## Reporting a vulnerability
 
-Meld beveiligingsproblemen **niet** in een openbaar issue. Gebruik in plaats daarvan
-**Security → Report a vulnerability** op GitHub (privé melden). Je krijgt binnen
-7 dagen een reactie.
+Do **not** report security problems in a public issue. Instead use
+**Security → Report a vulnerability** on GitHub (a private report). You will
+get a response within 7 days.
 
-## Hoe YorVM up-to-date en veilig blijft
+## How YorVM stays up to date and safe
 
-| Wat | Hoe |
+| What | How |
 |---|---|
-| Rust-bibliotheken | `cargo-deny` controleert elke dag op bekende kwetsbaarheden (RustSec), onveilige bronnen en licenties. Dependabot opent automatisch update-PR's. |
-| JavaScript (noVNC, Tauri CLI) | `npm audit` elke dag en bij elke build; Dependabot houdt `package.json` bij. noVNC wordt bij elke build uit npm gekopieerd, niet met de hand. |
-| GitHub Actions | Vastgepind op exacte commits (geen verschuivende tags); Dependabot werkt ze bij; `zizmor` controleert de workflows zelf. |
-| QEMU (meegeleverd in de installers) | Wordt bij elke build opnieuw opgehaald uit Homebrew (macOS) en Chocolatey (Windows), dus elke release bevat de nieuwste QEMU. Linux gebruikt de QEMU van de distributie (bijgewerkt door de pakketbeheerder). |
-| Bouwomgeving | GitHub-runners met de nieuwste images; het `GITHUB_TOKEN` krijgt standaard alleen leesrechten. |
+| Rust libraries | `cargo-deny` checks every day for known vulnerabilities (RustSec), unsafe sources and licenses. Dependabot opens update PRs automatically. |
+| JavaScript (noVNC, Tauri CLI) | `npm audit` every day and at every build; Dependabot keeps `package.json` up to date. noVNC is copied from npm at every build, not by hand. |
+| GitHub Actions | Pinned to exact commits (no shifting tags); Dependabot updates them; `zizmor` checks the workflows themselves. |
+| QEMU (bundled in the installers) | Fetched again at every build from Homebrew (macOS) and Chocolatey (Windows), so every release contains the latest QEMU. Linux uses the QEMU of the distribution (updated by the package manager). |
+| Build environment | GitHub runners with the latest images; the `GITHUB_TOKEN` only gets read rights by default. |
 
-## Bekende, geaccepteerde meldingen
+## Known, accepted warnings
 
-Zie `deny.toml`. Elke uitzondering staat erin met een reden. Op dit moment:
+See `deny.toml`. Every exception is listed there with a reason. At the moment:
 
-- `RUSTSEC-2024-0370` (proc-macro-error, niet meer onderhouden) en `RUSTSEC-2024-0429` (glib 0.18):
-  komen binnen via de GTK3-bindings die Tauri op Linux gebruikt. Geen kwetsbaarheid in YorVM's
-  gebruik; verdwijnen zodra Tauri overstapt op GTK4.
+- `RUSTSEC-2024-0370` (proc-macro-error, no longer maintained) and `RUSTSEC-2024-0429` (glib 0.18):
+  come in via the GTK3 bindings that Tauri uses on Linux. No vulnerability in how YorVM uses them;
+  they disappear once Tauri moves to GTK4.
 
-## Ontwerpkeuzes voor veiligheid in de app
+## Design choices for safety in the app
 
-- Het VM-scherm (VNC) luistert alleen op `127.0.0.1`, met een willekeurig wachtwoord per start.
-- QMP (beheer van QEMU) luistert alleen op `127.0.0.1`.
-- Port forwarding is standaard alleen lokaal; blootstellen aan het netwerk is een bewuste keuze per regel.
-- Snapshotnamen en paden worden gevalideerd voordat ze naar QEMU gaan.
-- Geen telemetrie, geen account, geen netwerkverkeer naar YorVM-servers.
+- The VM screen (VNC) only listens on `127.0.0.1`, with a random password per start.
+- QMP (management of QEMU) only listens on `127.0.0.1`.
+- Port forwarding is local only by default; exposing it to the network is a deliberate choice per rule.
+- Snapshot names and paths are validated before they go to QEMU.
+- No telemetry, no account, no network traffic to YorVM servers.
 
-## Golf 2: bewuste keuzes
+## Phase 2: deliberate choices
 
-- **Gedeelde mappen (WebDAV)** luisteren alleen op `127.0.0.1`. Elke URL begint met een geheim token van 128 bit per VM (`share-token` in de VM-map). Zonder token geeft de server niets terug. Alleen-lezen mappen weigeren elke schrijfopdracht. Uit de map breken (`../`) wordt geweigerd.
-- **YorNet-switches** luisteren alleen op `127.0.0.1`. Een ander programma op dezelfde pc zou zich kunnen aansluiten (zoals bij elke lokale dienst). Een virtueel netwerk is geen grens tegen software die al op je pc draait.
-- **Versleutelde VM's**: qcow2 met LUKS (AES-256-XTS, PBKDF2 met ~2 s rekentijd per poging). Het wachtwoord staat nooit in een configuratiebestand of op een opdrachtregel. Het gaat via een tijdelijk bestand (alleen leesbaar voor jou), dat gewist wordt zodra QEMU het gelezen heeft. Zolang de VM draait, staat het in het geheugen van YorVM, zodat een herstart in de VM werkt. De TPM-staat en de UEFI-variabelen zijn (nog) niet versleuteld.
-- **Automatische installatie**: Linux krijgt een SHA-512-crypt-hash, nooit het wachtwoord zelf. Windows vereist zijn eigen codering (base64, geen echte beveiliging). Alle installatiebestanden worden gewist bij de eerste start na de installatie.
-- **Updates** zijn ondertekend (minisign/ed25519). De app installeert alleen een update met een geldige handtekening van de YorVM-sleutel. De geheime sleutel staat nooit in de repository.
+- **Shared folders (WebDAV)** only listen on `127.0.0.1`. Every URL starts with a secret token of 128 bit per VM (`share-token` in the VM folder). Without the token the server returns nothing. Read-only folders refuse every write request. Breaking out of the folder (`../`) is refused.
+- **YorNet switches** only listen on `127.0.0.1`. Another program on the same PC could connect (as with any local service). A virtual network is not a boundary against software that already runs on your PC.
+- **Encrypted VMs**: qcow2 with LUKS (AES-256-XTS, PBKDF2 with ~2 s of computation per attempt). The password is never in a configuration file or on a command line. It goes via a temporary file (readable only by you), which is deleted as soon as QEMU has read it. While the VM runs, it is in YorVM's memory, so that a restart in the VM works. The TPM state and the UEFI variables are (still) not encrypted.
+- **Automatic installation**: Linux gets a SHA-512-crypt hash, never the password itself. Windows needs its own encoding (base64, not real security). All installation files are deleted at the first start after the installation.
+- **Updates** are signed (minisign/ed25519). The app only installs an update with a valid signature from the YorVM key. The secret key is never in the repository.
 
-## Automatische systeeminstelling
+## Automatic system setup
 
-- De Windows-installer draait als beheerder (installMode perMachine) en voert `core/scripts/windows-setup.ps1` uit: WHPX aanzetten met `dism`, en de TAP-driver van OpenVPN installeren. Die driver gaat alleen mee als de digitale handtekening van OpenVPN klopt (gecontroleerd in het bundelscript).
-- Linux (.deb/.rpm postinst of "Nu regelen" via pkexec): `core/scripts/linux-setup.sh`. Geeft de **ingelogde** gebruiker toegang tot `/dev/kvm` en USB-apparaten (systemd-logind `uaccess`), en staat qemu-bridge-helper toe voor alle bruggen (`allow all`). Dat is ruimer dan nodig voor één brug, maar nodig om zonder vragen te werken; op een gedeelde server kun je `/etc/qemu/bridge.conf` beperken.
-- macOS: socket_vmnet wordt naar `/Library/Application Support/YorVM` gekopieerd (alleen root kan het wijzigen) en draait als launchd-dienst per netwerkkaart; de socket is alleen bruikbaar voor de groep `staff`.
-- Scripts voor beheerdersrechten worden in een eigen tijdelijke map met willekeurige naam gezet en daarna gewist.
+- The Windows installer runs as administrator (installMode perMachine) and runs `core/scripts/windows-setup.ps1`: turns on WHPX with `dism`, and installs the TAP driver of OpenVPN. That driver is only included if the digital signature of OpenVPN is valid (checked in the bundle script).
+- Linux (.deb/.rpm postinst or "Set up now" via pkexec): `core/scripts/linux-setup.sh`. Gives the **logged-in** user access to `/dev/kvm` and USB devices (systemd-logind `uaccess`), and allows qemu-bridge-helper for all bridges (`allow all`). That is broader than needed for one bridge, but needed to work without questions; on a shared server you can restrict `/etc/qemu/bridge.conf`.
+- macOS: socket_vmnet is copied to `/Library/Application Support/YorVM` (only root can change it) and runs as a launchd service per network card; the socket is only usable for the group `staff`.
+- Scripts that need administrator rights are placed in their own temporary folder with a random name and deleted afterwards.
 
-## USB op Windows en hulpprogramma's in de VM
+## USB on Windows and helper tools in the VM
 
-- **UsbDk** (Red Hat/Daynix, Apache-2.0) wordt alleen meegebundeld als de digitale handtekening klopt. Het leent alleen apparaten uit die je zelf aanvinkt; bij uitvinken of stoppen van de VM sluit YorVM `usbredirect` en krijgt Windows het apparaat terug. `usbredirect` verbindt alleen met QEMU op `127.0.0.1`.
-- **virtio-win-cd**: rechtstreeks van fedorapeople.org (HTTPS), alleen bewaard als het een geldige cd is. Wordt alleen-lezen aan Windows-VM's gehangen.
-- **YorVM-station** (YORVMTOOLS) in Windows-VM's is alleen-lezen. Het bevat het script en de WebDAV-adressen (met token) van de gedeelde mappen van díe VM. In de guest registreert het script twee geplande taken: drivers (als SYSTEM, verdwijnt zodra de drivers erop staan) en gedeelde mappen (als gewone gebruiker, bij aanmelden). Log: `C:\ProgramData\YorVM\yorvm-guest.log`.
+- **UsbDk** (Red Hat/Daynix, Apache-2.0) is only bundled if its digital signature is valid. It only lends devices that you tick yourself; when you untick them or stop the VM, YorVM closes `usbredirect` and Windows gets the device back. `usbredirect` only connects to QEMU on `127.0.0.1`.
+- **virtio-win CD**: directly from fedorapeople.org (HTTPS), only kept if it is a valid CD. It is attached read-only to Windows VMs.
+- **YorVM station** (YORVMTOOLS) in Windows VMs is read-only. It contains the script and the WebDAV addresses (with token) of the shared folders of *that* VM. In the guest the script registers two scheduled tasks: drivers (as SYSTEM, disappears once the drivers are on it) and shared folders (as a normal user, at sign-in). Log: `C:\ProgramData\YorVM\yorvm-guest.log`.
 
-## Bridged via wifi (Linux) en USB-sticks (macOS)
+## Bridged over wifi (Linux) and USB sticks (macOS)
 
-- `yorvm-wifibridge` krijgt alleen `CAP_NET_RAW` (geen root), via `setcap` in de systeeminstelling. Het geïnstalleerde exemplaar staat in `/usr/local/libexec/yorvm/` (alleen root kan het wijzigen). Het verbindt alleen met een switch op `127.0.0.1` en geeft alleen IPv4 door.
-- macOS: voor een USB-stick in een VM koppelt YorVM de stick los en geeft het de gebruiker tijdelijk toegang tot dat ene schijfapparaat (`/dev/diskN`), na een wachtwoordvenster van macOS. Na uittrekken maakt macOS het apparaat opnieuw aan met de gewone rechten.
+- `yorvm-wifibridge` only gets `CAP_NET_RAW` (no root), via `setcap` in the system setting. The installed copy is in `/usr/local/libexec/yorvm/` (only root can change it). It only connects to a switch on `127.0.0.1` and only passes on IPv4.
+- macOS: for a USB stick in a VM, YorVM detaches the stick and temporarily gives the user access to that one disk device (`/dev/diskN`), after a macOS password window. After removal macOS creates the device again with the normal rights.
