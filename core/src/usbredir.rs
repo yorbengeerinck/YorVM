@@ -1,23 +1,23 @@
-//! USB-doorgifte op Windows zonder drivers te vervangen.
+//! USB passthrough on Windows without replacing drivers.
 //!
-//! QEMU's gewone `usb-host` gebruikt op Windows libusb met de WinUSB-backend:
-//! dan moet elk apparaat eerst (met Zadig) een andere driver krijgen, en is het
-//! daarna niet meer bruikbaar voor Windows zelf. Daarom gebruikt YorVM op
-//! Windows de methode van Red Hat (virt-viewer, spice-gtk):
+//! QEMU's normal `usb-host` uses libusb with the WinUSB backend on Windows:
+//! then every device first needs another driver (with Zadig), and it is then
+//! no longer usable for Windows itself. That is why YorVM uses on
+//! Windows the Red Hat method (virt-viewer, spice-gtk):
 //!
-//! - **UsbDk** (filterdriver van Red Hat, ondertekend) leent een apparaat
-//!   tijdelijk uit; daarna krijgt Windows het vanzelf terug. De installer zet
-//!   UsbDk stil mee.
-//! - **usbredirect** (usbredir-project) opent het apparaat via UsbDk en stuurt
-//!   het verkeer over een lokale TCP-verbinding naar QEMU (`usb-redir`).
-//!   usbredirect zet de UsbDk-backend op Windows zelf aan.
+//! - **UsbDk** (Red Hat filter driver, signed) lends a device
+//!   temporarily; afterwards Windows gets it back by itself. The installer
+//!   installs UsbDk silently along.
+//! - **usbredirect** (usbredir project) opens the device via UsbDk and sends
+//!   the traffic over a local TCP connection to QEMU (`usb-redir`).
+//!   usbredirect switches the UsbDk backend on by itself on Windows.
 //!
-//! Op Windows ARM64 bestaat UsbDk niet. Daar (en op x64 als UsbDk ontbreekt)
-//! leent **usbipd-win** het apparaat uit via USB/IP, en vertaalt YorVM dat
-//! zelf naar usbredir (zie [`crate::usbip`]). Voor QEMU is het hetzelfde
-//! `usb-redir`-apparaat.
+//! On Windows ARM64 UsbDk does not exist. There (and on x64 if UsbDk is missing)
+//! **usbipd-win** lends the device via USB/IP, and YorVM translates that
+//! itself to usbredir (see [`crate::usbip`]). For QEMU it is the same
+//! `usb-redir` device.
 //!
-//! Op Linux en macOS blijft `usb-host` (geen extra driver nodig).
+//! On Linux and macOS `usb-host` stays (no extra driver needed).
 
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
@@ -27,22 +27,22 @@ use crate::qemu::{background_cmd, QemuLocator};
 use crate::vm::{Arch, UsbDevice};
 use crate::Result;
 
-/// UsbDk geïnstalleerd? (Programmamap van de UsbDk Runtime Library)
+/// UsbDk installed? (Program folder of the UsbDk Runtime Library)
 pub fn usbdk_installed() -> bool {
     let pf = std::env::var_os("ProgramFiles").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
     pf.join("UsbDk Runtime Library").join("UsbDkController.exe").exists()
 }
 
-/// Hoe een apparaat aan QEMU's usb-redir geleend wordt.
+/// How a device is lent to QEMU's usb-redir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
     /// UsbDk + usbredirect (Windows x64).
     UsbDk,
-    /// usbipd-win + de eigen USB/IP-brug (Windows ARM64, of x64 zonder UsbDk).
+    /// usbipd-win + our own USB/IP bridge (Windows ARM64, or x64 without UsbDk).
     UsbIp,
 }
 
-/// Welke weg deze computer heeft (alleen Windows).
+/// Which route this computer has (Windows only).
 pub fn backend(loc: &QemuLocator, host: &HostInfo, arch: Arch) -> Option<Backend> {
     if host.os != HostOs::Windows || !crate::devices::supports_device(loc, arch, "usb-redir") {
         return None;
@@ -56,19 +56,19 @@ pub fn backend(loc: &QemuLocator, host: &HostInfo, arch: Arch) -> Option<Backend
     }
 }
 
-/// Kan deze computer USB via usbredir doorgeven?
+/// Can this computer pass on USB via usbredir?
 pub fn available(loc: &QemuLocator, host: &HostInfo, arch: Arch) -> bool {
     backend(loc, host, arch).is_some()
 }
 
-/// Een lopende uitlening (proces of eigen brug).
+/// A running loan (process or our own bridge).
 pub enum Redirector {
     Process(Child),
     Bridge(Box<crate::usbip::Bridge>),
 }
 
 impl Redirector {
-    /// Apparaat teruggeven aan de host.
+    /// Give the device back to the host.
     pub fn stop(&mut self) {
         match self {
             Redirector::Process(c) => {
@@ -86,12 +86,12 @@ impl Drop for Redirector {
     }
 }
 
-/// Id van de chardev in QEMU voor een apparaat.
+/// Id of the chardev in QEMU for a device.
 pub fn chardev_id(dev: &UsbDevice) -> String {
     format!("chr-{}", dev.qemu_id())
 }
 
-/// QEMU-argumenten: een luisterende socket + usb-redir-apparaat per USB-apparaat.
+/// QEMU arguments: a listening socket + usb-redir device per USB device.
 pub fn qemu_args(dev: &UsbDevice, port: u16, usb_bus: &str) -> [String; 4] {
     [
         "-chardev".into(),
@@ -101,7 +101,7 @@ pub fn qemu_args(dev: &UsbDevice, port: u16, usb_bus: &str) -> [String; 4] {
     ]
 }
 
-/// Argumenten voor QMP (live toevoegen terwijl de VM draait).
+/// Arguments for QMP (adding live while the VM runs).
 pub fn qmp_chardev_add(dev: &UsbDevice, port: u16) -> serde_json::Value {
     serde_json::json!({
         "id": chardev_id(dev),
@@ -116,7 +116,7 @@ pub fn qmp_device_add(dev: &UsbDevice) -> serde_json::Value {
     serde_json::json!({ "driver": "usb-redir", "chardev": chardev_id(dev), "id": dev.qemu_id(), "bus": "xhci.0" })
 }
 
-/// Leen een apparaat uit aan QEMU (dat op `port` luistert).
+/// Lend a device to QEMU (which listens on `port`).
 pub fn spawn(loc: &QemuLocator, dev: &UsbDevice, port: u16, backend: Backend) -> Result<Redirector> {
     match backend {
         Backend::UsbDk => spawn_usbredirect(loc, dev, port).map(Redirector::Process),
@@ -133,7 +133,7 @@ pub fn spawn(loc: &QemuLocator, dev: &UsbDevice, port: u16, backend: Backend) ->
     }
 }
 
-/// Start usbredirect voor één apparaat (verbindt met QEMU op `port`).
+/// Start usbredirect for one device (connects to QEMU on `port`).
 fn spawn_usbredirect(loc: &QemuLocator, dev: &UsbDevice, port: u16) -> Result<Child> {
     let bin = loc.find("usbredirect").ok_or_else(|| crate::Error::QemuNotFound("usbredirect".into()))?;
     let mut child = background_cmd(bin)
@@ -147,7 +147,7 @@ fn spawn_usbredirect(loc: &QemuLocator, dev: &UsbDevice, port: u16) -> Result<Ch
         .stderr(Stdio::piped())
         .spawn()?;
     crate::qemu::contain(&child);
-    // Uitvoer wegschrijven zodat de pipe nooit volloopt.
+    // Write the output away so the pipe never fills up.
     if let Some(mut e) = child.stderr.take() {
         std::thread::spawn(move || {
             let _ = std::io::copy(&mut e, &mut std::io::sink());

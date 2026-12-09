@@ -1,23 +1,23 @@
-//! USB-sticks en -schijven op macOS.
+//! USB sticks and disks on macOS.
 //!
-//! macOS neemt opslagapparaten zelf in gebruik; een gewoon programma (ook QEMU)
-//! mag die niet overnemen. VirtualBox en VMware lossen dat op met een eigen
-//! kernel-extensie. YorVM doet het zonder: het koppelt de stick los in macOS en
-//! geeft de **schijf** aan de VM als USB-stick. Voor de VM is dat hetzelfde
-//! (zelfde inhoud, schrijven werkt), en zodra je de stick terugneemt, koppelt
-//! macOS hem weer.
+//! macOS takes storage devices into use itself; an ordinary program (also QEMU)
+//! may not take them over. VirtualBox and VMware solve that with their own
+//! kernel extension. YorVM does it without one: it detaches the stick in macOS and
+//! gives the **disk** to the VM as a USB stick. For the VM that is the same
+//! (same content, writing works), and as soon as you take the stick back, it attaches
+//! macOS again.
 //!
-//! Daarvoor is één keer je wachtwoord nodig (macOS-venster): alleen dan mag
-//! YorVM de stick loskoppelen en de schijf voor jou openzetten. Andere
-//! USB-apparaten (muizen, seriële adapters, ...) gaan gewoon via `usb-host`.
+//! For that your password is needed once (macOS window): only then may
+//! YorVM detach the stick and open the disk for you. Other
+//! USB devices (mice, serial adapters, ...) simply go via `usb-host`.
 
 use std::path::PathBuf;
 
 use crate::vm::UsbDevice;
 use crate::{Error, Result};
 
-/// Zoek de schijf ("disk4") van een USB-apparaat in het IORegistry-overzicht
-/// van `ioreg -a -r -c IOUSBHostDevice -l` (plist).
+/// Find the disk ("disk4") of a USB device in the IORegistry overview
+/// of `ioreg -a -r -c IOUSBHostDevice -l` (plist).
 pub fn disk_from_ioreg(plist_xml: &[u8], vendor: u16, product: u16) -> Option<String> {
     let v: plist::Value = plist::from_bytes(plist_xml).ok()?;
     let devices = v.as_array()?;
@@ -41,7 +41,7 @@ fn find_whole_disk(v: &plist::Value) -> Option<String> {
     dict.get("IORegistryEntryChildren")?.as_array()?.iter().find_map(find_whole_disk)
 }
 
-/// Schijf van een USB-apparaat op deze Mac (alleen opslagapparaten).
+/// Disk of a USB device on this Mac (storage devices only).
 pub fn disk_for(dev: &UsbDevice) -> Option<String> {
     if !cfg!(target_os = "macos") {
         return None;
@@ -50,14 +50,14 @@ pub fn disk_for(dev: &UsbDevice) -> Option<String> {
     disk_from_ioreg(&out.stdout, dev.vendor_id, dev.product_id)
 }
 
-/// Rauw apparaatpad voor QEMU (snel, zonder cache van macOS).
+/// Raw device path for QEMU (fast, without the macOS cache).
 pub fn raw_path(disk: &str) -> PathBuf {
     PathBuf::from(format!("/dev/r{disk}"))
 }
 
-/// Script (als beheerder): stick loskoppelen in macOS en de schijf voor de
-/// gebruiker openzetten. Alleen tot de stick uitgetrokken wordt: macOS maakt
-/// het apparaat dan opnieuw aan, met de gewone rechten.
+/// Script (as administrator): detach the stick in macOS and open the disk for the
+/// user. Only until the stick is pulled out: macOS then creates
+/// the device again, with the normal rights.
 const PREPARE: &str = r#"#!/bin/sh
 set -eu
 disk="$1"; user="$2"
@@ -66,7 +66,7 @@ case "$disk" in disk[0-9]*) ;; *) echo "ongeldige schijf" >&2; exit 2 ;; esac
 /usr/sbin/chown "$user" "/dev/$disk" "/dev/r$disk"
 "#;
 
-/// Stick klaarmaken voor de VM (één macOS-venster voor je wachtwoord).
+/// Prepare the stick for the VM (one macOS window for your password).
 pub fn prepare(disk: &str) -> Result<()> {
     if !disk.starts_with("disk") || !disk[4..].chars().all(|c| c.is_ascii_digit()) {
         return Err(Error::Invalid(format!("ongeldige schijf {disk}")));
@@ -75,12 +75,12 @@ pub fn prepare(disk: &str) -> Result<()> {
     crate::hostsetup::run_script_elevated(crate::host::HostOs::MacOs, "yorvm-usbdisk.sh", PREPARE, &[disk.to_string(), user])
 }
 
-/// Stick teruggeven aan macOS (opnieuw koppelen; geen wachtwoord nodig).
+/// Give the stick back to macOS (attach again; no password needed).
 pub fn release(disk: &str) {
     let _ = crate::qemu::background_cmd("/usr/sbin/diskutil").args(["mountDisk", &format!("/dev/{disk}")]).status();
 }
 
-/// QEMU-argumenten: de schijf als USB-stick in de VM.
+/// QEMU arguments: the disk as a USB stick in the VM.
 pub fn qemu_args(dev: &UsbDevice, raw: &std::path::Path, usb_bus: &str) -> [String; 4] {
     let node = format!("disk-{}", dev.qemu_id());
     [
@@ -91,7 +91,7 @@ pub fn qemu_args(dev: &UsbDevice, raw: &std::path::Path, usb_bus: &str) -> [Stri
     ]
 }
 
-/// QMP: schijf live toevoegen (blockdev-add) en als USB-stick aankoppelen.
+/// QMP: add the disk live (blockdev-add) and attach it as a USB stick.
 pub fn qmp_blockdev_add(dev: &UsbDevice, raw: &std::path::Path) -> serde_json::Value {
     serde_json::json!({
         "driver": "raw", "node-name": format!("disk-{}", dev.qemu_id()),
@@ -110,8 +110,8 @@ pub fn qmp_device_add(dev: &UsbDevice) -> serde_json::Value {
 mod tests {
     use super::*;
 
-    /// Opgebouwd zoals `ioreg -a -r -c IOUSBHostDevice -l` op macOS 14/15:
-    /// USB-apparaat > interface > opslagdriver > ... > IOMedia met "BSD Name".
+    /// Built like `ioreg -a -r -c IOUSBHostDevice -l` on macOS 14/15:
+    /// USB device > interface > storage driver > ... > IOMedia with "BSD Name".
     const IOREG: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><array>
@@ -128,8 +128,8 @@ mod tests {
     #[test]
     fn finds_whole_disk_of_usb_stick_only() {
         assert_eq!(disk_from_ioreg(IOREG.as_bytes(), 0x0781, 0x5581).as_deref(), Some("disk4"));
-        assert_eq!(disk_from_ioreg(IOREG.as_bytes(), 0x046d, 0xc52b), None, "muis-ontvanger is geen schijf");
-        assert_eq!(disk_from_ioreg(b"geen plist", 1, 2), None);
+        assert_eq!(disk_from_ioreg(IOREG.as_bytes(), 0x046d, 0xc52b), None, "mouse receiver is not a disk");
+        assert_eq!(disk_from_ioreg(b"no plist", 1, 2), None);
     }
 
     #[test]

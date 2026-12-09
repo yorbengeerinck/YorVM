@@ -1,24 +1,24 @@
-//! PCI-doorgifte (VFIO): een echt PCI-apparaat van de host (b.v. een tweede
-//! grafische kaart, een netwerkkaart of een NVMe-schijf) rechtstreeks aan een VM
-//! geven. Kan alleen op een Linux-host met KVM en een ingeschakelde IOMMU.
+//! PCI passthrough (VFIO): a real PCI device of the host (e.g. a second
+//! graphics card, a network card or an NVMe disk) directly to a VM
+//! to hand over. Only possible on a Linux host with KVM and an enabled IOMMU.
 //!
-//! YorVM wijzigt zelf niets aan de drivers van de host: het apparaat moet al aan
-//! `vfio-pci` gekoppeld zijn. De app toont de commando's daarvoor.
+//! YorVM does not change the drivers of the host itself: the device must already be bound to
+//! `vfio-pci`. The app shows the commands for that.
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Een PCI-apparaat dat bij het starten aan de VM gegeven wordt.
+/// A PCI device that is given to the VM at start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PciDevice {
-    /// Adres op de host, b.v. "0000:01:00.0".
+    /// Address on the host, e.g. "0000:01:00.0".
     pub address: String,
     #[serde(default)]
     pub name: String,
 }
 
-/// Een PCI-apparaat zoals de host het ziet.
+/// A PCI device as the host sees it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct HostPciDevice {
     pub address: String,
@@ -28,15 +28,15 @@ pub struct HostPciDevice {
     pub name: String,
     pub driver: Option<String>,
     pub iommu_group: Option<u32>,
-    /// Andere apparaten in dezelfde IOMMU-groep (die moeten mee).
+    /// Other devices in the same IOMMU group (they must come along).
     pub group_members: Vec<String>,
-    /// Klaar om door te geven (gekoppeld aan vfio-pci, hele groep in orde).
+    /// Ready to hand over (bound to vfio-pci, whole group in order).
     pub ready: bool,
-    /// Waarom het (nog) niet kan, in gewone taal.
+    /// Why it cannot yet, in plain language.
     pub problem: Option<String>,
 }
 
-/// Geldig PCI-adres: domein:bus:apparaat.functie, hexadecimaal.
+/// Valid PCI address: domain:bus:device.function, hexadecimal.
 pub fn valid_address(a: &str) -> bool {
     let b = a.as_bytes();
     if b.len() != 12 || b[4] != b':' || b[7] != b':' || b[10] != b'.' {
@@ -75,25 +75,25 @@ fn class_name(class: u32) -> &'static str {
         0x0403 | 0x0401 => "Geluid",
         0x0200 => "Netwerkkaart",
         0x0280 => "Wifi",
-        0x0108 => "NVMe-schijf",
+        0x0108 => "NVMe disk",
         0x0106 => "SATA-controller",
         0x0c03 => "USB-controller",
         0x0604 => "PCI-brug",
-        _ => "PCI-apparaat",
+        _ => "PCI device",
     }
 }
 
-/// PCI-bruggen mogen in de groep blijven: die gaan niet mee naar de VM.
+/// PCI bridges may stay in the group: they do not go along to the VM.
 fn is_bridge(class: u32) -> bool {
     class >> 8 == 0x0604
 }
 
-/// Staat de IOMMU aan (zonder IOMMU-groepen kan VFIO niet)?
+/// Is the IOMMU on (without IOMMU groups VFIO cannot work)?
 pub fn iommu_enabled(root: &Path) -> bool {
     std::fs::read_dir(root.join("sys/kernel/iommu_groups")).is_ok_and(|mut d| d.next().is_some())
 }
 
-/// Alle PCI-apparaten van de host. `root` is "/" (of een testmap).
+/// All PCI devices of the host. `root` is "/" (or a test folder).
 pub fn scan(root: &Path) -> Vec<HostPciDevice> {
     let base = root.join("sys/bus/pci/devices");
     let Ok(entries) = std::fs::read_dir(&base) else { return Vec::new() };
@@ -129,19 +129,19 @@ pub fn scan(root: &Path) -> Vec<HostPciDevice> {
             let vendor = vendor_name(vendor_id);
             let name = format!("{}{}{}", class_name(class), if vendor.is_empty() { "" } else { " " }, vendor);
             let problem = if is_bridge(class) {
-                Some("Een PCI-brug kan niet doorgegeven worden.".to_string())
+                Some("A PCI bridge cannot be passed on.".to_string())
             } else if iommu_group.is_none() {
-                Some("Geen IOMMU-groep: zet IOMMU aan in het BIOS/UEFI (VT-d of AMD-Vi) en op de kernelregel (intel_iommu=on of amd_iommu=on).".to_string())
+                Some("No IOMMU group: turn on the IOMMU in the BIOS/UEFI (VT-d or AMD-Vi) and on the kernel command line (intel_iommu=on or amd_iommu=on).".to_string())
             } else if driver.as_deref() != Some("vfio-pci") {
                 Some(format!(
-                    "Gekoppeld aan {}, niet aan vfio-pci. Koppel het eerst om (zie hieronder).",
-                    driver.as_deref().unwrap_or("geen driver")
+                    "Bound to {}, not to vfio-pci. Unbind it first (see below).",
+                    driver.as_deref().unwrap_or("no driver")
                 ))
             } else {
                 group_members
                     .iter()
                     .find(|m| !is_bridge(class_of(m)) && driver_of(m).as_deref().is_some_and(|d| d != "vfio-pci"))
-                    .map(|m| format!("Apparaat {m} zit in dezelfde IOMMU-groep en is nog niet aan vfio-pci gekoppeld."))
+                    .map(|m| format!("Device {m} is in the same IOMMU group and is not yet bound to vfio-pci."))
             };
             HostPciDevice {
                 address: a.clone(),
@@ -159,12 +159,12 @@ pub fn scan(root: &Path) -> Vec<HostPciDevice> {
         .collect()
 }
 
-/// QEMU-argumenten voor een apparaat.
+/// QEMU arguments for a device.
 pub fn qemu_args(d: &PciDevice) -> Vec<String> {
     vec!["-device".into(), format!("vfio-pci,host={}", d.address)]
 }
 
-/// Commando's (als root) om een apparaat aan vfio-pci te koppelen.
+/// Commands (as root) to bind a device to vfio-pci.
 pub fn bind_commands(address: &str) -> String {
     format!(
         "sudo modprobe vfio-pci\n\
@@ -174,18 +174,18 @@ pub fn bind_commands(address: &str) -> String {
     )
 }
 
-/// Uitleg bij PCI-doorgifte.
+/// Explanation of PCI passthrough.
 pub const HELP: &str = "PCI-doorgifte geeft een echt apparaat (b.v. een tweede grafische kaart) rechtstreeks aan de VM. \
 Je computer kan het apparaat dan niet meer gebruiken zolang de VM draait. Geef nooit de grafische kaart door waarop je eigen scherm draait. \
 Nodig: Linux als host, KVM, IOMMU aan in het BIOS/UEFI en op de kernelregel, en het apparaat (met de hele IOMMU-groep) gekoppeld aan vfio-pci.";
 
-/// Controleer de gekozen apparaten vlak voor het starten.
+/// Check the chosen devices just before starting.
 pub fn check(root: &Path, wanted: &[PciDevice]) -> Result<(), String> {
     if wanted.is_empty() {
         return Ok(());
     }
     if !iommu_enabled(root) {
-        return Err("PCI-doorgifte: de IOMMU staat uit. Zet VT-d of AMD-Vi aan in het BIOS/UEFI en voeg intel_iommu=on of amd_iommu=on toe aan de kernelregel.".into());
+        return Err("PCI passthrough: the IOMMU is off. Turn on VT-d or AMD-Vi in the BIOS/UEFI and add intel_iommu=on or amd_iommu=on to the kernel command line.".into());
     }
     let host = scan(root);
     for w in wanted {
@@ -193,10 +193,10 @@ pub fn check(root: &Path, wanted: &[PciDevice]) -> Result<(), String> {
             return Err(format!("PCI-doorgifte: ongeldig adres {:?}", w.address));
         }
         match host.iter().find(|h| h.address == w.address) {
-            None => return Err(format!("PCI-doorgifte: apparaat {} bestaat niet op deze computer.", w.address)),
+            None => return Err(format!("PCI passthrough: device {} does not exist on this computer.", w.address)),
             Some(h) if !h.ready => {
                 return Err(format!(
-                    "PCI-doorgifte: {} ({}) is niet klaar. {}",
+                    "PCI passthrough: {} ({}) is not ready. {}",
                     h.address,
                     h.name,
                     h.problem.clone().unwrap_or_default()
@@ -208,7 +208,7 @@ pub fn check(root: &Path, wanted: &[PciDevice]) -> Result<(), String> {
     Ok(())
 }
 
-/// Wortel van het bestandssysteem voor `scan` en `check`.
+/// Root of the file system for `scan` and `check`.
 pub fn host_root() -> PathBuf {
     PathBuf::from("/")
 }
@@ -261,7 +261,7 @@ mod tests {
         let gpu = &all[0];
         assert_eq!(gpu.name, "Grafische kaart NVIDIA");
         assert_eq!(gpu.group_members, vec!["0000:01:00.1"]);
-        assert!(!gpu.ready, "audio in dezelfde groep is nog niet omgekoppeld");
+        assert!(!gpu.ready, "audio in the same group is not yet unbound");
         assert!(all[1].problem.as_deref().unwrap().contains("snd_hda_intel"));
         assert!(all[2].ready);
         assert!(iommu_enabled(&t));
