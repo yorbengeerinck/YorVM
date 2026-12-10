@@ -8,7 +8,7 @@ What it is called in YorVM, where it is and how you find it. Proven on 12 Novemb
 | Where | Name |
 |---|---|
 | Setting of the VM | "Drag and drop files: exchange folder", tab "Display & sound" |
-| Folder on the laptop | `exchange` (renamed from `exchange` by v0.1.1 VMs on first start), in the folder of the VM |
+| Folder on the laptop | `exchange` (renamed from `uitwisselen` by v0.1.1 VMs on first start), in the folder of the VM |
 | In the VM | shared folder "Exchange", as a network drive under "This PC" |
 | In the card of a running VM | "Shared folders in the VM", line "Exchange" |
 | In the code | `VmConfig.exchange`, module `exchange` (`core/src/exchange.rs`) |

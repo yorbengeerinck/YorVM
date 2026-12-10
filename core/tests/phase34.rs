@@ -104,7 +104,7 @@ fn in_app_two_screens_and_seamless_channel() {
 
     let mut q = Qmp::connect(r.info.qmp_port).unwrap();
     let vncs = q.execute("query-vnc-servers", None).unwrap().to_string();
-    assert!(vncs.contains("\"scherm2\""), "second VNC server is missing: {vncs}");
+    assert!(vncs.contains("\"screen2\""), "second VNC server is missing: {vncs}");
     let tree = q.hmp("info qtree").unwrap();
     assert!(tree.contains("max_outputs = 2"), "GPU has no 2 outputs");
     assert!(tree.contains("org.yorvm.seamless.0"), "seamless port is missing in the VM");
