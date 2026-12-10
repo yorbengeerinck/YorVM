@@ -52,6 +52,7 @@ Requirements: [Rust](https://rustup.rs), Node.js 20+, QEMU. For Windows 11 guest
 ```bash
 # Test YorVM
 cargo test -p yorvm-core
+# yorvm-tpm also needs libtpms (see docs/TPM-WINDOWS.md)
 
 # App in development mode
 cd app

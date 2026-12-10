@@ -10,7 +10,7 @@ Much of the updater is already built. What is missing is mainly the release side
 |---|---|---|
 | Tauri updater plugin | `app/src-tauri/Cargo.toml`, `main.rs` (line 1754) | present |
 | Public key | `app/src-tauri/tauri.conf.json`, `plugins.updater.pubkey` | filled in |
-| Endpoint | `tauri.conf.json`, `https://github.com/yorbengeerinck/YorVM-releases/releases/latest/download/latest.json` | filled in; the repo `YorVM-releases` exists (public, empty at the time) |
+| Endpoint | `tauri.conf.json`, `https://github.com/yorbengeerinck/YorVM/releases/latest/download/latest.json` | filled in; releases are published on the `YorVM` repo (see docs/UPDATES.md) |
 | Check at startup | `app/ui/app.js` `checkUpdate()` (line 2028) | present, silent on an error |
 | "Update now" notice | `index.html` (`update-banner`) | present |
 | Installing | `main.rs` `install_update()` | refuses while VMs are running, installs passively |

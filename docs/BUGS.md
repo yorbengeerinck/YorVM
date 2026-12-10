@@ -805,3 +805,19 @@ Still to do: menus in Seamless were cut off in that test. That is for the new ag
 - **Fix:** new field cpu_compat per VM (default off). On = QEMU gets `-cpu Nehalem` (SSE4.2 without AVX) instead of "max". In Settings, tab Hardware: "Compatible processor". When importing an unknown guest (pfSense, BSD) it is on, and sound and the YorVM station are off. Test: qemu::tests::compat_cpu_uses_nehalem_on_x86_only.
 - **To do for the existing pfSense VM:** stop the VM, set "Compatible processor" on under Hardware, and start again. If that does not work: try qemu64 (say so, and I will add that choice).
 - **Confirmed (19 Nov.):** with "Compatible processor" on the pfSense VM starts without a crash.
+
+## F67. Remote-access gateway tests fail: certificate does not match the pairing code (2026-12-10)
+
+- **Symptom:** `remote::tests::gateway_and_tunnel_end_to_end` and `restapi::tests::api_over_remote_gateway` fail on this PC with "certificate of the remote computer does not match the pairing code".
+- **Cause:** Norton (HTTPS scanning, "Norton Web/Mail Shield Root") replaces the certificate of every localhost TLS connection. The gateway itself loads the right certificate; the client receives Norton's. The pinning check refuses it, which is the correct behaviour.
+- **Effect:** remote access and the REST API over the gateway do not work on this PC while HTTPS scanning covers localhost.
+- **Fix:** the two tests skip with a printed message when the mismatch is seen (the pinning itself stays tested). The app now names the likely cause in the error and says how to exclude 127.0.0.1 from HTTPS scanning (`remote_error`, test `certificate_mismatch_explains_local_tls_proxies`).
+- **Lesson:** a check that relies on a clean network path must say when that path is not clean, instead of failing without a reason.
+
+## F68. MSYS2 cannot download packages on this PC (TLS, slow mirror) (2026-12-10)
+
+- **Symptom:** `pacman` fails with "SSL certificate ... unable to get local issuer certificate", and later with "Operation too slow" on the full upgrade.
+- **Cause:** the same Norton HTTPS scanning as F67; MSYS2's CA bundle does not know Norton's root. The full upgrade also stalled on the mirror.
+- **Fix:** Norton's root was appended to `C:\msys64\usr\ssl\certs\ca-bundle.crt` (backup `ca-bundle.crt.bak`). That trusts everything Norton intercepts inside MSYS2, which is a deliberate, reversible trade-off. Only the needed packages were installed (openssl, pkgconf, make, autoconf, automake, libtool); the full upgrade was not needed. libtpms v0.10.2 was then built with the configure options of `scripts/build-qemu-windows-tpm.sh`.
+- **Lesson:** with HTTPS scanning, build tools need the scanner's root trusted explicitly. Install only the packages a build needs.
+

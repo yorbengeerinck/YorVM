@@ -56,7 +56,8 @@ yorvm-tpm, for tests.
 | Save and restore a snapshot with memory | QMP `snapshot-save` / `snapshot-load` | state blobs back and forth, no errors |
 | VM start via the start code of YorVM | `cargo test -p yorvm-tpm` | TPM active, state in the VM folder, stops with QEMU |
 | libtpms 0.10.2 for Windows | cross-compilation (MinGW, OpenSSL 3.5.4) + Wine | MainInit, Startup, GetRandom, PCR_Read |
-| Patches apply | `git apply --check` on QEMU v11.1.3 and libtpms v0.10.2 | yes |
+| Patches apply | `git apply` on QEMU v11.1.3 (SHA256 checked) and libtpms v0.10.2 | yes, all four QEMU patches and the libtpms patch, 10 Dec. 2026 |
+| yorvm-tpm tests on Windows | libtpms built in MSYS2 UCRT64, `cargo test -p yorvm-tpm --target x86_64-pc-windows-gnu` | launch 1/1, qemu 3/3 passed, 10 Dec. 2026 |
 
 Still to be confirmed on a real Windows PC (x64 and ARM): the MSYS2 build itself and
 a Windows 11 installation with TPM. Use the **Self-test** in the app for that
