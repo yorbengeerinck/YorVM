@@ -112,7 +112,13 @@ jobs:
         # Met TPM: QEMU (met patch) + yorvm-tpm zelf bouwen, zie docs/TPM-WINDOWS.md.
         env:
           YORVM_QEMU_TPM: "1"
-        run: bash scripts/bundle-qemu-windows-arm.sh
+        run: |
+          # Start in the checkout explicitly and show where we are: a missing script
+          # gives exit code 127 without a message in this shell.
+          cd "$(cygpath -u "$GITHUB_WORKSPACE")"
+          pwd
+          ls scripts/bundle-qemu-windows-arm.sh
+          bash scripts/bundle-qemu-windows-arm.sh
 
       - name: QEMU meebundelen (macOS)
         if: startsWith(matrix.os, 'macos')

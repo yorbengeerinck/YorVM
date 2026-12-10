@@ -113,7 +113,13 @@ jobs:
       - name: QEMU meebundelen (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         shell: msys2 {0}
-        run: bash scripts/bundle-qemu-windows-arm.sh
+        run: |
+          # Start in the checkout explicitly and show where we are: a missing script
+          # gives exit code 127 without a message in this shell.
+          cd "$(cygpath -u "$GITHUB_WORKSPACE")"
+          pwd
+          ls scripts/bundle-qemu-windows-arm.sh
+          bash scripts/bundle-qemu-windows-arm.sh
 
       - name: QEMU meebundelen (macOS)
         if: startsWith(matrix.os, 'macos')
