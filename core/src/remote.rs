@@ -435,7 +435,22 @@ pub fn api_request(remote: &RemoteHost, method: &str, path: &str, body: &[u8]) -
         let json = serde_json::from_str(&body).unwrap_or(serde_json::Value::Null);
         Ok::<_, std::io::Error>((status, json))
     })
-    .map_err(|e| Error::Invalid(format!("remote computer {}: {e}", remote.name)))
+    .map_err(|e| remote_error(&remote.name, e))
+}
+
+/// Error for a failed connection to a remote computer. A certificate mismatch usually means a
+/// security program replaces the certificate (HTTPS scanning), so say that too.
+fn remote_error(name: &str, e: impl std::fmt::Display) -> Error {
+    let text = e.to_string();
+    if text.contains("does not match the pairing code") {
+        Error::Invalid(format!(
+            "remote computer {name}: {text}. If this is your own PC, a security program that scans HTTPS \
+             (for example Norton) may replace the certificate of localhost connections: exclude \
+             127.0.0.1 from HTTPS scanning, or pair with another computer."
+        ))
+    } else {
+        Error::Invalid(format!("remote computer {name}: {text}"))
+    }
 }
 
 fn dechunk(s: &str) -> String {
@@ -467,7 +482,7 @@ impl Tunnel {
         let cfg = client_config(&remote.fingerprint)?;
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         rt.block_on(connect_remote(remote, &target, cfg.clone()))
-            .map_err(|e| Error::Invalid(format!("remote computer {}: {e}", remote.name)))?;
+            .map_err(|e| remote_error(&remote.name, e))?;
         drop(rt);
         let std_listener = std::net::TcpListener::bind("127.0.0.1:0")?;
         std_listener.set_nonblocking(true)?;
@@ -558,6 +573,14 @@ mod tests {
     /// Real gateway and tunnel over TLS: data goes back and forth, a wrong
     /// token or a wrong fingerprint is refused, and a port that is not
     /// allowed is not reachable.
+    #[test]
+    fn certificate_mismatch_explains_local_tls_proxies() {
+        let e = remote_error("home", "certificate of the remote computer does not match the pairing code");
+        assert!(e.to_string().contains("Norton") && e.to_string().contains("127.0.0.1"), "{e}");
+        let other = remote_error("home", "connection refused");
+        assert!(!other.to_string().contains("Norton"), "{other}");
+    }
+
     #[test]
     fn gateway_and_tunnel_end_to_end() {
         // Lokale "API": echo-server.
