@@ -7,6 +7,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# setup-msys2 uses a strict PATH by default, so Windows tools need their full path.
+POWERSHELL="$(command -v powershell.exe || echo /c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe)"
 DEST="$ROOT/app/src-tauri/qemu"
 PREFIX=/clangarm64
 
@@ -70,7 +72,7 @@ echo "QEMU bundled in $DEST ($(du -sh "$DEST" | cut -f1))"
 DRV="$ROOT/app/src-tauri/drivers"
 mkdir -p "$DRV"
 curl -fsSL -o "$DRV/tap-windows.exe" https://build.openvpn.net/downloads/releases/tap-windows-9.24.2-I601-Win10.exe
-SIG="$(powershell.exe -NoProfile -Command "(Get-AuthenticodeSignature '$(cygpath -w "$DRV/tap-windows.exe")').Status")"
+SIG="$("$POWERSHELL" -NoProfile -Command "(Get-AuthenticodeSignature '$(cygpath -w "$DRV/tap-windows.exe")').Status")"
 case "$SIG" in
   Valid*) echo "TAP driver ready" ;;
   *) echo "::warning::TAP driver is not validly signed ($SIG); bridged networking must then be set up later through the app"; rm -f "$DRV/tap-windows.exe" ;;
@@ -85,7 +87,7 @@ curl -fsSL -o "$DRV/usbipd-win.msi" "https://github.com/dorssel/usbipd-win/relea
 if [ "$(sha256sum "$DRV/usbipd-win.msi" | cut -d' ' -f1)" != "$USBIPD_SHA" ]; then
   echo "::warning::checksum of usbipd-win does not match; USB on ARM64 must then be set up later"; rm -f "$DRV/usbipd-win.msi"
 else
-  SIG="$(powershell.exe -NoProfile -Command "(Get-AuthenticodeSignature '$(cygpath -w "$DRV/usbipd-win.msi")').Status")"
+  SIG="$("$POWERSHELL" -NoProfile -Command "(Get-AuthenticodeSignature '$(cygpath -w "$DRV/usbipd-win.msi")').Status")"
   case "$SIG" in
     Valid*) echo "usbipd-win ready" ;;
     *) echo "::warning::usbipd-win is not validly signed ($SIG)"; rm -f "$DRV/usbipd-win.msi" ;;
