@@ -821,3 +821,10 @@ Still to do: menus in Seamless were cut off in that test. That is for the new ag
 - **Fix:** Norton's root was appended to `C:\msys64\usr\ssl\certs\ca-bundle.crt` (backup `ca-bundle.crt.bak`). That trusts everything Norton intercepts inside MSYS2, which is a deliberate, reversible trade-off. Only the needed packages were installed (openssl, pkgconf, make, autoconf, automake, libtool); the full upgrade was not needed. libtpms v0.10.2 was then built with the configure options of `scripts/build-qemu-windows-tpm.sh`.
 - **Lesson:** with HTTPS scanning, build tools need the scanner's root trusted explicitly. Install only the packages a build needs.
 
+## F69. Windows ARM bundle fails: qemu-system-aarch64.exe misses libncursesw6.dll (CI, 2026-12-10)
+
+- **Symptom:** the CI step "Bundle QEMU (Windows ARM)" exits 1 with `qemu-system-aarch64.exe cannot find libraries` and lists `libncursesw6.dll => not found`, plus many `api-ms-win-*.dll => not found` lines.
+- **Cause:** (1) the package `mingw-w64-clang-aarch64-ncurses` was not installed in the CLANGARM64 environment, so the DLL was missing. (2) The `api-ms-win-*` entries are false positives: they are Windows API sets, which ldd never resolves but Windows always provides. The DLL check added in commit abe2887 therefore failed on every run.
+- **Fix:** the ncurses package is added to the `install:` list in `build.yml` and `release.yml`; the DLL check in `scripts/bundle-qemu-windows-arm.sh` ignores `api-ms-win-*` and `ext-ms-*`.
+- **Lesson:** a dependency check must separate "really missing" from "resolved by the OS". Test a filter against a real log before pushing.
+

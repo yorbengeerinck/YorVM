@@ -99,8 +99,9 @@ jobs:
         shell: pwsh
         run: ./scripts/bundle-qemu-windows.ps1
 
-      # Windows ARM: QEMU 11 uit MSYS2 (CLANGARM64), de enige build met WHPX op ARM.
-      - name: MSYS2 met QEMU (Windows ARM)
+      # Windows ARM: QEMU 11 from MSYS2 (CLANGARM64), the only build with WHPX on ARM.
+      # ncurses provides libncursesw6.dll, which qemu-system-aarch64.exe needs at runtime.
+      - name: MSYS2 with QEMU (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
@@ -109,6 +110,7 @@ jobs:
           install: >-
             mingw-w64-clang-aarch64-qemu
             mingw-w64-clang-aarch64-qemu-image-util
+            mingw-w64-clang-aarch64-ncurses
 
       - name: QEMU meebundelen (Windows ARM)
         if: matrix.os == 'windows-11-arm'

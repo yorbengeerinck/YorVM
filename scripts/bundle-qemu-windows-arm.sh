@@ -33,8 +33,9 @@ done
 cp -n "$PREFIX"/bin/*.dll "$DEST/"
 
 # Fail loudly if a program cannot find a library (a silent failure gave exit code 127 before).
+# api-ms-win-* and ext-ms-* are Windows API sets: ldd never finds them, Windows resolves them.
 for b in "${BINS[@]}"; do
-  MISSING="$(ldd "$PREFIX/bin/$b.exe" | grep "not found" || true)"
+  MISSING="$(ldd "$PREFIX/bin/$b.exe" | grep "not found" | grep -viE 'api-ms-win-|ext-ms-' || true)"
   if [ -n "$MISSING" ]; then
     echo "::error::$b.exe cannot find libraries:"
     echo "$MISSING"

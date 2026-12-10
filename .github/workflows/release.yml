@@ -105,8 +105,9 @@ jobs:
           install: >-
             mingw-w64-clang-aarch64-qemu
             mingw-w64-clang-aarch64-qemu-image-util
+            mingw-w64-clang-aarch64-ncurses
 
-      - name: QEMU meebundelen (Windows ARM)
+      - name: Bundle QEMU (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         shell: msys2 {0}
         # Met TPM: QEMU (met patch) + yorvm-tpm zelf bouwen, zie docs/TPM-WINDOWS.md.
