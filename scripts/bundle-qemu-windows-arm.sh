@@ -28,18 +28,29 @@ for b in "${BINS[@]}"; do
   cp "$PREFIX/bin/$b.exe" "$DEST/"
 done
 
-# All DLLs that QEMU depends on (only those from MSYS2, not the ones of Windows)
+# All DLLs of the MSYS2 environment, like the x64 bundle does. Only the DLLs that
+# ldd reports are not enough: QEMU also loads some libraries at runtime (not in ldd).
+cp -n "$PREFIX"/bin/*.dll "$DEST/"
+
+# Fail loudly if a program cannot find a library (a silent failure gave exit code 127 before).
 for b in "${BINS[@]}"; do
-  ldd "$PREFIX/bin/$b.exe" | awk '{print $3}' | grep -i "^$PREFIX/" || true
-done | sort -u | while read -r dll; do
-  cp -n "$dll" "$DEST/"
+  MISSING="$(ldd "$PREFIX/bin/$b.exe" | grep "not found" || true)"
+  if [ -n "$MISSING" ]; then
+    echo "::error::$b.exe cannot find libraries:"
+    echo "$MISSING"
+    exit 1
+  fi
 done
 
 # Firmware (edk2 for ARM and x86), keymaps, ROMs
 cp -R "$PREFIX/share/qemu/." "$DEST/share/"
 
 # Check: at least QEMU 11 (WHPX on ARM) and it runs without MSYS2 paths
-VERSION_LINE="$("$DEST/qemu-system-aarch64.exe" -L "$DEST/share" --version | head -1)"
+VERSION_LINE="$("$DEST/qemu-system-aarch64.exe" -L "$DEST/share" --version 2>&1 | head -1)" || true
+if [ -z "$VERSION_LINE" ]; then
+  echo "::error::qemu-system-aarch64.exe does not run (missing library or wrong build)" >&2
+  exit 1
+fi
 echo "$VERSION_LINE"
 MAJOR="$(echo "$VERSION_LINE" | sed -E 's/.*version ([0-9]+)\..*/\1/')"
 if [ "$MAJOR" -lt 11 ]; then
