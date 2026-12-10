@@ -118,8 +118,12 @@ jobs:
           # gives exit code 127 without a message in this shell.
           cd "$(cygpath -u "$GITHUB_WORKSPACE")"
           pwd
-          ls scripts/bundle-qemu-windows-arm.sh
-          bash scripts/bundle-qemu-windows-arm.sh
+          command -v bash
+          echo "PATH=$PATH"
+          rc=0
+          bash -x scripts/bundle-qemu-windows-arm.sh 2>&1 || rc=$?
+          echo "bundle script exit code: $rc"
+          exit $rc
 
       - name: QEMU meebundelen (macOS)
         if: startsWith(matrix.os, 'macos')
