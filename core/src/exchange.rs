@@ -136,7 +136,7 @@ mod tests {
         fs::create_dir_all(&src).unwrap();
         std::os::unix::fs::symlink(&secret, src.join("link")).unwrap();
         fs::write(src.join("ok.txt"), "ok").unwrap();
-        copy_in(&vm_dir, &[src.clone()]).unwrap();
+        copy_in(&vm_dir, std::slice::from_ref(&src)).unwrap();
         assert!(dir_for(&vm_dir).join("bron/ok.txt").is_file());
         assert!(!dir_for(&vm_dir).join("bron/link").exists());
         // Dragging the exchange folder itself does nothing.
