@@ -65,9 +65,11 @@ Key: **Yes** = works · **Yes, with a limit** = works, with a restriction (see n
    (x86 and ARM): TPM2_Startup, PCR measurements, saving and restoring a snapshot.
    libtpms for Windows is cross-compiled and tested under Wine. On 10 December 2026 libtpms
    v0.10.2 was built with MSYS2 UCRT64 and the `yorvm-tpm` tests (launch, qemu) pass on the
-   x86_64-pc-windows-gnu target. Still to be confirmed on real Windows hardware. As long as the release build is made without
-   `YORVM_QEMU_TPM=1`, Windows 11 installs via the workaround (TPM check skipped)
-   and the self-test reports that.
+   x86_64-pc-windows-gnu target. The release workflow sets `YORVM_QEMU_TPM=1` on both Windows
+   bundle steps, so release builds include TPM; that is not yet run in CI (next `v*` tag).
+   Still to be confirmed on real Windows hardware. Windows 11 installs without TPM only
+   in builds made without that setting, via the workaround (TPM check skipped), and the
+   self-test reports that.
    **Tested on 8 November 2026** on Windows 11 x64 (AMD Ryzen 7 7840HS,
    build 26300): Windows 11 25H2 installed in a VM with WHPX, `tpm.msc`
    shows TPM 2.0 ready for use. Windows ARM64 still to be tested on real

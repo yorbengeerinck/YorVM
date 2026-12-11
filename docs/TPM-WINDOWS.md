@@ -85,26 +85,12 @@ The bundle scripts do this themselves if `YORVM_QEMU_TPM=1` is set:
 Without `YORVM_QEMU_TPM=1` everything stays as it was (no TPM on Windows,
 Windows 11 installs via the workaround).
 
-### Still to do in the workflows (not changed without your approval)
+### In the workflows
 
-In `.github/workflows/release.yml` one `env` line on the two Windows steps suffices:
-
-```yaml
-      - name: Bundle QEMU (Windows x64)
-        if: matrix.os == 'windows-latest'
-        env:
-          YORVM_QEMU_TPM: "1"
-        run: ./scripts/bundle-qemu-windows.ps1
-
-      - name: Bundle QEMU (Windows ARM)
-        if: matrix.os == 'windows-11-arm'
-        shell: msys2 {0}
-        env:
-          YORVM_QEMU_TPM: "1"
-        run: bash scripts/bundle-qemu-windows-arm.sh
-```
-
-In `build.yml` (every push) preferably not: that makes every build an hour longer.
+`.github/workflows/release.yml` sets `YORVM_QEMU_TPM: "1"` on both Windows bundle steps
+(x64 and ARM64), so release builds include TPM. `build.yml` (every push) does not set it,
+because that would make every build about an hour longer. The TPM builds have not yet run
+in CI; that happens with the next `v*` tag.
 
 ## Licenses
 
