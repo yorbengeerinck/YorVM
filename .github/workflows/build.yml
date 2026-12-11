@@ -112,7 +112,7 @@ jobs:
           want ubuntu-22.04 "" none                                    # older glibc = more Linux distros
           want windows-11-arm "" win_arm                               # Snapdragon: native via WHPX (QEMU 11+)
           want ubuntu-22.04-arm "" none                                # Raspberry Pi 5, ARM servers: native via KVM
-          json="[$(IFS=,; echo "${items[*]}")]"
+          json="{\"include\":[$(IFS=,; echo "${items[*]}")]}"
           echo "Platforms to build: $json"
           echo "matrix=$json" >> "$GITHUB_OUTPUT"
           echo "count=${#items[@]}" >> "$GITHUB_OUTPUT"
