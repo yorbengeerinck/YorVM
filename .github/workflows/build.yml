@@ -4,10 +4,14 @@
 #   Linux   -> .deb + .AppImage + .rpm, voor x64 en ARM64
 # Official releases are NOT made here but in release.yml (without cache).
 #
-# Snelheid:
+# Speed:
 # - A pull request only runs the fast tests (test-core); the heavy
-#   builds for all platforms only run after the merge to main.
+#   builds only run after the merge to main.
 # - A push with only documentation (.md) skips the builds.
+# - The changes job looks at which files a push touched and builds only the
+#   platforms those files affect (see its comments for the rules). Shared
+#   code (core, app, tpm, patches, Cargo, workflows) rebuilds everything.
+#   A push that cannot be compared (new branch, manual run) builds everything.
 #
 # Beveiliging:
 # - Every action is pinned to an exact commit (SHA); Dependabot updates them.
@@ -55,26 +59,71 @@ jobs:
       - run: cargo test -p yorvm-core --locked
       - run: cargo clippy -p yorvm-core --all-targets --locked -- -D clippy::correctness -D clippy::suspicious
 
+  # Decides which platform builds this push needs. The matrix of the build job is
+  # generated here, so an unaffected platform does not even get a runner.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the push's "before" commit must be present to compare
+          persist-credentials: false
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          all=false; win_x64=false; win_arm=false; macos=false
+          # Rules: a file that is not listed below builds nothing (docs, test scripts, ...).
+          #   everything      : core, app, tpm, patches, firmware, Cargo, deny.toml, .github
+          #   win_x64         : scripts/bundle-qemu-windows.ps1
+          #   win_arm         : scripts/bundle-qemu-windows-arm.sh
+          #   win_x64 + win_arm: scripts/build-qemu-windows-tpm.sh (used by both)
+          #   macos           : scripts/bundle-qemu-macos.sh, scripts/qemu-entitlements.plist
+          # Linux has no script of its own, so it is only rebuilt by "everything".
+          if [ "$EVENT" != "push" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            all=true
+          else
+            while IFS= read -r f; do
+              case "$f" in
+                *.md) continue ;;
+                core/*|tpm/*|app/*|patches/*|firmware/*|.github/*|Cargo.toml|Cargo.lock|deny.toml|.gitattributes) all=true ;;
+                scripts/build-qemu-windows-tpm.sh) win_x64=true; win_arm=true ;;
+                scripts/bundle-qemu-windows.ps1) win_x64=true ;;
+                scripts/bundle-qemu-windows-arm.sh) win_arm=true ;;
+                scripts/bundle-qemu-macos.sh|scripts/qemu-entitlements.plist) macos=true ;;
+              esac
+            done < <(git diff --name-only "$BEFORE" "$SHA")
+          fi
+          items=()
+          want() { # $1 = os, $2 = args, $3 = name of the flag that selects it
+            if [ "$all" = true ] || [ "${!3}" = true ]; then
+              items+=("{\"os\":\"$1\",\"args\":\"$2\"}")
+            fi
+          }
+          want windows-latest "" win_x64
+          want macos-latest "--target aarch64-apple-darwin" macos      # Apple Silicon
+          want macos-15-intel "--target x86_64-apple-darwin" macos     # Intel (macos-13 retired Dec 2025)
+          want ubuntu-22.04 "" none                                    # older glibc = more Linux distros
+          want windows-11-arm "" win_arm                               # Snapdragon: native via WHPX (QEMU 11+)
+          want ubuntu-22.04-arm "" none                                # Raspberry Pi 5, ARM servers: native via KVM
+          json="[$(IFS=,; echo "${items[*]}")]"
+          echo "Platforms to build: $json"
+          echo "matrix=$json" >> "$GITHUB_OUTPUT"
+          echo "count=${#items[@]}" >> "$GITHUB_OUTPUT"
+
   build:
-    needs: test-core
-    # Heavy platform builds not on pull requests (see the top).
-    if: github.event_name != 'pull_request'
+    needs: [test-core, changes]
+    # Heavy platform builds not on pull requests (see the top), and only if something relevant changed.
+    if: github.event_name != 'pull_request' && needs.changes.outputs.count != '0'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            args: ""
-          - os: macos-latest          # Apple Silicon
-            args: "--target aarch64-apple-darwin"
-          - os: macos-15-intel        # Intel (macos-13 is sinds dec. 2025 uitgefaseerd)
-            args: "--target x86_64-apple-darwin"
-          - os: ubuntu-22.04          # older glibc = runs on more Linux distributions
-            args: ""
-          - os: windows-11-arm        # Snapdragon-laptops: native via WHPX (QEMU 11+)
-            args: ""
-          - os: ubuntu-22.04-arm      # Raspberry Pi 5, ARM-servers: native via KVM
-            args: ""
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
