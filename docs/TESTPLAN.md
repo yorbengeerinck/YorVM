@@ -109,6 +109,33 @@ And with **YorNet**: put two VMs on YorNet8. Can they ping each other?
 | New VM with "Encrypt" and a password; starting asks for the password | yes | |
 | Wrong password | refused, with a clear message | |
 
+## Step 9: Seamless mode (Windows VM)
+
+Seamless shows the windows of the VM as normal windows on your desktop. Install the
+YorVM drivers in the Windows VM first (run `Install YorVM drivers.cmd`, see the
+YorVM station in the VM), then restart the VM.
+
+| Check | Expected | Worked? |
+|---|---|---|
+| Open Notepad in the VM with seamless on | it appears as its own window on the desktop | |
+| Move the mouse from the VM window to the desktop and back | the mouse goes in and out without getting stuck | |
+| Type in the VM (Notepad) | the letters arrive | |
+| Tear off a window (drag it out of the VM screen) and open File > Open | the dialog and the menus work | |
+| Leave seamless on for 10 minutes and move the mouse | the mouse still works | |
+| The clock in the VM | the same as your PC | |
+
+## Step 10: Clean installation and drivers
+
+Do this on a computer where YorVM is not installed yet, or after uninstalling it.
+
+| Check | Expected | Worked? |
+|---|---|---|
+| Install YorVM from the installer | no errors, YorVM opens | |
+| Uninstall YorVM, then install it again | works again, no leftovers that block it | |
+| Bridged network in a VM | the TAP driver is installed (Settings > Network, bridged works) | |
+| USB on a Windows ARM laptop | the usbipd-win driver is installed and a USB stick can be passed through | |
+| Windows 11 VM with TPM | `tpm.msc` shows "TPM 2.0 is ready for use" (only for builds made with the TPM setting, see the release notes) | |
+
 ## Sending back
 
 Send on:
