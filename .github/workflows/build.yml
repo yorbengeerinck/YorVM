@@ -124,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
-    timeout-minutes: 60 # a hanging platform build fails instead of running for hours
+    timeout-minutes: 180 # a hanging platform build fails instead of running for hours; a cold Homebrew build takes over an hour
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
