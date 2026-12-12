@@ -125,6 +125,18 @@ jobs:
           echo "bundle script exit code: $rc"
           exit $rc
 
+      # Homebrew builds QEMU and its dependencies from source on Intel Macs (slow).
+      # Cache the downloads and the built packages between runs.
+      - name: Cache Homebrew (macOS)
+        if: startsWith(matrix.os, 'macos')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/Homebrew
+            /usr/local/Cellar
+            /opt/homebrew/Cellar
+          key: brew-${{ matrix.os }}-${{ hashFiles('scripts/bundle-qemu-macos.sh') }}
+
       - name: Bundle QEMU (macOS)
         if: startsWith(matrix.os, 'macos')
         env:

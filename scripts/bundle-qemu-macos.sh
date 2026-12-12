@@ -19,6 +19,8 @@ brew list dylibbundler >/dev/null 2>&1 || brew_install dylibbundler
 brew list swtpm >/dev/null 2>&1 || brew_install swtpm || echo "swtpm not available; Windows 11 then uses the setup bypass"
 # Bridged network: socket_vmnet is shipped in the app; YorVM starts the service itself.
 brew list socket_vmnet >/dev/null 2>&1 || brew_install socket_vmnet || echo "socket_vmnet not available; no bridged network then"
+# A restored Homebrew cache has the kegs but no links: link them again (no-op when linked).
+for f in qemu dylibbundler swtpm socket_vmnet; do brew link --overwrite "$f" >/dev/null 2>&1 || true; done
 
 PREFIX="$(brew --prefix)"
 rm -rf "$DEST"
