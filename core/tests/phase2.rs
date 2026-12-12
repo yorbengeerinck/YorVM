@@ -162,8 +162,9 @@ fn qemu_accepts_sound_arguments() {
         let vm = store.create(vm, &loc).unwrap();
         let mut o = yorvm_core::qemu::LaunchOptions::simple(yorvm_core::qemu::free_port().unwrap(), yorvm_core::qemu::Display::Headless);
         o.audio = Some("none".into());
-        // The host's best accelerator: TCG crashes on stock QEMU builds for Windows (BUGS.md F16).
-        o.accel = host.accelerators_for(vm.arch).into_iter().next();
+        // TCG: works on every host (KVM would need /dev/kvm rights, which CI does not have).
+        // The guest stays paused (-S below), so TCG never runs it.
+        o.accel = Some(yorvm_core::host::Accelerator::Tcg);
         o.data_dir = loc.data_dir();
         if vm.uses_uefi() {
             let fw = loc.uefi(vm.arch, false).expect("firmware");
