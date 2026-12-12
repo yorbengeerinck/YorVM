@@ -162,7 +162,8 @@ fn qemu_accepts_sound_arguments() {
         let vm = store.create(vm, &loc).unwrap();
         let mut o = yorvm_core::qemu::LaunchOptions::simple(yorvm_core::qemu::free_port().unwrap(), yorvm_core::qemu::Display::Headless);
         o.audio = Some("none".into());
-        o.accel = Some(yorvm_core::host::Accelerator::Tcg);
+        // The host's best accelerator: TCG crashes on stock QEMU builds for Windows (BUGS.md F16).
+        o.accel = host.accelerators_for(vm.arch).into_iter().next();
         o.data_dir = loc.data_dir();
         if vm.uses_uefi() {
             let fw = loc.uefi(vm.arch, false).expect("firmware");
@@ -170,7 +171,10 @@ fn qemu_accepts_sound_arguments() {
             std::fs::copy(&fw.vars_template, &vars).unwrap();
             o.firmware = Some((fw.code, vars));
         }
-        let args = yorvm_core::qemu::build_args(&vm, &store.disk_path(&vm.id), &host, &o);
+        let mut args = yorvm_core::qemu::build_args(&vm, &store.disk_path(&vm.id), &host, &o);
+        // Paused (-S): the test only checks that QEMU accepts the card. Running an ARM guest
+        // under TCG on a stock Windows QEMU crashes at once (BUGS.md F16).
+        args.push("-S".into());
         let log = store.vm_dir(&vm.id).join("q.log");
         let mut child = yorvm_core::qemu::spawn(&loc, vm.arch, &args, &log).unwrap();
         let start = Instant::now();
@@ -236,7 +240,7 @@ fn unattended_media_only_on_first_install_boot() {
     assert!(tools.join("yorvm-guest.ps1").is_file() && tools.join("shares.json").is_file());
     drop(q);
     stop(&mut r);
-    assert!(!store.get(&vm.id).unwrap().unattended_pending, "maar één keer");
+    assert!(!store.get(&vm.id).unwrap().unattended_pending, "only once");
 
     // Windows has meanwhile written to the disk (an empty disk would again
     // als installatiestart tellen).
