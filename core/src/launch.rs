@@ -383,7 +383,13 @@ pub fn start_with(
     for (i, accel) in candidates.iter().enumerate() {
         let mut o = opts.clone();
         o.accel = Some(*accel);
-        match attempt(store, loc, host, vm, o, mode, swtpm_bin.as_ref(), &dir) {
+        let run_once = || attempt(store, loc, host, vm, o.clone(), mode, swtpm_bin.as_ref(), &dir);
+        let mut result = run_once();
+        // A free port can be taken again before QEMU binds it: one retry picks a new SSH port.
+        if matches!(&result, Err(Error::Qemu(m)) if m.contains("Could not set up host forwarding rule")) {
+            result = run_once();
+        }
+        match result {
             Ok(mut run) => {
                 run.info.accel_fallback = i > 0;
                 run.info.accel_fallback_reason = fallback_reason.take();
