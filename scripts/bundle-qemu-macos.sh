@@ -43,7 +43,9 @@ fi
 
 # Bundle the Homebrew dylibs and rewrite the references to ../lib
 for b in "${BINS[@]}"; do
-  dylibbundler -cd -of -b -x "$DEST/bin/$b" -d "$DEST/lib" -p "@executable_path/../lib/" >/dev/null
+  # -s resolves @rpath libraries (capstone). "quit" answers the prompt for a missing library,
+  # which otherwise loops forever without a terminal.
+  echo quit | dylibbundler -cd -of -b -x "$DEST/bin/$b" -d "$DEST/lib" -p "@executable_path/../lib/" -s "$PREFIX/lib" >/dev/null
 done
 
 # Firmware (edk2), keymaps and ROMs
