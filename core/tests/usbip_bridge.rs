@@ -456,12 +456,14 @@ fn qemu_boots_from_usb_stick_through_usbip_bridge() {
         .arg("-chardev")
         .arg(format!("socket,id=st,host=127.0.0.1,port={redir_port},server=on,wait=on"))
         .args(["-device", "usb-redir,chardev=st,id=stick,bus=xhci.0,bootindex=0"])
+        // The redirected stick can attach after the firmware has scanned USB: reboot and look again.
+        .args(["-boot", "reboot-timeout=2000"])
         .arg("-serial")
         .arg(format!("file:{}", serial.display()))
         .spawn()
         .unwrap();
     let mut bridge = Bridge::start(&format!("127.0.0.1:{server}"), "1-1", &format!("127.0.0.1:{redir_port}"), BridgeOptions::default())
-        .expect("brug start");
+        .expect("bridge starts");
     let t0 = Instant::now();
     let mut out = String::new();
     while t0.elapsed() < Duration::from_secs(60) {
@@ -472,7 +474,7 @@ fn qemu_boots_from_usb_stick_through_usbip_bridge() {
         std::thread::sleep(Duration::from_millis(200));
     }
     let events = log.lock().unwrap().events.clone();
-    eprintln!("stick-verkeer: {events:?}, bulk={}", bridge.stats().bulks.load(std::sync::atomic::Ordering::Relaxed));
+    eprintln!("stick traffic: {events:?}, bulk={}", bridge.stats().bulks.load(std::sync::atomic::Ordering::Relaxed));
     bridge.stop();
     let _ = child.kill();
     let _ = child.wait();
