@@ -28,7 +28,7 @@ QEMU_SHA256=5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22
 echo "== Build tools"
 # -Sy: fresh package list (the MSYS2 on build machines is often outdated).
 pacman -Sy --needed --noconfirm \
-  base-devel git autoconf automake libtool patch \
+  base-devel git autoconf automake libtool patch flex bison \
   "$P-toolchain" "$P-pkgconf" "$P-openssl" "$P-libsystre" "$P-rust" "$P-python"
 
 echo "== libtpms $LIBTPMS_TAG (static)"
