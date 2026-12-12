@@ -1,7 +1,7 @@
 {
   "name": "yorvm",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.3.0",
   "scripts": {
     "tauri": "tauri",
     "icons": "tauri icon app-icon.png -o src-tauri/icons",

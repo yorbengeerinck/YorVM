@@ -1147,7 +1147,7 @@ fn apply_api(app: &tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn get_api(app: tauri::AppHandle) -> Result<ApiView, String> {
-    blocking(app, |s| api_view(s)).await
+    blocking(app, api_view).await
 }
 
 /// `enabled` switches the API on or off; `rotate` makes a new token.
@@ -1472,7 +1472,7 @@ fn apply_gateway(app: &tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn get_gateway(app: tauri::AppHandle) -> Result<GatewayView, String> {
-    blocking(app, |s| gateway_view(s)).await
+    blocking(app, gateway_view).await
 }
 
 /// Remote access on/off. Asks the REST API (same token). `rotate`

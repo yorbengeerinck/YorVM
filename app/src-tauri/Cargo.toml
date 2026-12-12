@@ -1,6 +1,6 @@
 [package]
 name = "yorvm"
-version = "0.1.1"
+version = "0.3.0"
 edition = "2021"
 description = "YorVM: gratis cross-platform virtuele machines"
 license = "LicenseRef-PolyForm-Strict-1.0.0"
