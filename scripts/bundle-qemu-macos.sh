@@ -12,11 +12,13 @@ DEST="$ROOT/app/src-tauri/qemu"
 ENT="$ROOT/scripts/qemu-entitlements.plist"
 IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 
-brew list qemu >/dev/null 2>&1 || brew install qemu
-brew list dylibbundler >/dev/null 2>&1 || brew install dylibbundler
-brew list swtpm >/dev/null 2>&1 || brew install swtpm || echo "swtpm not available; Windows 11 then uses the setup bypass"
+# Homebrew downloads sources from ftp.gnu.org when it builds a formula; that fails now and then.
+brew_install() { for i in 1 2 3; do brew install "$@" && return 0; echo "brew install $* failed (attempt $i), retrying"; sleep 20; done; return 1; }
+brew list qemu >/dev/null 2>&1 || brew_install qemu
+brew list dylibbundler >/dev/null 2>&1 || brew_install dylibbundler
+brew list swtpm >/dev/null 2>&1 || brew_install swtpm || echo "swtpm not available; Windows 11 then uses the setup bypass"
 # Bridged network: socket_vmnet is shipped in the app; YorVM starts the service itself.
-brew list socket_vmnet >/dev/null 2>&1 || brew install socket_vmnet || echo "socket_vmnet not available; no bridged network then"
+brew list socket_vmnet >/dev/null 2>&1 || brew_install socket_vmnet || echo "socket_vmnet not available; no bridged network then"
 
 PREFIX="$(brew --prefix)"
 rm -rf "$DEST"
