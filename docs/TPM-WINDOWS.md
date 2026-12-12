@@ -87,10 +87,22 @@ Windows 11 installs via the workaround).
 
 ### In the workflows
 
-`.github/workflows/release.yml` sets `YORVM_QEMU_TPM: "1"` on both Windows bundle steps
-(x64 and ARM64), so release builds include TPM. `build.yml` (every push) does not set it,
-because that would make every build about an hour longer. The TPM builds have not yet run
-in CI; that happens with the next `v*` tag.
+`.github/workflows/release.yml` sets `YORVM_QEMU_TPM: "1"` on the Windows x64 bundle step, so
+the x64 release includes TPM. `build.yml` (every push) does not set it, because that would
+make every build about an hour longer. The TPM build for x64 has not yet run in CI; that
+happens with the next `v*` tag.
+
+**Windows ARM64 without TPM (for now).** The ARM bundle step does not set `YORVM_QEMU_TPM`.
+Reason: the meson check `mingw setjmp and longjmp` fails for `windows-arm64` in the CLANGARM64
+environment of CI. The mingw CRT there (`libmingwex.a`) contains `__mingw_longjmp` but not
+`__mingw_setjmp`, while patch 0002 assumes mingw provides both for ARM. Fixing this needs its
+own setjmp/longjmp for ARM64 in patch 0002 and a change to the meson check. Not yet done, and
+it cannot be tested on the development PC (the CLANGARM64 binaries do not run on x64).
+
+**To test specifically:**
+- Windows ARM64 TPM: after the ARM64 setjmp/longjmp is written, build with `YORVM_QEMU_TPM=1` on
+  a Snapdragon PC and check that `tpm.msc` shows TPM 2.0 ready.
+- The x64 TPM build in the release workflow (first run on the next `v*` tag).
 
 ## Licenses
 

@@ -32,7 +32,7 @@ Key: **Yes** = works · **Yes, with a limit** = works, with a restriction (see n
 | Screen in the app, clipboard, automatic resolution | Yes | Yes | Yes | Yes | Yes | Yes |
 | Separate window | Yes, SDL | Built, SDL [1] | Yes, Cocoa | Yes, Cocoa | Yes, GTK | Yes, GTK |
 | Windows 11: UEFI + Secure Boot with Microsoft keys | Yes, with limit [8] | Yes, bundled | Yes, bundled | Yes, bundled | Yes, ovmf | Yes, ovmf |
-| Virtual TPM 2.0 | Yes, yorvm-tpm [2] | Built, yorvm-tpm [2] | Yes, swtpm | Yes, swtpm | Yes, swtpm | Yes, swtpm |
+| Virtual TPM 2.0 | Yes, yorvm-tpm [2] | Not yet (ARM64 setjmp missing, see TPM-WINDOWS.md) | Yes, swtpm | Yes, swtpm | Yes, swtpm | Yes, swtpm |
 | YorNet (own networks) | Yes | Yes | Yes | Yes | Yes | Yes |
 | Bridged network | Yes [3] | Built [4] | Yes | Yes | Yes, cable + wifi [5] | Yes, cable + wifi [5] |
 | USB passthrough | Yes, UsbDk | Built, usbipd-win [6] | Built [7] | Built [7] | Yes | Yes |
@@ -65,8 +65,9 @@ Key: **Yes** = works · **Yes, with a limit** = works, with a restriction (see n
    (x86 and ARM): TPM2_Startup, PCR measurements, saving and restoring a snapshot.
    libtpms for Windows is cross-compiled and tested under Wine. On 10 December 2026 libtpms
    v0.10.2 was built with MSYS2 UCRT64 and the `yorvm-tpm` tests (launch, qemu) pass on the
-   x86_64-pc-windows-gnu target. The release workflow sets `YORVM_QEMU_TPM=1` on both Windows
-   bundle steps, so release builds include TPM; that is not yet run in CI (next `v*` tag).
+   x86_64-pc-windows-gnu target. The release workflow sets `YORVM_QEMU_TPM=1` on the Windows x64
+   bundle step; that is not yet run in CI (next `v*` tag). Windows ARM64 has no TPM yet: its
+   setjmp/longjmp for ARM64 is missing (see [TPM-WINDOWS.md](TPM-WINDOWS.md)).
    Still to be confirmed on real Windows hardware. Windows 11 installs without TPM only
    in builds made without that setting, via the workaround (TPM check skipped), and the
    self-test reports that.

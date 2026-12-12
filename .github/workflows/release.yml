@@ -110,9 +110,8 @@ jobs:
       - name: Bundle QEMU (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         shell: msys2 {0}
-        # With TPM: build QEMU (with patch) and yorvm-tpm ourselves, see docs/TPM-WINDOWS.md.
-        env:
-          YORVM_QEMU_TPM: "1"
+        # No TPM yet on ARM: the mingw CRT of CLANGARM64 lacks __mingw_setjmp, so the meson
+        # check fails (see docs/TPM-WINDOWS.md). Windows ARM uses the MSYS2 package without TPM.
         run: |
           # Start in the checkout explicitly and show where we are: a missing script
           # gives exit code 127 without a message in this shell.
