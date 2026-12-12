@@ -1,8 +1,8 @@
 # Official release of YorVM. Starts only on a version tag (e.g. v0.2.0).
 # Builds for every platform: one codebase, a native installer per OS.
-#   Windows -> .msi + .exe (NSIS), voor x64 en ARM64
-#   macOS   -> .dmg (Apple Silicon en Intel apart)
-#   Linux   -> .deb + .AppImage + .rpm, voor x64 en ARM64
+#   Windows -> .msi + .exe (NSIS), for x64 and ARM64
+#   macOS   -> .dmg (Apple Silicon and Intel separately)
+#   Linux   -> .deb + .AppImage + .rpm, for x64 and ARM64
 # The installers first go into a draft release. Only when ALL builds
 # succeeded does the "publish" job publish it automatically, with the text from
 # .github/release-notes/<tag>.md if that exists. If one build fails, it stays
@@ -11,7 +11,7 @@
 # Deliberately WITHOUT cache: a cache can be filled by a pull request and so
 # smuggle tampered code into an official installer (cache poisoning).
 #
-# Beveiliging:
+# Security:
 # - Every action is pinned to an exact commit (SHA); Dependabot updates them.
 # - The GITHUB_TOKEN only gets read rights by default.
 
@@ -42,7 +42,7 @@ jobs:
       # OVMF + swtpm so that the Windows 11 tests (TPM, Secure Boot) really run too.
       # --no-install-recommends: ~100 instead of ~940 packages (no Ceph, PipeWire,
       # SDL, GTK...), and retry on a flaky mirror.
-      - name: QEMU installeren
+      - name: Install QEMU
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
@@ -62,7 +62,7 @@ jobs:
             args: ""
           - os: macos-latest          # Apple Silicon
             args: "--target aarch64-apple-darwin"
-          - os: macos-15-intel        # Intel (macos-13 is sinds dec. 2025 uitgefaseerd)
+          - os: macos-15-intel        # Intel (macos-13 was retired in Dec 2025)
             args: "--target x86_64-apple-darwin"
           - os: ubuntu-22.04          # older glibc = runs on more Linux distributions
             args: ""
@@ -81,22 +81,22 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Linux-afhankelijkheden
+      - name: Linux dependencies
         if: startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
-      - name: QEMU meebundelen (Windows x64)
+      - name: Bundle QEMU (Windows x64)
         if: matrix.os == 'windows-latest'
         shell: pwsh
-        # Met TPM: QEMU (met patch) + yorvm-tpm zelf bouwen, zie docs/TPM-WINDOWS.md.
+        # With TPM: build QEMU (with patch) and yorvm-tpm ourselves, see docs/TPM-WINDOWS.md.
         env:
           YORVM_QEMU_TPM: "1"
         run: ./scripts/bundle-qemu-windows.ps1
 
-      # Windows ARM: QEMU 11 uit MSYS2 (CLANGARM64), de enige build met WHPX op ARM.
-      - name: MSYS2 met QEMU (Windows ARM)
+      # Windows ARM: QEMU 11 from MSYS2 (CLANGARM64), the only build with WHPX on ARM.
+      - name: MSYS2 with QEMU (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
@@ -110,7 +110,7 @@ jobs:
       - name: Bundle QEMU (Windows ARM)
         if: matrix.os == 'windows-11-arm'
         shell: msys2 {0}
-        # Met TPM: QEMU (met patch) + yorvm-tpm zelf bouwen, zie docs/TPM-WINDOWS.md.
+        # With TPM: build QEMU (with patch) and yorvm-tpm ourselves, see docs/TPM-WINDOWS.md.
         env:
           YORVM_QEMU_TPM: "1"
         run: |
@@ -125,21 +125,21 @@ jobs:
           echo "bundle script exit code: $rc"
           exit $rc
 
-      - name: QEMU meebundelen (macOS)
+      - name: Bundle QEMU (macOS)
         if: startsWith(matrix.os, 'macos')
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: bash scripts/bundle-qemu-macos.sh
 
-      - name: npm ci + iconen
+      - name: npm ci + icons
         working-directory: app
         run: |
           npm ci --ignore-scripts
           npm audit --audit-level=moderate
           npm run icons
 
-      # Versienummer komt uit de tag (v0.1.1 -> 0.1.1); niets met de hand aanpassen.
-      - name: Versie uit tag
+      # The version comes from the tag (v0.1.1 -> 0.1.1); never edit it by hand.
+      - name: Version from tag
         shell: bash
         working-directory: app
         env:

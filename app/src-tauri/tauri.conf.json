@@ -62,7 +62,7 @@
     },
     "windows": {
       "wix": {
-        "language": "nl-NL"
+        "language": "en-US"
       }
     }
   },

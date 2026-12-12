@@ -1,5 +1,5 @@
 //! yorvm-tpm via the real start code of YorVM (launch::start): read the banner,
-//! QEMU-argumenten, TPM-staat in de VM-map. Zelfde weg als op Windows, maar
+//! QEMU arguments, TPM state in the VM folder. Same path as on Windows, but
 //! here via the Unix socket (the TCP path is in qemu.rs).
 
 use yorvm_core::host::HostInfo;
@@ -38,7 +38,7 @@ fn vm_starts_with_yorvm_tpm() {
     while !state.exists() && t0.elapsed() < std::time::Duration::from_secs(30) {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
-    assert!(state.exists(), "TPM-staat in de VM-map");
+    assert!(state.exists(), "TPM state in the VM folder");
     assert!(r.alive());
     if let Ok(mut q) = yorvm_core::qmp::Qmp::connect(r.info.qmp_port) {
         let _ = q.quit();

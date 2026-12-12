@@ -31,7 +31,7 @@ pub enum Screen {
     Black,
     /// Mostly blue: very likely a Windows error screen (BSOD).
     Blue,
-    /// Er staat beeld.
+    /// The screen shows an image.
     Active,
     /// No image to read.
     Unknown,

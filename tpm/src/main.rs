@@ -244,7 +244,7 @@ fn terminate() {
     }
 }
 
-// --- Datakanaal --------------------------------------------------------------
+// --- Data channel ------------------------------------------------------------
 
 /// Error answer of a TPM 2.0 (tag TPM_ST_NO_SESSIONS).
 fn failure_response(rc: u32) -> [u8; 10] {
@@ -304,10 +304,10 @@ fn serve_data(mut s: impl Read + Write) {
     }
 }
 
-// --- Controlekanaal ----------------------------------------------------------
+// --- Control channel ---------------------------------------------------------
 
-/// Reader of the control channel. On POSIX a CMD_SET_DATAFD can come with an
-/// bestandsdescriptor meekomen.
+/// Reader of the control channel. On POSIX a CMD_SET_DATAFD can come with a
+/// file descriptor.
 trait Ctrl: Read + Write {
     /// Read the 4 bytes of the command (with possibly an fd).
     fn read_cmd(&mut self) -> std::io::Result<(u32, Option<i32>)> {
