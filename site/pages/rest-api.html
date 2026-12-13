@@ -1,0 +1,30 @@
+<h1>REST API</h1>
+<p><span class="tested">Tested on real hardware</span> on Windows x64 (19 November 2026).</p>
+<p>Off by default. Turn it on under <strong>Preferences</strong>, which shows the address and token. It works while YorVM runs.</p>
+<ul>
+<li>Listens on <code>127.0.0.1</code> only, port 47890 by default.</li>
+<li>Every request needs <code>Authorization: Bearer &lt;token&gt;</code>.</li>
+<li>Requests with an <code>Origin</code> header or another <code>Host</code> are refused, so web pages cannot use it.</li>
+</ul>
+<h2 id="endpoints">Endpoints</h2>
+<div class="table">
+<table>
+<tr><th>Method and path</th><th>Does</th></tr>
+<tr><td><code>GET /v1/vms</code></td><td>List VMs</td></tr>
+<tr><td><code>GET /v1/vms/{id}</code></td><td>One VM</td></tr>
+<tr><td><code>POST /v1/vms/{id}/start</code></td><td>Start. Optional body <code>{"headless": true, "boot_iso": true}</code></td></tr>
+<tr><td><code>POST /v1/vms/{id}/stop</code></td><td>Ask the guest to shut down</td></tr>
+<tr><td><code>POST /v1/vms/{id}/force-stop</code></td><td>Stop at once</td></tr>
+<tr><td><code>POST /v1/vms/{id}/pause</code>, <code>resume</code>, <code>reset</code></td><td>Pause, resume, restart</td></tr>
+<tr><td><code>GET /v1/vms/{id}/snapshots</code></td><td>List snapshots</td></tr>
+<tr><td><code>POST /v1/vms/{id}/snapshots</code></td><td>Create, body <code>{"name": "x"}</code></td></tr>
+<tr><td><code>POST /v1/vms/{id}/snapshots/{name}/apply</code></td><td>Restore</td></tr>
+<tr><td><code>DELETE /v1/vms/{id}/snapshots/{name}</code></td><td>Delete</td></tr>
+<tr><td><code>GET /v1/vms/{id}/screen</code></td><td>VNC ports and password, used by remote access</td></tr>
+</table>
+</div>
+<p>Encrypted VMs cannot be started through the API.</p>
+<h2 id="example">Example (PowerShell)</h2>
+<pre><code>$h = @{ Authorization = "Bearer YOUR_TOKEN" }
+Invoke-RestMethod http://127.0.0.1:47890/v1/vms -Headers $h
+Invoke-RestMethod http://127.0.0.1:47890/v1/vms/ubuntu/start -Method Post -Headers $h</code></pre>

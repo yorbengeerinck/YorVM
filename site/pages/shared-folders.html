@@ -1,0 +1,27 @@
+<h1>Shared folders and drag and drop</h1>
+<p><span class="tested">Tested on real hardware</span> with a Windows 11 guest on a Windows x64 host (November 2026).</p>
+<h2 id="share">Share a folder</h2>
+<ol>
+<li>Shut the VM down.</li>
+<li>Open <strong>Settings</strong>, tab <strong>Shared folders</strong>, and click <strong>Add folder</strong>. Choose a name and the folder, and tick <strong>Read-only</strong> if the VM must not change it.</li>
+<li>Save and start the VM. The card "Shared folders in the VM" shows how to open it.</li>
+</ol>
+<div class="table">
+<table>
+<tr><th>Guest</th><th>Where it appears</th></tr>
+<tr><td>Windows with the YorVM drivers</td><td>A network drive under "This PC", mounted at every sign-in</td></tr>
+<tr><td>Linux, installed automatically by YorVM</td><td><code>/mnt/&lt;name&gt;</code></td></tr>
+<tr><td>Other guests</td><td>Connect to the address shown on the card</td></tr>
+</table>
+</div>
+<p>Folders are served over WebDAV, which needs a NAT network card in the VM. Linux guests on Linux and macOS hosts can also use virtio-9p.</p>
+<h2 id="exchange">Drag and drop: the exchange folder</h2>
+<ol>
+<li>With the VM off, open <strong>Settings</strong>, tab <strong>Display &amp; sound</strong>, and tick <strong>Drag and drop files: exchange folder</strong>.</li>
+<li>Start the VM and drag files or folders onto the YorVM window.</li>
+<li>In Windows, open "This PC" and then the drive "Exchange".</li>
+</ol>
+<p>Files are copied, not moved. Existing files are kept: a second one gets a number, such as <code>name (2).txt</code>. Files you save in the Exchange drive appear in the <code>exchange</code> folder of the VM on your computer.</p>
+<p class="note">Drive missing? Windows mounts shared folders at sign-in, so sign out and back in inside the VM. Look under "This PC", not under "Network".</p>
+<h2 id="safety">Who can reach the folders</h2>
+<p>The server only listens on your own computer and every address contains a long secret token per VM. Other computers on your network cannot reach it.</p>

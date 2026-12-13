@@ -1,0 +1,73 @@
+<h1>Install YorVM</h1>
+<p>Download the file for your computer from the <a href="https://github.com/yorbengeerinck/YorVM/releases/latest">latest release</a>. In the names below, <code>VERSION</code> stands for the version number.</p>
+<div class="table">
+<table>
+<tr><th>System</th><th>File</th></tr>
+<tr><td>Windows x64</td><td><code>YorVM_VERSION_x64-setup.exe</code></td></tr>
+<tr><td>Windows ARM64</td><td><code>YorVM_VERSION_arm64-setup.exe</code></td></tr>
+<tr><td>macOS, Apple Silicon</td><td><code>YorVM_VERSION_aarch64.dmg</code></td></tr>
+<tr><td>macOS, Intel</td><td><code>YorVM_VERSION_x64.dmg</code></td></tr>
+<tr><td>Debian, Ubuntu (x64 / ARM64)</td><td><code>YorVM_VERSION_amd64.deb</code> / <code>YorVM_VERSION_arm64.deb</code></td></tr>
+<tr><td>Fedora and other rpm systems</td><td><code>YorVM-VERSION-1.x86_64.rpm</code> / <code>YorVM-VERSION-1.aarch64.rpm</code></td></tr>
+<tr><td>Other Linux</td><td><code>YorVM_VERSION_amd64.AppImage</code> / <code>YorVM_VERSION_aarch64.AppImage</code></td></tr>
+</table>
+</div>
+<p>The other files in a release (<code>.sig</code>, <code>.app.tar.gz</code>, <code>latest.json</code>) are for <a href="updates.html">automatic updates</a>. You do not need them.</p>
+<p>Your processor's virtualisation support (Intel VT-x or AMD-V) must be turned on in the BIOS or UEFI settings, otherwise VMs are very slow.</p>
+
+<h2 id="windows">Windows</h2>
+<p>x64: <span class="tested">Tested on real hardware</span>. ARM64: <span class="built">Built, not tested</span>.</p>
+<p>QEMU is included. You do not install anything else yourself.</p>
+<ol>
+<li>Run the <code>setup.exe</code>. It installs for all users, so it asks for administrator rights.</li>
+<li>The installer is not code signed, so Windows may show a SmartScreen warning. Choose "More info" and then "Run anyway" if you trust the download.</li>
+<li>Restart the computer if the installer asks for it.</li>
+<li>Start YorVM. If it shows "Set up now", click it and allow the permission window.</li>
+</ol>
+<p>Besides the app, the installer does the following:</p>
+<ul>
+<li>Turns on the Windows Hypervisor Platform, which VMs need to run at full speed.</li>
+<li>Installs the TAP driver from OpenVPN, for bridged networking.</li>
+<li>Installs a tool for USB passthrough: UsbDk on x64, usbipd-win on ARM64 or where UsbDk does not install.</li>
+</ul>
+<p class="note">If VMs are still running when you install a new version or uninstall, the installer asks first. Continuing stops them as if the power failed, so shut them down yourself.</p>
+
+<h2 id="macos">macOS</h2>
+<p><span class="built">Built, not tested</span>. Nobody has tried these steps on a real Mac yet.</p>
+<p>QEMU is included. The app asks for macOS 12 or later, but the bundled QEMU has not been tried on older versions.</p>
+<ol>
+<li>Open the <code>.dmg</code> for your processor and drag YorVM to Applications.</li>
+<li>YorVM is not notarised by Apple, so macOS blocks it the first time. If you trust the download, open System Settings, then Privacy &amp; Security, and choose "Open Anyway".</li>
+</ol>
+
+<h2 id="linux">Linux</h2>
+<p><span class="built">Built, not tested</span>. The packages are built on Ubuntu 22.04. YorVM uses the QEMU of your distribution.</p>
+<h3 id="deb">Debian and Ubuntu</h3>
+<p>The package pulls in QEMU, the UEFI firmware and the software TPM.</p>
+<pre><code>sudo apt install ./YorVM_VERSION_amd64.deb</code></pre>
+<h3 id="rpm">Fedora and other rpm systems</h3>
+<p>The rpm package does not pull in QEMU. After installing, start YorVM and click "Set up now".</p>
+<pre><code>sudo dnf install ./YorVM-VERSION-1.x86_64.rpm</code></pre>
+<h3 id="appimage">AppImage</h3>
+<p>Make the file executable, start it and click "Set up now". It installs missing packages with <code>apt-get</code>, <code>dnf</code> or <code>pacman</code>. On other distributions, install QEMU yourself.</p>
+<pre><code>chmod +x YorVM_VERSION_amd64.AppImage
+./YorVM_VERSION_amd64.AppImage</code></pre>
+<h3 id="linux-changes">What the setup changes on your system</h3>
+<ul>
+<li>Gives the logged in user access to <code>/dev/kvm</code> and to USB devices, through a udev rule.</li>
+<li>Lets QEMU attach VMs to any network bridge: it sets the setuid bit on <code>qemu-bridge-helper</code> and adds <code>allow all</code> to <code>/etc/qemu/bridge.conf</code>. On a computer that others use too, you may want to restrict that file.</li>
+<li>Installs a small helper for bridged networking over Wi-Fi.</li>
+</ul>
+
+<h2 id="check">Check that it works</h2>
+<p>Open <strong>Self-test</strong> in the sidebar. It starts a test VM and reports what works on your computer and what does not.</p>
+
+<h2 id="files">Where your VMs are stored</h2>
+<div class="table">
+<table>
+<tr><th>System</th><th>Folder</th></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\YorVM\vms</code></td></tr>
+<tr><td>macOS</td><td><code>~/Library/Application Support/YorVM/vms</code></td></tr>
+<tr><td>Linux</td><td><code>~/.local/share/YorVM/vms</code></td></tr>
+</table>
+</div>

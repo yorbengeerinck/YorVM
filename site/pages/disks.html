@@ -1,0 +1,18 @@
+<h1>Import and export</h1>
+<h2 id="import">Import</h2>
+<p>See the <a href="import.html">import guide</a> for formats and steps.</p>
+<h2 id="export">Export</h2>
+<p><span class="built">Built, not tested</span>. With the VM off, click <strong>Export</strong> and choose a format.</p>
+<div class="table">
+<table>
+<tr><th>Format</th><th>For</th></tr>
+<tr><td>VMDK</td><td>VMware Workstation, Fusion, ESXi</td></tr>
+<tr><td>VDI</td><td>VirtualBox</td></tr>
+<tr><td>VHDX</td><td>Hyper-V</td></tr>
+<tr><td>VHD</td><td>Azure, older Hyper-V</td></tr>
+<tr><td>QCOW2</td><td>QEMU/KVM, Proxmox, UTM</td></tr>
+<tr><td>RAW</td><td>Raw disk image</td></tr>
+</table>
+</div>
+<p>Export writes the disk only, not the VM settings. Exporting a whole machine as OVA or OVF is <span class="missing">Not there</span>.</p>
+<p class="note">The exported copy of an encrypted VM is not encrypted.</p>

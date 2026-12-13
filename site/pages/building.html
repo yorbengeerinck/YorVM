@@ -1,0 +1,29 @@
+<h1>Build from source</h1>
+<p>Read the <a href="index.html#license">license</a> first: you may use the code for permitted purposes, but not modify or redistribute it.</p>
+<h2 id="need">Requirements</h2>
+<p>Rust (rustup.rs), Node.js 20 or later and QEMU. For Windows 11 guests, Linux also needs OVMF and swtpm, and macOS swtpm.</p>
+<pre><code># Linux (Debian, Ubuntu)
+sudo apt install qemu-system-x86 qemu-system-arm qemu-utils qemu-efi-aarch64 ovmf swtpm swtpm-tools libwebkit2gtk-4.1-dev librsvg2-dev
+# macOS
+brew install qemu swtpm
+# Windows
+winget install --id SoftwareFreedomConservancy.QEMU -e</code></pre>
+<h2 id="run">Build and test</h2>
+<pre><code>cargo test -p yorvm-core
+cd app
+npm install
+npm run icons
+npm run dev      # development
+npm run build    # installer for your platform</code></pre>
+<p>The release installers for Windows and macOS bundle QEMU with the scripts in <code>scripts/</code>. The software TPM for Windows has its own build, described in <a href="https://github.com/yorbengeerinck/YorVM/blob/main/docs/TPM-WINDOWS.md">TPM-WINDOWS.md</a>.</p>
+<h2 id="layout">Layout</h2>
+<div class="table">
+<table>
+<tr><th>Folder</th><th>Contents</th></tr>
+<tr><td><code>core/</code></td><td>All logic, in Rust</td></tr>
+<tr><td><code>app/src-tauri/</code></td><td>The desktop app (Tauri 2)</td></tr>
+<tr><td><code>app/ui/</code></td><td>The interface (HTML, CSS, JavaScript)</td></tr>
+<tr><td><code>tpm/</code></td><td>Software TPM for Windows</td></tr>
+<tr><td><code>site/</code></td><td>This documentation</td></tr>
+</table>
+</div>

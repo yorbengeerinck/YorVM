@@ -1,0 +1,9 @@
+<h1>Snapshots</h1>
+<p><span class="tested">Tested on real hardware</span> for creating, listing and deleting through the <a href="rest-api.html">REST API</a> (19 November 2026). Restoring and the tree view: <span class="built">Built, not tested</span>.</p>
+<p>A snapshot records the state of a VM so you can return to it. You can take one while the VM runs or while it is off.</p>
+<ul>
+<li>Type a name and click <strong>Create snapshot</strong>. Names use letters, digits, dot, dash and underscore, at most 64 characters.</li>
+<li>Restoring first saves the current state as a safety snapshot named <code>auto-</code> followed by a number.</li>
+<li>If you restore and then take a new snapshot, the tree gets a branch. The list shows where you are.</li>
+</ul>
+<p class="note">A snapshot lives inside the VM's disk file. It is not a backup: if you lose that file, you lose the snapshots too.</p>

@@ -1,0 +1,19 @@
+<h1>Display</h1>
+<h2 id="screen">The screen</h2>
+<p><span class="tested">Tested on real hardware</span> on Windows x64. The VM appears inside YorVM, or in its own window if you tick <strong>separate window</strong> before starting. There are buttons for full screen and Ctrl+Alt+Del.</p>
+<p>The in-app screen runs over VNC, only on your own computer, with a random password per start. Under Preferences you can pick an image profile (Fast, Balanced, Sharp) and a fixed frame rate. <strong>Measure</strong> shows the current frame rate and delay.</p>
+<p>It is not as smooth as a native display. In measurements with a Windows 11 guest, video reached about 25 frames per second on the Sharp profile.</p>
+<p>The screen resolution follows the window size when the guest has the virtio GPU driver.</p>
+<h2 id="screens">Several screens</h2>
+<p><span class="tested">Tested on real hardware</span> with a Linux guest: 2 screens, 2x2 and a separate window (19 November 2026). Extend, duplicate and off: <span class="built">Built, not tested</span>.</p>
+<p>Up to 4 screens, for Linux guests with the <a href="linux-vm.html">helper tools</a>. The Windows display driver in a VM knows only one screen.</p>
+<h2 id="tear">Tear off window</h2>
+<p>Puts one program window from the VM on your desktop as its own window. Close it to send it back.</p>
+<p>Windows guest: <span class="tested">Tested on real hardware</span> (16 November 2026). Linux guest on X11: <span class="built">Built, not tested</span>. Wayland and macOS guests: <span class="missing">Not there</span>.</p>
+<h2 id="seamless">Seamless</h2>
+<p>Shows all windows of the VM between your own windows, without the VM desktop. To turn it off, open YorVM from the taskbar and click <strong>Seamless off</strong>.</p>
+<p>Works only when the host is Windows. Windows guest: <span class="tested">Tested on real hardware</span> (16 November 2026). Linux guest on X11: <span class="built">Built, not tested</span>.</p>
+<h2 id="accel">3D acceleration</h2>
+<p><span class="missing">Not there</span>.</p>
+<h2 id="look">Appearance of the app</h2>
+<p>Light, dark or automatic theme, four accent colours, sidebar width and a compact view.</p>

@@ -1,0 +1,18 @@
+<h1>Automation</h1>
+<h2 id="unattended">Automatic installation</h2>
+<p><span class="built">Built, not tested</span>: a complete automatic installation has not been recorded as tested.</p>
+<p>Works for Windows 10 and 11 (x64 and ARM64), Ubuntu 22.04 or later and Debian. When creating a VM, open <strong>Automatic installation</strong>, fill in user name, password, computer name and region, and click <strong>Create</strong>. The first start from the ISO then runs without questions.</p>
+<ul>
+<li>Windows without a product key installs as Pro with Microsoft's general setup key. It is not activated.</li>
+<li>Debian can get a GNOME desktop with one tick.</li>
+<li>Linux gets an SSH server.</li>
+<li>The installation files that contain password data are deleted afterwards. For Windows that data is only encoded, not protected, until then.</li>
+</ul>
+<h2 id="api">REST API</h2>
+<p>Start, stop, pause and snapshot VMs from scripts. See the <a href="rest-api.html">reference</a>.</p>
+<h2 id="cli">Command line</h2>
+<p><code>yorvm-cli</code> is not in the installers; you <a href="cli.html">build it from source</a>.</p>
+<h2 id="remote">Another computer</h2>
+<p>See <a href="remote-access.html">remote access</a>.</p>
+<h2 id="selftest">Self-test</h2>
+<p><span class="built">Built, not tested</span>. Starts a small test VM and checks acceleration, TPM, networking, shared folders, encryption, sound and USB in about half a minute. The report lands on your desktop.</p>

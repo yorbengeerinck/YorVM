@@ -22,29 +22,29 @@ That applies the same way on every platform.
 
 ## Status
 
-Key: **Yes** = works · **Yes, with a limit** = works, with a restriction (see note) · **No** = missing (see plan) · **Built** = built, still to be confirmed on real hardware
+Key: **Yes** = confirmed on real hardware (so far only Windows x64) · **Yes, with a limit** = confirmed, with a restriction (see note) · **No** = missing (see plan) · **Built** = built, not yet confirmed on real hardware
 
 | Feature | Windows x64 | Windows ARM64 | macOS Apple Silicon | macOS Intel | Linux x64 | Linux ARM64 |
 |---|---|---|---|---|---|---|
-| Native acceleration | Yes, WHPX | Built, WHPX (QEMU 11) [1] | Yes, HVF | Yes, HVF | Yes, KVM | Yes, KVM |
-| Emulating other architectures | Yes | Yes | Yes | Yes | Yes | Yes |
-| QEMU bundled / automatic | Yes | Yes | Yes | Yes | Yes, package + "Set up now" | Yes, package + "Set up now" |
-| Screen in the app, clipboard, automatic resolution | Yes | Yes | Yes | Yes | Yes | Yes |
-| Separate window | Yes, SDL | Built, SDL [1] | Yes, Cocoa | Yes, Cocoa | Yes, GTK | Yes, GTK |
-| Windows 11: UEFI + Secure Boot with Microsoft keys | Yes, with limit [8] | Yes, bundled | Yes, bundled | Yes, bundled | Yes, ovmf | Yes, ovmf |
-| Virtual TPM 2.0 | Yes, yorvm-tpm [2] | Not yet (ARM64 setjmp missing, see TPM-WINDOWS.md) | Yes, swtpm | Yes, swtpm | Yes, swtpm | Yes, swtpm |
-| YorNet (own networks) | Yes | Yes | Yes | Yes | Yes | Yes |
-| Bridged network | Yes [3] | Built [4] | Yes | Yes | Yes, cable + wifi [5] | Yes, cable + wifi [5] |
-| USB passthrough | Yes, UsbDk | Built, usbipd-win [6] | Built [7] | Built [7] | Yes | Yes |
-| Shared folders (automatically mounted) | Yes, WebDAV | Yes, WebDAV | Yes, 9p + WebDAV | Yes, 9p + WebDAV | Yes, 9p + WebDAV | Yes, 9p + WebDAV |
-| Sound | Yes | Yes | Yes | Yes | Yes | Yes |
-| Encryption, snapshots (tree), cloning | Yes | Yes | Yes | Yes | Yes | Yes |
-| Import/export, disk check, CLI | Yes | Yes | Yes | Yes | Yes | Yes |
-| Automatic installation (Windows, Ubuntu, Debian) | Yes | Yes | Yes | Yes | Yes | Yes |
-| Drivers in Windows VMs automatically | Yes | Yes | Yes | Yes | Yes | Yes |
-| Setting up the system automatically | Yes, installer | Yes, installer | Yes, on use | Yes, on use | Yes, package + "Set up now" | Yes, package + "Set up now" |
-| Signed updates | Yes | Yes | Yes | Yes | Yes (.deb, .rpm, AppImage) | Yes |
-| Self-test (button in the app, report on the desktop) | Yes | Yes | Yes | Yes | Yes | Yes |
+| Native acceleration | Yes, WHPX | Built, WHPX (QEMU 11) [1] | Built, HVF | Built, HVF | Built, KVM | Built, KVM |
+| Emulating other architectures | Built | Built | Built | Built | Built | Built |
+| QEMU bundled / automatic | Yes | Built | Built | Built | Built, package + "Set up now" | Built, package + "Set up now" |
+| Screen in the app, clipboard, automatic resolution | Yes | Built | Built | Built | Built | Built |
+| Separate window | Yes, SDL | Built, SDL [1] | Built, Cocoa | Built, Cocoa | Built, GTK | Built, GTK |
+| Windows 11: UEFI + Secure Boot with Microsoft keys | Yes, with limit [8] | Built, bundled | Built, bundled | Built, bundled | Built, ovmf | Built, ovmf |
+| Virtual TPM 2.0 | Yes, yorvm-tpm [2] | Not yet (ARM64 setjmp missing, see TPM-WINDOWS.md) | Built, swtpm | Built, swtpm | Built, swtpm | Built, swtpm |
+| YorNet (own networks) | Built | Built | Built | Built | Built | Built |
+| Bridged network | Yes [3] | Built [4] | Built | Built | Built, cable + wifi [5] | Built, cable + wifi [5] |
+| USB passthrough | Yes, UsbDk | Built, usbipd-win [6] | Built [7] | Built [7] | Built | Built |
+| Shared folders (automatically mounted) | Yes, WebDAV | Built, WebDAV | Built, 9p + WebDAV | Built, 9p + WebDAV | Built, 9p + WebDAV | Built, 9p + WebDAV |
+| Sound | Yes | Built | Built | Built | Built | Built |
+| Encryption, snapshots (tree), cloning | Built | Built | Built | Built | Built | Built |
+| Import/export, disk check, CLI | Built (import: Yes) | Built | Built | Built | Built | Built |
+| Automatic installation (Windows, Ubuntu, Debian) | Built | Built | Built | Built | Built | Built |
+| Drivers in Windows VMs automatically | Yes | Built | Built | Built | Built | Built |
+| Setting up the system automatically | Yes, installer | Built, installer | Built, on use | Built, on use | Built, package + "Set up now" | Built, package + "Set up now" |
+| Signed updates | Built | Built | Built | Built | Built (.deb, .rpm, AppImage) | Built |
+| Self-test (button in the app, report on the desktop) | Built | Built | Built | Built | Built | Built |
 
 ### Notes and plans
 
@@ -66,9 +66,9 @@ Key: **Yes** = works · **Yes, with a limit** = works, with a restriction (see n
    libtpms for Windows is cross-compiled and tested under Wine. On 10 December 2026 libtpms
    v0.10.2 was built with MSYS2 UCRT64 and the `yorvm-tpm` tests (launch, qemu) pass on the
    x86_64-pc-windows-gnu target. The release workflow sets `YORVM_QEMU_TPM=1` on the Windows x64
-   bundle step; that is not yet run in CI (next `v*` tag). Windows ARM64 has no TPM yet: its
+   bundle step, so releases since v0.3.0 include it. Windows ARM64 has no TPM yet: its
    setjmp/longjmp for ARM64 is missing (see [TPM-WINDOWS.md](TPM-WINDOWS.md)).
-   Still to be confirmed on real Windows hardware. Windows 11 installs without TPM only
+   Windows 11 installs without TPM only
    in builds made without that setting, via the workaround (TPM check skipped), and the
    self-test reports that.
    **Tested on 8 November 2026** on Windows 11 x64 (AMD Ryzen 7 7840HS,

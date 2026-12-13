@@ -1,5 +1,5 @@
 # Builds YorVM for every platform: one codebase, a native installer per OS.
-#   Windows -> .msi + .exe (NSIS), for x64 and ARM64
+#   Windows -> .exe (NSIS), for x64 and ARM64
 #   macOS   -> .dmg (Apple Silicon and Intel separately)
 #   Linux   -> .deb + .AppImage + .rpm, for x64 and ARM64
 # Official releases are NOT made here but in release.yml (without cache).

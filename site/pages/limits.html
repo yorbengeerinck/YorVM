@@ -1,0 +1,29 @@
+<h1>Known limits</h1>
+<h2 id="labels">What the labels mean</h2>
+<ul>
+<li><span class="tested">Tested on real hardware</span>: someone tried it in the app on a Windows x64 computer, and the project records it.</li>
+<li><span class="built">Built, not tested</span>: it exists and may have automated tests, but no hands-on trial is recorded.</li>
+<li><span class="missing">Not there</span>: not built.</li>
+</ul>
+<p>The hands-on trials date from November 2026, were done on one computer, and used versions before 0.3.1.</p>
+<h2 id="platforms">Platforms</h2>
+<ul>
+<li>Only Windows x64 is verified on real hardware. Windows ARM64, macOS and Linux are built but not tested.</li>
+<li>Windows ARM64 has no virtual TPM.</li>
+<li>Windows x64 with hardware acceleration has no Secure Boot.</li>
+<li>The Windows and macOS installers are not code signed.</li>
+<li>Version 0.1.1 cannot update itself.</li>
+</ul>
+<h2 id="not-tried">Built but not tried by hand</h2>
+<p>Automatic installation, changing VM settings, cloning, export, disk check, encryption, restoring snapshots, YorNet, PCI passthrough, remote access, the self-test, installing an update from one version to the next, and seamless windows with a Linux guest.</p>
+<h2 id="missing">Not there</h2>
+<ul>
+<li>3D acceleration.</li>
+<li>More than one screen in Windows guests.</li>
+<li>Seamless windows on Wayland and for macOS guests.</li>
+<li>Full Seamless mode on macOS and Linux hosts (Tear off window remains).</li>
+<li>Export of a whole machine as OVA or OVF.</li>
+<li>Shared clipboard and automatic resolution in Windows ARM64 guests.</li>
+</ul>
+<h2 id="arch">Other processor architectures</h2>
+<p>A guest with another architecture than your computer is emulated and much slower. That is true on every platform.</p>

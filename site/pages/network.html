@@ -1,0 +1,36 @@
+<h1>Networking</h1>
+<p>A VM can have up to 8 network cards, each with a fixed MAC address. <a href="networking.html">How to set it up</a>.</p>
+<div class="table">
+<table>
+<tr><th>Connected to</th><th>VM reaches internet</th><th>Admin rights</th></tr>
+<tr><td>NAT (default)</td><td>Yes</td><td>No</td></tr>
+<tr><td>YorNet</td><td>Depends on the type</td><td>No</td></tr>
+<tr><td>Bridged</td><td>Yes, as a device on your network</td><td>Yes, for setup</td></tr>
+<tr><td>Off</td><td>No</td><td>No</td></tr>
+</table>
+</div>
+<h2 id="nat">NAT and port forwarding</h2>
+<p>NAT and forwarding to SSH: <span class="tested">Tested on real hardware</span> (19 November 2026). Port forwarding rules work on card 1 and only listen on your own computer unless you tick "Also from network".</p>
+<h2 id="yornet">YorNet: your own virtual networks</h2>
+<p><span class="built">Built, not tested</span> by hand; automated tests run real VMs on it.</p>
+<div class="table">
+<table>
+<tr><th>Type</th><th>VMs see each other</th><th>DHCP</th><th>Internet</th></tr>
+<tr><td>NAT</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Host-only</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+<tr><td>Segment</td><td>Yes</td><td>No</td><td>No</td></tr>
+</table>
+</div>
+<p>NAT and host-only networks can forward ports from your computer to a VM. You can also limit bandwidth and simulate packet loss. New networks get a subnet <code>10.77.N.0/24</code>.</p>
+<p>A YorNet is not a security boundary against programs that already run on your computer.</p>
+<h2 id="bridged">Bridged</h2>
+<div class="table">
+<table>
+<tr><th>Host</th><th>How</th><th>Status</th></tr>
+<tr><td>Windows x64</td><td>TAP adapter and network bridge, Windows 11 22H2 or later. Removed again when the last bridged VM stops.</td><td><span class="tested">Tested on real hardware</span> with one Wi-Fi card (Realtek RZ616)</td></tr>
+<tr><td>Windows ARM64</td><td>Same</td><td><span class="built">Built, not tested</span></td></tr>
+<tr><td>Linux</td><td>Linux bridge for cable; a MAC translation helper for Wi-Fi (IPv4 only, and your computer cannot reach the VM over that network)</td><td><span class="built">Built, not tested</span></td></tr>
+<tr><td>macOS</td><td>socket_vmnet service, asks for your password</td><td><span class="built">Built, not tested</span></td></tr>
+</table>
+</div>
+<p>Whether a Wi-Fi card can be bridged on Windows depends on its driver.</p>

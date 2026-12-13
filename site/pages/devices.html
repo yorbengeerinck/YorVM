@@ -1,0 +1,22 @@
+<h1>USB, PCI and sound</h1>
+<h2 id="usb">USB passthrough</h2>
+<p>Windows x64 host: <span class="tested">Tested on real hardware</span> by giving a USB stick to a running VM and taking it back (11 November 2026). Attaching at start and other hosts: <span class="built">Built, not tested</span>.</p>
+<ul>
+<li>While the VM runs: click <strong>USB</strong> above the screen and tick the device.</li>
+<li>At every start: tick it under <strong>Settings</strong>, tab <strong>USB</strong>.</li>
+</ul>
+<p>While a VM has a device, your own computer cannot use it. Do not hand over the keyboard or mouse you are using.</p>
+<div class="table">
+<table>
+<tr><th>Host</th><th>How it works</th></tr>
+<tr><td>Windows x64</td><td>UsbDk lends the device; no driver is replaced</td></tr>
+<tr><td>Windows ARM64</td><td>usbipd-win lends the device</td></tr>
+<tr><td>macOS</td><td>For USB storage, YorVM detaches the drive from macOS after asking your password</td></tr>
+<tr><td>Linux</td><td>Directly through QEMU</td></tr>
+</table>
+</div>
+<h2 id="pci">PCI passthrough</h2>
+<p><span class="built">Built, not tested</span>. Linux hosts only, with KVM and an enabled IOMMU. It gives a real PCI device, such as a second graphics card, to a VM.</p>
+<p>The <strong>PCI</strong> tab shows per device whether it is ready, its IOMMU group and the commands to bind it to <code>vfio-pci</code>. YorVM does not change host drivers itself.</p>
+<h2 id="sound">Sound</h2>
+<p>Speakers and microphone, turned on per VM under Display &amp; sound. Playback on Windows x64: <span class="tested">Tested on real hardware</span> (11 November 2026).</p>

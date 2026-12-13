@@ -1,0 +1,18 @@
+<h1>Control VMs from another computer</h1>
+<p><span class="built">Built, not tested</span> by hand between two computers. Automated tests cover the encryption and the token.</p>
+<h2 id="server">On the computer that runs the VMs</h2>
+<ol>
+<li>Open <strong>Preferences</strong> and tick <strong>Remote access on</strong>. The default port is 47891.</li>
+<li>Copy the pairing code. Anyone who has it can control your VMs, so only give it to yourself.</li>
+<li>Keep YorVM running.</li>
+</ol>
+<h2 id="client">On the other computer</h2>
+<ol>
+<li>Click <strong>Remote</strong> in the sidebar.</li>
+<li>Paste the pairing code, give it a name and click <strong>Pair</strong>.</li>
+</ol>
+<p>You can then start and stop VMs and see their screens.</p>
+<h2 id="internet">Over the internet</h2>
+<p>Open the port in your router, or better, use your own VPN. Everything goes through TLS, and the client only accepts the certificate named in the pairing code.</p>
+<p><strong>New certificate</strong> or a new API token makes all old pairing codes invalid.</p>
+<p class="note">"Certificate does not match the pairing code" can be caused by antivirus software that inspects encrypted traffic. Exclude 127.0.0.1 from its HTTPS scanning.</p>

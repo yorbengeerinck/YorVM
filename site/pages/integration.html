@@ -1,0 +1,11 @@
+<h1>Working with the guest</h1>
+<h2 id="clipboard">Shared clipboard</h2>
+<p><span class="tested">Tested on real hardware</span> with a Windows guest (16 November 2026). Text you copy in the VM and on your computer stays in step. The guest needs <code>spice-vdagent</code>; Windows gets it with the drivers, on Linux you <a href="linux-vm.html#install">install it</a>. The <strong>Clipboard</strong> button shows the text. Not available in Windows ARM64 guests.</p>
+<h2 id="folders">Shared folders and drag and drop</h2>
+<p>See the <a href="shared-folders.html">guide</a>.</p>
+<h2 id="drivers">Drivers for Windows guests</h2>
+<p><span class="tested">Tested on real hardware</span> (11 November 2026). YorVM downloads the virtio-win disc once and attaches it to Windows VMs, together with the YORVMTOOLS drive. See <a href="windows-11.html#steps">Windows 11</a>.</p>
+<h2 id="ssh">Terminal (SSH)</h2>
+<p><span class="tested">Tested on real hardware</span> on Windows x64 with a Linux guest (19 November 2026).</p>
+<p>For a running Linux VM, <strong>Terminal (SSH)</strong> asks for the user name, sets up forwarding to port 22 and opens a terminal on your computer. Your own keyboard and pasting work there, also without a desktop in the VM.</p>
+<p>The VM needs an SSH server and a NAT network card. On your computer, YorVM opens Windows Terminal, Terminal on macOS, or a terminal program on Linux.</p>

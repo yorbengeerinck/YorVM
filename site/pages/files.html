@@ -1,0 +1,36 @@
+<h1>Files and environment variables</h1>
+<h2 id="folder">Data folder</h2>
+<div class="table">
+<table>
+<tr><th>System</th><th>Folder</th></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\YorVM\vms</code></td></tr>
+<tr><td>macOS</td><td><code>~/Library/Application Support/YorVM/vms</code></td></tr>
+<tr><td>Linux</td><td><code>~/.local/share/YorVM/vms</code></td></tr>
+</table>
+</div>
+<p>Each VM has its own folder:</p>
+<div class="table">
+<table>
+<tr><th>Name</th><th>Contents</th></tr>
+<tr><td><code>vm.json</code></td><td>The settings</td></tr>
+<tr><td><code>disk.qcow2</code></td><td>The disk, including snapshots</td></tr>
+<tr><td><code>qemu.log</code></td><td>Log of QEMU</td></tr>
+<tr><td><code>efivars.fd</code></td><td>UEFI variables</td></tr>
+<tr><td><code>tpm/</code></td><td>TPM state</td></tr>
+<tr><td><code>exchange/</code></td><td>The exchange folder</td></tr>
+</table>
+</div>
+<p>Next to the VM folders are <code>.bases/</code> (shared disks of linked clones), <code>yornets.json</code>, <code>api.json</code> and <code>remote.json</code>. The last two contain secrets.</p>
+<p class="note">To back up a VM, shut it down and copy the whole data folder. A linked clone needs <code>.bases/</code> as well.</p>
+<h2 id="env">Environment variables</h2>
+<div class="table">
+<table>
+<tr><th>Variable</th><th>Effect</th></tr>
+<tr><td><code>YORVM_QEMU_DIR</code></td><td>Folder with the QEMU programs</td></tr>
+<tr><td><code>YORVM_HOME</code></td><td>Other data folder, for <code>yorvm-cli</code> only</td></tr>
+<tr><td><code>YORVM_PASSWORD</code></td><td>Password of an encrypted VM, for <code>yorvm-cli</code> only</td></tr>
+<tr><td><code>YORVM_TPM=yorvm</code></td><td>Force the built-in TPM, for troubleshooting</td></tr>
+<tr><td><code>YORVM_VNC_REFRESH</code></td><td>Force the screen refresh interval; <code>0</code> turns it off</td></tr>
+<tr><td><code>YORVM_WIFI_IFACES</code></td><td>Linux: treat these network cards as Wi-Fi (comma separated)</td></tr>
+</table>
+</div>

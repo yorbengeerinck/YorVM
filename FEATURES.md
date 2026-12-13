@@ -58,7 +58,7 @@ Status key: **Yes** = works and tested · **Built** = built, not yet tested on r
 | Sound | Yes | Yes | Built (HDA on x86, USB audio on ARM; backend chosen automatically per OS) |
 | 3D acceleration | Yes (limited) | Yes | Roadmap, phase 4; not built. Windows guests: only experimental, test-signed drivers; on a Windows host EGL/ANGLE is also missing in QEMU (see docs/IMAGE-WITHOUT-VNC.md) |
 | Several screens | Yes | Yes | Built: up to 4 per VM (Linux guests): next to each other (2) or in a square (3-4) in the app, or each in its own window; own VNC server per output of the virtio GPU. Per screen extend, duplicate or off (agent in the VM: xrandr on X11, gdctl on GNOME/Wayland). Windows guests: one screen, the viogpudo driver knows only one (MAX_VIEWS = 1) |
-| Seamless / Unity mode | Yes | Yes (Windows) | Yes (16 Nov. 2026, Windows guest): two modes: "Tear off window" (a program as its own window on your desktop, with its menus and dialogs) and "Seamless" (all VM windows between your own windows, like VirtualBox), also with several screens. Agent in the guest: Windows (via "Install YorVM drivers.cmd") and Linux with X11 (install-linux.sh); Linux still to be tested (4b, explanation in docs/LINUX-GUEST.md), Wayland and macOS guests not yet |
+| Seamless / Unity mode | Yes | Yes (Windows) | Yes (16 Nov. 2026, Windows guest): two modes: "Tear off window" (a program as its own window on your desktop, with its menus and dialogs) and "Seamless" (all VM windows between your own windows, like VirtualBox), also with several screens. Agent in the guest: Windows (via "Install YorVM drivers.cmd") and Linux with X11 (install-linux.sh); Linux still to be tested (4b, explanation in docs/LINUX-GUEST.md), Wayland and macOS guests not yet. Full "Seamless" works only on a Windows host; on macOS and Linux hosts use "Tear off window" |
 | Terminal to the VM | No | No | Built: "Terminal (SSH)" button for Linux VMs: sets up port forwarding to port 22 itself and opens a terminal on the host (Windows Terminal, Terminal on macOS, terminal on Linux). Pasting and your own keyboard work, also without a graphical desktop |
 | Encrypted VMs | Yes | Yes | Yes: qcow2 + LUKS (AES-256), password never stored |
 | Snapshot tree (branches) visually | Yes | Yes | Yes |
@@ -66,7 +66,7 @@ Status key: **Yes** = works and tested · **Built** = built, not yet tested on r
 | REST API / scripting | limited | Yes (Pro) | Built: local API on 127.0.0.1 with a token (start, stop, pause VMs; snapshots); off by default, turned on under Preferences |
 | Manage VMs remotely | No | limited (vSphere) | Built: own encrypted tunnel (TLS with a pinned certificate + token, one port): pairing code, start/stop VMs and their screens from another YorVM. Off by default; over the internet with an open port or your own VPN |
 | Automatic Windows/Linux installation (unattended) | Yes | Yes (Easy Install) | Built: Windows 10/11 (x64/ARM), Ubuntu, Debian |
-| Automatic updates | Yes | No (broken since Broadcom) | Built: planned for phase 4 (signed, Tauri updater; testable after a public release) |
+| Automatic updates | Yes | No (broken since Broadcom) | Built: signed releases with the Tauri updater; updating from one version to the next is not yet tested by hand |
 | PCI/GPU passthrough | No | No | Built: Linux host with KVM and IOMMU (VFIO): the PCI tab shows per device whether it is ready, the IOMMU group, and the commands to bind it to vfio-pci; check before starting. Not yet tested on real hardware |
 | Self-test of the computer (real test VM, report to forward) | No | No | Yes |
 
@@ -76,7 +76,7 @@ Status key: **Yes** = works and tested · **Built** = built, not yet tested on r
 
 **Phase 2 (built; the proof on real hardware is running, see [docs/TESTLIST-PHASE2.md](docs/TESTLIST-PHASE2.md)):** YorNet (own virtual networks + editor), several network cards, bridged network, USB passthrough, shared folders, sound, automatic screen resolution, encrypted VMs, snapshot tree, automatic installation.
 
-**Phase 4 (provisional, latest version of the app):** automatic updates via the Tauri updater. The signing is ready; testing is only possible with a public release with `latest.json`.
+**Phase 4 (provisional, latest version of the app):** automatic updates via the Tauri updater. CI signs the releases and publishes `latest.json`; updating from one version to the next is not yet tested by hand.
 
 **Phase 3:** REST API, drag and drop and themes with an adjustable layout are built (see the table); 3D acceleration and several screens follow with the smooth screen, because they need the same display path.
 

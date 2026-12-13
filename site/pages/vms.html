@@ -1,0 +1,32 @@
+<h1>Managing VMs</h1>
+<h2 id="templates">Types</h2>
+<div class="table">
+<table>
+<tr><th>Type</th><th>CPUs</th><th>Memory</th><th>Disk</th><th>Note</th></tr>
+<tr><td>Linux (x86_64)</td><td>2</td><td>4 GB</td><td>32 GB</td><td></td></tr>
+<tr><td>Linux (ARM64)</td><td>2</td><td>4 GB</td><td>32 GB</td><td>UEFI</td></tr>
+<tr><td>Windows 11 (x86_64)</td><td>4</td><td>8 GB</td><td>80 GB</td><td>UEFI, Secure Boot, TPM. See <a href="windows-11.html#tpm">limits</a></td></tr>
+<tr><td>Windows 11 (ARM64)</td><td>4</td><td>8 GB</td><td>80 GB</td><td>UEFI, TPM</td></tr>
+<tr><td>Windows 10 (x86_64)</td><td>4</td><td>4 GB</td><td>64 GB</td><td>Installs without extra drivers</td></tr>
+<tr><td>FreeBSD / OpenBSD (x86_64)</td><td>2</td><td>2 GB</td><td>20 GB</td><td></td></tr>
+<tr><td>RISC-V (experimental)</td><td>2</td><td>2 GB</td><td>16 GB</td><td>Always emulated</td></tr>
+</table>
+</div>
+<h2 id="settings">Changing settings</h2>
+<p><span class="built">Built, not tested</span>. With the VM off you can change nearly everything under <a href="settings.html">Settings</a>. A disk can be enlarged but not made smaller; enlarge the partition inside the VM afterwards.</p>
+<h2 id="run">Running a VM</h2>
+<p><strong>Start</strong>, <strong>Pause</strong>, <strong>Resume</strong>, <strong>Restart</strong>, <strong>Shut down</strong> (like the power button) and <strong>Force stop</strong> (like pulling the plug). When you quit YorVM it shuts the running VMs down first and waits for them.</p>
+<p>Quitting with running VMs: <span class="tested">Tested on real hardware</span> (19 November 2026).</p>
+<h2 id="clone">Cloning</h2>
+<p><span class="built">Built, not tested</span>. The VM must be off.</p>
+<ul>
+<li><strong>Full clone</strong>: an independent copy that takes as much space as the original.</li>
+<li><strong>Linked clone</strong>: ready quickly and takes almost no space. Original and clone share a read-only base disk, which YorVM removes when no VM uses it any more.</li>
+</ul>
+<h2 id="encryption">Encryption</h2>
+<p><span class="built">Built, not tested</span>. The disk is encrypted with LUKS (AES-256). Choose it when you create a VM, or later with the <strong>Encryption</strong> button. Delete the snapshots first; they cannot be converted.</p>
+<p class="note">YorVM never stores the password. If you lose it, the VM cannot be opened. The TPM state and UEFI variables are not encrypted.</p>
+<h2 id="check">Check disk</h2>
+<p><span class="built">Built, not tested</span>. Checks the qcow2 file and offers a repair. Export the disk first if you are unsure.</p>
+<h2 id="delete">Deleting</h2>
+<p><strong>Delete VM</strong> removes the VM and its disk permanently, after a confirmation.</p>

@@ -1,0 +1,20 @@
+<h1>Troubleshooting</h1>
+<p>Start with <strong>Self-test</strong> in the sidebar. It starts a test VM and writes a report to your desktop that you can send along with a bug report.</p>
+<h2 id="slow">The VM is very slow</h2>
+<p>YorVM is using emulation. It shows a warning with the reason.</p>
+<ul>
+<li>Turn on VT-x or AMD-V in the BIOS.</li>
+<li>Windows: click "Set up now" and restart the computer.</li>
+<li>Linux: check that <code>/dev/kvm</code> exists and click "Set up now".</li>
+<li>Check that the VM has the same architecture as your computer.</li>
+</ul>
+<h2 id="hang">The VM hangs or crashes at startup</h2>
+<p>On the Hardware tab, turn on <strong>Compatible processor</strong>. On Display &amp; sound, turn off <strong>Attach the YorVM station</strong>.</p>
+<h2 id="qemu">QEMU was not found</h2>
+<p>Install QEMU, or set the environment variable <code>YORVM_QEMU_DIR</code> to the folder with the QEMU programs.</p>
+<h2 id="sdl">"Failed loading SDL3 library" on Windows</h2>
+<p>This is version 0.3.0. Install 0.3.1 or later.</p>
+<h2 id="seamless">Seamless or Tear off window shows nothing</h2>
+<p>Windows guest: run <code>Check YorVM.cmd</code> from the YORVMTOOLS drive. Linux guest: use an X11 session, see <a href="linux-vm.html#desktop">which desktop</a>.</p>
+<h2 id="logs">Logs and reporting</h2>
+<p>Each VM has a <code>qemu.log</code> in <a href="files.html">its folder</a>. Report bugs in the <a href="https://github.com/yorbengeerinck/YorVM/issues">issue tracker</a>. Report security problems privately, see <a href="security.html#report">Security</a>.</p>

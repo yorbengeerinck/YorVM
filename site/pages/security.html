@@ -1,0 +1,20 @@
+<h1>Security</h1>
+<h2 id="report">Report a vulnerability</h2>
+<p>Do not open a public issue. On GitHub, use <a href="https://github.com/yorbengeerinck/YorVM/security">Security, then "Report a vulnerability"</a>. You will get a response within 7 days.</p>
+<h2 id="design">How the app protects you</h2>
+<ul>
+<li>The VM screen and the QEMU control channel only listen on your own computer. The screen has a random password per start.</li>
+<li>Port forwarding is local unless you allow the network per rule.</li>
+<li>Shared folders need a secret token per VM, and paths outside the shared folder are refused.</li>
+<li>The REST API and remote access are off by default.</li>
+<li>An update without a valid signature is not installed.</li>
+<li>No account and no telemetry.</li>
+</ul>
+<h2 id="limits">What it does not protect against</h2>
+<ul>
+<li>Programs that already run on your computer can connect to a YorNet.</li>
+<li>Disk encryption does not cover the TPM state or the UEFI variables.</li>
+<li>On Linux, the setup allows QEMU to use any network bridge. On a shared computer, restrict <code>/etc/qemu/bridge.conf</code>.</li>
+</ul>
+<h2 id="supply">Dependencies</h2>
+<p>A daily check runs <code>cargo-deny</code> and <code>npm audit</code>, Dependabot proposes updates, and GitHub Actions are pinned to exact commits. Details and accepted warnings are in <a href="https://github.com/yorbengeerinck/YorVM/blob/main/SECURITY.md">SECURITY.md</a>.</p>

@@ -1,0 +1,29 @@
+<h1>Windows 11</h1>
+<p>On a Windows x64 host: <span class="tested">Tested on real hardware</span> with Windows 11 25H2, installed by clicking through Setup (November 2026). <a href="automation.html#unattended">Automatic installation</a> and other hosts: <span class="built">Built, not tested</span>.</p>
+<h2 id="need">What you need</h2>
+<ul>
+<li>A Windows 11 ISO from microsoft.com/software-download/windows11. On an ARM computer, the ARM64 version.</li>
+<li>Your own Windows license to activate it.</li>
+<li>An internet connection. YorVM downloads the virtio-win driver disc once.</li>
+</ul>
+<h2 id="steps">Steps</h2>
+<ol>
+<li>Click <strong>New VM</strong> and choose "Windows 11 (x86_64)" or "Windows 11 (ARM64)". The x86_64 type starts with 4 CPUs, 8 GB of memory and an 80 GB disk.</li>
+<li>Pick the ISO and click <strong>Create</strong>.</li>
+<li>Click <strong>Start</strong> and go through Windows Setup.</li>
+<li>After your first sign-in, wait a few minutes. The drivers, clipboard agent and QEMU agent install by themselves.</li>
+</ol>
+<p>If the screen does not follow the window size after that, open the YORVMTOOLS drive in the VM and double-click <code>Install YorVM drivers.cmd</code>. The log is in <code>C:\ProgramData\YorVM\yorvm-guest.log</code>.</p>
+<h2 id="tpm">TPM and Secure Boot</h2>
+<p>Windows 11 expects a TPM 2.0 and Secure Boot. What the VM gets depends on your computer.</p>
+<div class="table">
+<table>
+<tr><th>Host</th><th>TPM 2.0</th><th>Secure Boot</th></tr>
+<tr><td>Windows x64</td><td>Yes, YorVM's own <code>yorvm-tpm</code></td><td>No with hardware acceleration: the VM starts with plain UEFI and the installation skips the check</td></tr>
+<tr><td>Windows ARM64</td><td><span class="missing">Not there</span>, the installation skips the check</td><td>No</td></tr>
+<tr><td>macOS, Linux</td><td>Yes, through swtpm</td><td>Yes, with Microsoft keys</td></tr>
+</table>
+</div>
+<p class="note">The TPM state is not encrypted, also when the VM disk is. If you turn on BitLocker inside the VM, its keys are in that TPM state.</p>
+<h2 id="arm">Windows 11 ARM64 guests</h2>
+<p>There is no SPICE agent for ARM64, so such a VM has no shared clipboard and no automatic resolution, on any host. Networking needs the virtio-win drivers for ARM64.</p>

@@ -1,0 +1,22 @@
+<h1>Set up networking</h1>
+<p>Change the network with the VM off, under <strong>Settings</strong>, tab <strong>Network</strong>. See <a href="network.html">Networking</a> for what each kind does.</p>
+<h2 id="ssh">Reach a service in the VM</h2>
+<p>With NAT, the VM can reach the internet but your computer cannot reach the VM. Add a port forwarding rule:</p>
+<ol>
+<li>Under "Port forwarding", click <strong>Add rule</strong>.</li>
+<li>Choose TCP, a host port such as 2222 and VM port 22.</li>
+<li>Save, start the VM, and connect with <code>ssh -p 2222 user@127.0.0.1</code>.</li>
+</ol>
+<p>Tick "Also from network" only if other computers must reach it too. For SSH alone, <a href="integration.html#ssh">Terminal (SSH)</a> sets this up itself.</p>
+<h2 id="lab">Let VMs talk to each other</h2>
+<ol>
+<li>Click <strong>Networks</strong> in the sidebar. YorNet1 (host-only) and YorNet8 (NAT) exist already.</li>
+<li>In each VM, connect a network card to the same YorNet.</li>
+<li>Start the VMs. The editor shows which VM has which IP address.</li>
+</ol>
+<h2 id="bridged">Put the VM on your own network</h2>
+<ol>
+<li>Set the card to <strong>Bridged</strong> and choose your cable or Wi-Fi card.</li>
+<li>Start the VM and allow the permission window.</li>
+</ol>
+<p>The VM then gets an address from your router. Your connection can drop for some seconds while the bridge is created.</p>

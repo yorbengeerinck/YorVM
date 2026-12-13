@@ -38,7 +38,7 @@ app/
   src-tauri/          desktop app (Tauri 2): a thin shell around yorvm-core
   ui/                 interface (HTML/CSS/JS, no bundler needed)
   app-icon.png        source logo → `npm run icons` makes all sizes
-.github/workflows/    CI: an installer per platform (.msi, .dmg, .deb/.AppImage)
+.github/workflows/    CI: an installer per platform (setup.exe, .dmg, .deb/.rpm/.AppImage)
 ```
 
 ## Getting started
@@ -78,11 +78,11 @@ cargo run -p yorvm-core --bin yorvm-cli -- snapshot ubuntu create clean
 ## Releases per platform
 
 - **Every push / pull request** (`build.yml`): tests + installers for all platforms, to download under *Actions → Artifacts*.
-- **Official release** (`release.yml`): push a version tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`. The version number of the app and the installers is taken from the tag automatically; you do not need to change anything by hand. The installers for Windows (`.msi`, `.exe`), macOS (Apple Silicon + Intel `.dmg`) and Linux (`.deb`, `.rpm`, `.AppImage`) end up in one draft release, which you publish after checking it.
+- **Official release** (`release.yml`): push a version tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`. The version number of the app and the installers is taken from the tag automatically; you do not need to change anything by hand. The installers for Windows (`setup.exe`), macOS (Apple Silicon + Intel `.dmg`) and Linux (`.deb`, `.rpm`, `.AppImage`) end up in one release. It stays a draft until every build has succeeded and is then published automatically.
 
 ## Every platform can do everything
 
-Every feature works on Windows, macOS and Linux, on x86_64 and ARM64. The full comparison, with the few limits that come from the OS or QEMU itself and the plan for each limit: **[docs/PARITY.md](docs/PARITY.md)**. Rules for new features: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+Every feature is built for Windows, macOS and Linux, on x86_64 and ARM64; only Windows x64 is confirmed on real hardware so far. The full comparison, with the few limits that come from the OS or QEMU itself and the plan for each limit: **[docs/PARITY.md](docs/PARITY.md)**. Rules for new features: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 ## Security and updates
 
@@ -118,19 +118,17 @@ Full overview, comparison with VirtualBox/VMware and roadmap: **[FEATURES.md](FE
 
 ## Tested vs. not yet tested
 
+The hands-on tests were done on one Windows 11 x64 computer in November 2026, with versions before 0.3.1. Details: [docs/TESTLIST-ALL.md](docs/TESTLIST-ALL.md) and [docs/TESTLIST-PHASE2.md](docs/TESTLIST-PHASE2.md).
+
 | Part | Status |
 |---|---|
-| Core, CLI, import/export, cloning, snapshots, disk check, port forwarding | tested with real QEMU 8.2 (60 automatic tests) |
-| YorNet: switch, router, DHCP between two real VMs | tested (iPXE requests an address via DHCP) |
-| Encrypted VMs, shared folders (WebDAV + 9p), USB/sound/network cards in QEMU | tested with real QEMU |
-| Automatic installation: files, ISO recognition, one-time USB stick | tested; a full Windows/Ubuntu installation not yet |
-| Interface phase 2 | tested in a browser with a simulated app (no errors); not yet in the real app |
-| USB with real devices, bridged on real hardware, sound through speakers, updater | **not yet tested** |
-| Full app flow (settings, import, cloning, live snapshot, screen, clipboard panel) | tested in the app (Linux/WebKitGTK) |
-| Windows 11: Secure Boot + swtpm, bypass without swtpm | tested up to the UEFI firmware |
-| Clipboard with a real guest (spice-vdagent) | **not yet tested**: the channel works, the guest side is not verified |
-| WHPX on Windows, HVF on macOS | **not yet tested**: needs real hardware |
-| Bundle scripts Windows/macOS, signing | **not yet tested**: running for the first time in CI |
+| Core: import/export, cloning, snapshots, disk check, port forwarding, encryption, YorNet | automatic tests with real QEMU |
+| WHPX, Windows 11 with TPM 2.0 and drivers, sound, USB stick, bridged Wi-Fi, shared folders | tested on real hardware |
+| Exchange folder, shared clipboard, Tear off window and Seamless (Windows guest) | tested on real hardware |
+| REST API, import of VMware and other existing machines, Terminal (SSH), several screens (Linux guest), appearance, closing with running VMs | tested on real hardware |
+| Automatic installation, cloning, export, disk check, encryption, remote access between two computers, updating from one version to the next | **not yet tested** by hand |
+| PCI passthrough | **not yet tested** |
+| Windows ARM64, macOS and Linux hosts | built, **not yet tested** on real hardware |
 
 ## License
 

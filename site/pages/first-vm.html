@@ -1,0 +1,31 @@
+<h1>Your first VM</h1>
+<p>This guide installs a Linux system from an ISO file. For Windows 11, see <a href="windows-11.html">Windows 11</a>.</p>
+<h2 id="before">Before you start</h2>
+<ul>
+<li>YorVM is <a href="install.html">installed</a>.</li>
+<li>You have an installation ISO for your system, for example from ubuntu.com/download.</li>
+<li>The ISO matches your processor: ARM64 on an ARM computer, x86_64 (amd64) on Intel or AMD. The other combination works only through slow <a href="index.html#how">emulation</a>.</li>
+</ul>
+<h2 id="create">Create the VM</h2>
+<ol>
+<li>Click <strong>New VM</strong>.</li>
+<li>Give it a name and choose a type, for example "Linux (x86_64)". The type fills in sensible values.</li>
+<li>Click <strong>Browse</strong> and pick the ISO.</li>
+<li>Adjust CPUs, memory and disk size if you want. The dialog says whether the VM will run at full speed.</li>
+<li>Leave the network on NAT.</li>
+<li>Click <strong>Create</strong>.</li>
+</ol>
+<p>For Ubuntu and Debian you can open <strong>Automatic installation</strong> first and fill in a user name and password. See <a href="automation.html#unattended">automatic installation</a>.</p>
+<h2 id="start">Start it</h2>
+<ol>
+<li>Click <strong>Start</strong>. Because the disk is still empty, YorVM starts from the ISO by itself.</li>
+<li>Click in the screen to give the keyboard and mouse to the VM.</li>
+<li>Follow the installer of your system.</li>
+</ol>
+<p>Later starts boot from the disk. To start from the ISO once more, for example for a recovery image, hold Shift while you click <strong>Start</strong>.</p>
+<h2 id="next">Next steps</h2>
+<ul>
+<li><a href="linux-vm.html">Install the YorVM helper tools</a> in a Linux VM.</li>
+<li><a href="snapshots.html">Take a snapshot</a> before you experiment.</li>
+<li><a href="shared-folders.html">Share a folder</a> with the VM.</li>
+</ul>

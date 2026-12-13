@@ -1,0 +1,20 @@
+<h1>Import a VM</h1>
+<p><span class="tested">Tested on real hardware</span> on Windows x64 with a VMware <code>.vmx</code> machine and with a pfSense and a Kali machine (19 November 2026). Other source formats have automated tests only.</p>
+<p>YorVM reads OVA and OVF, VirtualBox <code>.vbox</code>, VMware <code>.vmx</code> and loose disks (<code>.vdi</code>, <code>.vmdk</code>, <code>.vhd</code>, <code>.vhdx</code>, <code>.qcow2</code>, <code>.img</code>, <code>.raw</code>). It makes its own copy and never changes the original.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li>Shut the machine down completely in the old program.</li>
+<li>In YorVM, click <strong>Import</strong> and pick the file.</li>
+<li>Read "Does this VM fit in YorVM?". It lists firmware, disk controller, network card and more, each with a status.</li>
+<li>Give it a name and click <strong>Import</strong>.</li>
+</ol>
+<h2 id="test">Test start</h2>
+<p>By default YorVM then starts a throwaway copy for about a minute. If that fails, it shows a log and can propose a setting change (disk to SATA, network card to e1000, other firmware). You can undo those in Settings. Turn the test start off under Preferences.</p>
+<h2 id="drivers">First start</h2>
+<p>An imported VM starts on a SATA disk and an e1000 network card unless it already used virtio or NVMe, because practically every system knows those. Switch to virtio only after the drivers are installed in the VM.</p>
+<h2 id="trouble">If something is off</h2>
+<ul>
+<li>A guest that crashes at boot, such as pfSense or another FreeBSD: turn on <strong>Compatible processor</strong> on the Hardware tab.</li>
+<li>No network in a Linux guest that had a fixed IP address before: set it to DHCP.</li>
+<li>A file is refused: the format must match the extension, and a disk may only refer to files in its own folder. This protects your computer against a crafted disk image.</li>
+</ul>

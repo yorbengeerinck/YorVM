@@ -10,3 +10,6 @@ app/src-tauri/drivers/
 
 # Lokale tests en uitvoer (scripts, logs, patches om toe te passen)
 /diagnostics/
+
+# Built documentation site
+site/dist/

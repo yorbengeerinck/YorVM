@@ -1,6 +1,6 @@
 # Official release of YorVM. Starts only on a version tag (e.g. v0.2.0).
 # Builds for every platform: one codebase, a native installer per OS.
-#   Windows -> .msi + .exe (NSIS), for x64 and ARM64
+#   Windows -> .exe (NSIS), for x64 and ARM64
 #   macOS   -> .dmg (Apple Silicon and Intel separately)
 #   Linux   -> .deb + .AppImage + .rpm, for x64 and ARM64
 # The installers first go into a draft release. Only when ALL builds

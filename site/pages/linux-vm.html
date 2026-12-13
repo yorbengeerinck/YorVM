@@ -1,0 +1,26 @@
+<h1>Linux VM helper tools</h1>
+<p>Linux already contains the drivers YorVM uses. A few extras need the helper tools: seamless windows, <a href="display.html#screens">several screens</a> and the check script.</p>
+<p>Installing and checking them: <span class="tested">Tested on real hardware</span> with GNOME on Wayland (19 November 2026). Seamless on X11: <span class="built">Built, not tested</span>.</p>
+<h2 id="station">The YORVMTOOLS drive</h2>
+<p>Every VM gets a small read-only USB drive named <code>YORVMTOOLS</code> when it starts. Many desktops mount it under <code>/media/&lt;user&gt;/YORVMTOOLS/</code>. Otherwise:</p>
+<pre><code>sudo mkdir -p /mnt/yorvm
+sudo mount -o ro /dev/sda1 /mnt/yorvm</code></pre>
+<p>The device name can differ; <code>lsblk</code> shows which drive is about 500 MB.</p>
+<h2 id="install">Install</h2>
+<p>On Debian or Ubuntu:</p>
+<pre><code>sudo apt install spice-vdagent openssh-server x11-utils x11-xserver-utils
+sudo sh /media/$USER/YORVMTOOLS/install-linux.sh</code></pre>
+<p>Log out and in again. Check the result with:</p>
+<pre><code>sh /media/$USER/YORVMTOOLS/yorvm-check.sh</code></pre>
+<p><code>spice-vdagent</code> is for the clipboard and <code>openssh-server</code> for <a href="integration.html#ssh">Terminal (SSH)</a>. Automatically installed VMs already have them.</p>
+<h2 id="desktop">Which desktop</h2>
+<p>Seamless, Tear off window and screen layout need a graphical desktop. Ubuntu Server has none.</p>
+<div class="table">
+<table>
+<tr><th>Feature</th><th>X11</th><th>Wayland (GNOME)</th></tr>
+<tr><td>Screen layout</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Clipboard</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Tear off window and Seamless</td><td>Yes</td><td><span class="missing">Not there</span></td></tr>
+</table>
+</div>
+<p>Ubuntu 25.10 and newer no longer offer "Ubuntu on Xorg". For seamless windows, install Xfce (<code>sudo apt install xfce4</code>), restart, and choose "Xfce Session" behind the gear icon on the login screen.</p>

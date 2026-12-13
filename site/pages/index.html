@@ -1,0 +1,55 @@
+<h1>YorVM</h1>
+<p class="lead">A virtual machine manager for Windows, macOS and Linux, built on QEMU.</p>
+<p>YorVM creates and runs virtual machines. There is no account and no telemetry, and a VM's disk is an ordinary qcow2 file that other tools can read.</p>
+<p><a href="install.html">Install YorVM</a> or <a href="https://github.com/yorbengeerinck/YorVM/releases/latest">go to the latest release</a>.</p>
+
+<h2 id="status">What has been tested</h2>
+<p>Installers are published for six platforms. Only one of them is verified on real hardware.</p>
+<div class="table">
+<table>
+<tr><th>Your computer</th><th>Status of version 0.3.1</th></tr>
+<tr><td>Windows, Intel or AMD (x64)</td><td><span class="tested">Tested on real hardware</span></td></tr>
+<tr><td>Windows, ARM64 (Snapdragon)</td><td><span class="built">Built, not tested</span>. There is no TPM yet, see below.</td></tr>
+<tr><td>macOS, Apple Silicon</td><td><span class="built">Built, not tested</span></td></tr>
+<tr><td>macOS, Intel</td><td><span class="built">Built, not tested</span></td></tr>
+<tr><td>Linux, x64</td><td><span class="built">Built, not tested</span></td></tr>
+<tr><td>Linux, ARM64</td><td><span class="built">Built, not tested</span></td></tr>
+</table>
+</div>
+<p>"Tested" for Windows x64 means the release works there. It does not mean every single feature was tried with every guest system or device.</p>
+<p class="note">On Windows ARM64, YorVM has no virtual TPM yet. That matters for Windows 11 guests, which expect one.</p>
+
+<h2 id="how">How it works</h2>
+<p>YorVM is a type 2 hypervisor: it runs as a program on your normal operating system. QEMU emulates the machine, and the hypervisor built into your operating system runs the processor. YorVM picks that hypervisor itself.</p>
+<div class="table">
+<table>
+<tr><th>Your computer</th><th>Accelerator</th><th>Separate VM window</th></tr>
+<tr><td>Windows</td><td>Windows Hypervisor Platform (WHPX)</td><td>SDL</td></tr>
+<tr><td>macOS</td><td>Hypervisor.framework (HVF)</td><td>Cocoa</td></tr>
+<tr><td>Linux</td><td>KVM</td><td>GTK</td></tr>
+</table>
+</div>
+<p>If the hypervisor cannot start a VM, YorVM falls back to software emulation (TCG) and tells you. Emulation works but is much slower.</p>
+<p>A guest with the same processor architecture as your computer can use the hypervisor. A guest with a different architecture, for example x86 Windows on an Apple Silicon Mac, is always emulated.</p>
+
+<h2 id="what">What you can do with it</h2>
+<ul>
+<li>Create VMs from templates and change their settings afterwards.</li>
+<li>Install Windows 10 or 11, Ubuntu or Debian automatically.</li>
+<li>Import machines from VirtualBox and VMware, OVA/OVF files and loose disk images, and export disks to other formats.</li>
+<li>Take snapshots, make full or linked clones, and encrypt a VM's disk.</li>
+<li>Use NAT, bridged networking or your own virtual networks.</li>
+<li>Pass USB devices to a VM and share folders with it.</li>
+<li>Control VMs from a command line, a local REST API or another computer running YorVM.</li>
+</ul>
+
+<h2 id="network">What YorVM connects to</h2>
+<ul>
+<li>GitHub, when it starts, to see whether there is a <a href="updates.html">newer version</a>.</li>
+<li>fedorapeople.org, to download the virtio-win driver disc for Windows guests.</li>
+<li>On Linux, your distribution's package servers if <a href="install.html#linux">"Set up now"</a> has to install missing packages.</li>
+</ul>
+<p>Remote access and the REST API are off until you turn them on.</p>
+
+<h2 id="license">License</h2>
+<p>YorVM is free to use for permitted purposes under the <a href="https://github.com/yorbengeerinck/YorVM/blob/main/LICENSE">PolyForm Strict License 1.0.0</a>. The source code is public, but you may not modify or redistribute it, so YorVM is not open source. QEMU (GPLv2), noVNC (MPL-2.0) and Tauri (MIT/Apache-2.0) keep their own licenses.</p>

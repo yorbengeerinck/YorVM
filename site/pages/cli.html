@@ -1,0 +1,25 @@
+<h1>Command line</h1>
+<p>A small tool on top of the same core as the app. It is not part of the installers. With the <a href="building.html">source code</a>:</p>
+<pre><code>cargo run -p yorvm-core --bin yorvm-cli -- &lt;command&gt;</code></pre>
+<div class="table">
+<table>
+<tr><th>Command</th><th>Does</th></tr>
+<tr><td><code>host</code></td><td>Show the detected system and accelerator</td></tr>
+<tr><td><code>templates</code></td><td>List the VM types and their keys</td></tr>
+<tr><td><code>create &lt;template&gt; &lt;name&gt; [--iso path]</code></td><td>Create a VM</td></tr>
+<tr><td><code>list</code></td><td>List VMs</td></tr>
+<tr><td><code>args &lt;id&gt; [--iso]</code></td><td>Print the QEMU command</td></tr>
+<tr><td><code>start &lt;id&gt; [--iso] [--headless]</code></td><td>Start a VM and wait until it stops</td></tr>
+<tr><td><code>snapshot &lt;id&gt; create|apply|delete|list [name]</code></td><td>Snapshots of a powered off VM</td></tr>
+<tr><td><code>delete &lt;id&gt;</code></td><td>Delete a VM</td></tr>
+<tr><td><code>nets</code></td><td>List YorNet networks</td></tr>
+<tr><td><code>usb</code></td><td>List connected USB devices</td></tr>
+<tr><td><code>switch</code></td><td>Run a loose virtual switch, for testing</td></tr>
+<tr><td><code>selftest</code></td><td>Run the self-test; exit code 2 if something fails</td></tr>
+</table>
+</div>
+<p class="note"><code>snapshot apply</code> here restores without first making a safety snapshot, unlike the app. <code>delete</code> does not ask for confirmation.</p>
+<p>For an encrypted VM, put the password in the environment variable <code>YORVM_PASSWORD</code>. It is never accepted as an argument, because other programs could see it.</p>
+<p>Example:</p>
+<pre><code>cargo run -p yorvm-core --bin yorvm-cli -- create linux-x86 "Ubuntu" --iso ubuntu.iso
+cargo run -p yorvm-core --bin yorvm-cli -- start ubuntu --iso</code></pre>
