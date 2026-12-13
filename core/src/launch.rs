@@ -385,8 +385,10 @@ pub fn start_with(
         o.accel = Some(*accel);
         let run_once = || attempt(store, loc, host, vm, o.clone(), mode, swtpm_bin.as_ref(), &dir);
         let mut result = run_once();
-        // A free port can be taken again before QEMU binds it: one retry picks a new SSH port.
-        if matches!(&result, Err(Error::Qemu(m)) if m.contains("Could not set up host forwarding rule")) {
+        // A free port can be taken again before QEMU binds it: one retry picks new ports.
+        // The first message is the SSH forward, the second one VNC or its websocket.
+        let port_taken = ["Could not set up host forwarding rule", "Failed to find an available port"];
+        if matches!(&result, Err(Error::Qemu(m)) if port_taken.iter().any(|e| m.contains(e))) {
             result = run_once();
         }
         match result {
