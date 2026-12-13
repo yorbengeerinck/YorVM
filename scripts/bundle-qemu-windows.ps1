@@ -56,7 +56,8 @@ New-Item -ItemType Directory -Path $dest | Out-Null
 
 # Only the emulators that YorVM uses (saves hundreds of MB).
 $keep = @("qemu-system-x86_64.exe", "qemu-system-aarch64.exe", "qemu-system-riscv64.exe", "qemu-img.exe")
-if ($tpm) { $keep += "yorvm-tpm.exe" }
+# SDL3.dll: MSYS2's SDL2.dll (sdl2-compat) loads it at runtime, so ldd does not list it.
+if ($tpm) { $keep += "yorvm-tpm.exe", "SDL3.dll" }
 foreach ($f in $keep) {
     if (Test-Path (Join-Path $src $f)) { Copy-Item (Join-Path $src $f) $dest }
 }
@@ -67,6 +68,7 @@ if ($tpm) {
     foreach ($d in $deps) {
         Copy-Item (& "$msys\usr\bin\cygpath.exe" -w $d) $dest -ErrorAction SilentlyContinue
     }
+    if (-not (Test-Path (Join-Path $dest "SDL3.dll"))) { throw "SDL3.dll is missing; QEMU cannot start without it" }
     Copy-Item -Recurse "$msys\ucrt64\share\qemu" (Join-Path $dest "share")
 } else {
     # All DLLs (QEMU is dynamically linked) and the data folder (firmware, keymaps).
