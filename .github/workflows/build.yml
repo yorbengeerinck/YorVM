@@ -178,20 +178,36 @@ jobs:
           exit $rc
 
       # Homebrew builds QEMU and its dependencies from source on Intel Macs (slow).
-      # Cache the downloads and the built packages between runs.
-      - name: Cache Homebrew (macOS)
+      # Cache the downloads and the built packages between runs, also when the build fails:
+      # otherwise every attempt starts again from nothing.
+      - name: Restore Homebrew cache (macOS)
         if: startsWith(matrix.os, 'macos')
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/Homebrew
             /usr/local/Cellar
             /opt/homebrew/Cellar
           key: brew-${{ matrix.os }}-${{ hashFiles('scripts/bundle-qemu-macos.sh') }}
+          restore-keys: |
+            brew-${{ matrix.os }}-${{ hashFiles('scripts/bundle-qemu-macos.sh') }}-
+            brew-${{ matrix.os }}-
 
       - name: Bundle QEMU (macOS)
+        id: bundle_macos
         if: startsWith(matrix.os, 'macos')
         run: bash scripts/bundle-qemu-macos.sh
+
+      # A failed run saves under its own "-partial-" key, so the full key stays free for a good one.
+      - name: Save Homebrew cache (macOS)
+        if: ${{ !cancelled() && startsWith(matrix.os, 'macos') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/Homebrew
+            /usr/local/Cellar
+            /opt/homebrew/Cellar
+          key: brew-${{ matrix.os }}-${{ hashFiles('scripts/bundle-qemu-macos.sh') }}${{ steps.bundle_macos.outcome == 'failure' && format('-partial-{0}', github.run_id) || '' }}
 
       - name: npm ci + icons
         working-directory: app

@@ -14,6 +14,16 @@ IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 
 # Homebrew downloads sources from ftp.gnu.org when it builds a formula; that fails now and then.
 brew_install() { for i in 1 2 3; do brew install "$@" && return 0; echo "brew install $* failed (attempt $i), retrying"; sleep 20; done; return 1; }
+# Intel Macs get no QEMU bottle: it is built from source, and its configure crashes because
+# distlib.scripts cannot be imported from python@3.15's pip. Give that Python a real distlib.
+if [ "$(uname -m)" = x86_64 ] && ! brew list qemu >/dev/null 2>&1; then
+  # The runner's own Python 3.15 owns some of the links, so the link step of the install fails.
+  brew_install python@3.15 || true
+  brew link --overwrite python@3.15
+  PY="$(brew --prefix python@3.15)/bin/python3.15"
+  "$PY" -m pip install --break-system-packages distlib==0.4.5
+  "$PY" -c 'import distlib.scripts' # fail here, not after another hour of building
+fi
 brew list qemu >/dev/null 2>&1 || brew_install qemu
 brew list dylibbundler >/dev/null 2>&1 || brew_install dylibbundler
 brew list swtpm >/dev/null 2>&1 || brew_install swtpm || echo "swtpm not available; Windows 11 then uses the setup bypass"
