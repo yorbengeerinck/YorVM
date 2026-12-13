@@ -14,6 +14,15 @@ IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 
 # Homebrew downloads sources from ftp.gnu.org when it builds a formula; that fails now and then.
 brew_install() { for i in 1 2 3; do brew install "$@" && return 0; echo "brew install $* failed (attempt $i), retrying"; sleep 20; done; return 1; }
+# A restored Homebrew cache has the kegs but no links, not for the dependencies either: link every
+# keg without one before anything is installed or bundled. Keg-only kegs only get the opt link.
+PREFIX="$(brew --prefix)"
+for keg in "$PREFIX"/Cellar/*; do
+  f="${keg##*/}"
+  [ -e "$PREFIX/opt/$f" ] && continue
+  brew link --overwrite "$f" >/dev/null 2>&1 || true
+  [ -e "$PREFIX/opt/$f" ] || ln -s "$(ls -d "$keg"/* | tail -1)" "$PREFIX/opt/$f"
+done
 # Intel Macs get no QEMU bottle: it is built from source, and its configure crashes because
 # distlib.scripts cannot be imported from python@3.15's pip. Give that Python a real distlib.
 if [ "$(uname -m)" = x86_64 ] && ! brew list qemu >/dev/null 2>&1; then
@@ -29,10 +38,7 @@ brew list dylibbundler >/dev/null 2>&1 || brew_install dylibbundler
 brew list swtpm >/dev/null 2>&1 || brew_install swtpm || echo "swtpm not available; Windows 11 then uses the setup bypass"
 # Bridged network: socket_vmnet is shipped in the app; YorVM starts the service itself.
 brew list socket_vmnet >/dev/null 2>&1 || brew_install socket_vmnet || echo "socket_vmnet not available; no bridged network then"
-# A restored Homebrew cache has the kegs but no links: link them again (no-op when linked).
-for f in qemu dylibbundler swtpm socket_vmnet; do brew link --overwrite "$f" >/dev/null 2>&1 || true; done
 
-PREFIX="$(brew --prefix)"
 rm -rf "$DEST"
 mkdir -p "$DEST/bin" "$DEST/lib" "$DEST/share"
 
