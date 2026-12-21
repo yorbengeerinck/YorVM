@@ -99,7 +99,7 @@ jobs:
       # Windows ARM: QEMU 11 from MSYS2 (CLANGARM64), the only build with WHPX on ARM.
       - name: MSYS2 with QEMU (Windows ARM)
         if: matrix.os == 'windows-11-arm'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: CLANGARM64
           update: true
@@ -160,7 +160,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: node scripts/set-version.mjs "$TAG"
 
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Signs the update files; without these secrets the build fails (docs/UPDATES.md).
